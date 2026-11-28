@@ -8,6 +8,7 @@
 const koaJwt = require('koa-jwt');
 const { env, CORS_ORIGINS_ARRAY } = require('../config');
 const { BusinessError } = require('./error-handler');
+const prisma = require('../utils/prisma');
 
 const publicUrls = [
   /^\/v1\/healthz$/,
@@ -90,12 +91,58 @@ const requireRole = roles => async (ctx, next) => {
 };
 
 /**
+ * 客户态守卫（小程序/公众号/App）
+ * 只接受 role=customer 的 token；注入 ctx.state.customer = { id, openid, unionid }。
+ * 与后台 requireRole 的显式角色名单天然隔离，客户 token 无法访问后台接口。
+ * 同时校验账号状态：被后台禁用的用户，即使持有未过期旧 token 也立即失效。
+ */
+const requireCustomer = async (ctx, next) => {
+  const payload = ctx.state.jwtPayload;
+  if (!payload || payload.role !== 'customer') {
+    throw new BusinessError('UNAUTHORIZED', '请先登录');
+  }
+  const user = await prisma.ticketWxUserV1.findUnique({
+    where: { id: payload.sub },
+    select: { status: true }
+  });
+  if (!user) throw new BusinessError('UNAUTHORIZED', '登录会话不存在，请重新登录');
+  if (user.status === 'disabled') {
+    throw new BusinessError('WX_USER_DISABLED', '账号已被禁用，如有疑问请联系剧团客服');
+  }
+  ctx.state.customer = {
+    id: payload.sub,
+    openid: payload.openid || '',
+    unionid: payload.unionid || ''
+  };
+  return next();
+};
+
+/**
  * CORS 动态白名单（与 .env CORS_ORIGINS 保持单一来源）
  * 安全规则：
  *  - 仅当 Origin 命中显式白名单时才回显该 Origin（配合 credentials=true）
+ *  - 支持子域后缀通配：`*.example.com` 匹配 example.com 及其任意子域（如 a.b.example.com）
  *  - 白名单为空：开发环境放行便于本地联调；生产环境一律拒绝，防止漏配变成"全放行"
  *  - 生产环境 credentials=true 时不接受 '*' 通配（带凭证的通配响应会被浏览器拦截且等价于全放行）
  */
+const matchWildcardOrigin = origin => {
+  let hostname = '';
+  try {
+    hostname = new URL(origin).hostname.toLowerCase();
+  } catch {
+    return false; // 非法 Origin 不参与通配
+  }
+  if (!hostname) return false;
+  return CORS_ORIGINS_ARRAY.some(pattern => {
+    const p = String(pattern).trim().toLowerCase();
+    if (!p.startsWith('*.')) return false;
+    const suffix = p.slice(2);
+    if (!suffix) return false;
+    // 必须落在域名标签边界上，避免 evilvolceapi.com 命中 *.volceapi.com
+    return hostname === suffix || hostname.endsWith('.' + suffix);
+  });
+};
+
 const corsOrigin = ctx => {
   const origin = ctx.get('origin');
   if (!origin) return '*'; // 无 Origin（同源/非浏览器）不构成跨域
@@ -104,8 +151,9 @@ const corsOrigin = ctx => {
     return env.NODE_ENV === 'production' ? '' : origin;
   }
   if (CORS_ORIGINS_ARRAY.includes(origin)) return origin;
+  if (matchWildcardOrigin(origin)) return origin;
   if (CORS_ORIGINS_ARRAY.includes('*') && !(env.NODE_ENV === 'production' && allowCreds)) return origin;
   return ''; // 不匹配则拒绝
 };
 
-module.exports = { jwtAuth, requireAuth, requireRole, ROLE_LEVEL, corsOrigin, isPublic };
+module.exports = { jwtAuth, requireAuth, requireRole, requireCustomer, ROLE_LEVEL, corsOrigin, isPublic };

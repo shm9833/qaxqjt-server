@@ -8,7 +8,8 @@
 const path = require('path');
 const fs = require('fs');
 
-const UPLOAD_ROOT = path.join(__dirname, '..', '..', 'uploads');
+// 桌面安装版通过 QAXQJT_UPLOAD_ROOT 指向用户数据目录；云端保持原路径
+const UPLOAD_ROOT = process.env.QAXQJT_UPLOAD_ROOT || path.join(__dirname, '..', '..', 'uploads');
 const ALLOWED_EXT = ['.jpg', '.jpeg', '.png', '.gif', '.webp', '.svg', '.pdf', '.doc', '.docx', '.xls', '.xlsx'];
 
 // 扩展名 → MIME 映射（与 ALLOWED_EXT 对应，确保浏览器正确渲染）

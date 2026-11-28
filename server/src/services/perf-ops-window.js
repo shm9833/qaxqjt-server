@@ -10,7 +10,8 @@
  *    演出结束后 closeHoursAfter 小时自动关闭；
  *  - 连续多场演出（下一场开始 ≤ 当前段关闭点）自动续接，无需手动干预；
  *  - 关闭后下次演出临近按同一规则自动重开；
- *  - 库内无任何演出排期时不启用限制（fail-open），避免误锁。
+ *  - 库内无任何演出排期时不启用限制（fail-open），避免误锁；
+ *  - 总开关 enabled=false 时两条通道同时关闭（不再常开）；如需临时放行请置 forceOpen=true。
  *
  * 演出来源：ScheduleV2（订单排期，dateStart..dateEnd）∪ CastSheetsV1（演出单，performanceDate），
  * 排除已取消状态。
@@ -24,7 +25,8 @@ const punchControl = require('./punch-control');
 const SETTING_KEY = 'perf_ops_window';
 
 const DEFAULT_PARAMS = {
-  enabled: true,        // 总开关：false 时所有通道常开
+  enabled: true,        // 总开关：false 时入职登记与演职打卡两条通道同时关闭
+  forceOpen: false,     // 临时常开：true 时忽略总开关与排期，两条通道全部开放
   openDaysBefore: 10,   // 入职登记：演出前几天开放
   opsOpenDaysBefore: 0, // 演职操作：演出前几天开放（0=演出当天00:00；装台打卡可设为1~2）
   closeHoursAfter: 24   // 演出结束后多少小时关闭
@@ -39,6 +41,7 @@ function sanitizeParams(raw) {
   const src = raw && typeof raw === 'object' && !Array.isArray(raw) ? raw : {};
   return {
     enabled: src.enabled === undefined ? DEFAULT_PARAMS.enabled : !!src.enabled,
+    forceOpen: src.forceOpen === undefined ? DEFAULT_PARAMS.forceOpen : !!src.forceOpen,
     openDaysBefore: _int(src.openDaysBefore, DEFAULT_PARAMS.openDaysBefore, 0, 90),
     opsOpenDaysBefore: _int(src.opsOpenDaysBefore, DEFAULT_PARAMS.opsOpenDaysBefore, 0, 30),
     closeHoursAfter: _int(src.closeHoursAfter, DEFAULT_PARAMS.closeHoursAfter, 1, 24 * 30)
@@ -85,9 +88,26 @@ function cnYMD(ms) { return new Date(ms + 8 * 3600e3).toISOString().substring(0,
 async function _computeWindowRaw(nowInput) {
   const now = nowInput || Date.now();
   const P = await getParams();
-  const base = { enabled: P.enabled, params: P, runs: 0 };
+  const base = { enabled: P.enabled, forceOpen: P.forceOpen, params: P, runs: 0 };
+  // 临时常开优先：不受总开关与排期限制
+  if (P.forceOpen) {
+    return Object.assign(base, {
+      registerOpen: true,
+      opsOpen: true,
+      message: '',
+      nextOpenDate: null,
+      note: 'force_open'
+    });
+  }
+  // 总开关关闭：两条通道同时关闭（与前端“已关闭”展示保持一致）
   if (!P.enabled) {
-    return Object.assign(base, { registerOpen: true, opsOpen: true, message: '', nextOpenDate: null });
+    return Object.assign(base, {
+      registerOpen: false,
+      opsOpen: false,
+      message: '开放时限已关闭：入职登记与演职打卡通道均已停用（如需临时放行请使用“临时常开”）',
+      nextOpenDate: null,
+      note: 'disabled'
+    });
   }
   // 汇总演出日期段
   let segs = [];

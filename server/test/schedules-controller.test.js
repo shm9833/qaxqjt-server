@@ -24,12 +24,27 @@ const stubPrisma = {
     create: async args => { captured.create = args; return args && args.data; },
     update: async args => { captured.update = args; return args && args.data; },
     delete: async args => { captured.delete = args; return {}; },
+    updateMany: async args => { captured.updateMany = args; return { count: 0 }; },
     groupBy: async args => { captured.groupBy = args; return []; },
     aggregate: async args => {
       captured.aggregate = args;
       return { _count: { id: 0 }, _sum: { feeAmount: null, audienceSize: null, actualAttendance: null } };
     }
-  }
+  },
+  // remove 级联清理依赖：阵容单查询 + 事务
+  castSheetsV1: {
+    findMany: async args => { captured.castSheetFindMany = args; return []; },
+    deleteMany: async args => { captured.castSheetDeleteMany = args; return { count: 0 }; }
+  },
+  castSheetCrew: { deleteMany: async () => ({ count: 0 }) },
+  castSheetVersions: { deleteMany: async () => ({ count: 0 }) },
+  scheduleVenue: { deleteMany: async () => ({ count: 0 }) },
+  // 实时版本号服务（src/services/realtime.js）依赖 settings 表读写
+  setting: {
+    findMany: async () => [],
+    upsert: async args => ({ ...args.create, ...args.update })
+  },
+  $transaction: async fn => fn(stubPrisma)
 };
 require.cache[prismaId] = { id: prismaId, filename: prismaId, loaded: true, exports: stubPrisma };
 

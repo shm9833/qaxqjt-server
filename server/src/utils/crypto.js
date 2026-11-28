@@ -33,6 +33,18 @@ const signRefresh = payload =>
     jwtid: idByCtx('session', 20, nanoid)
   });
 
+/**
+ * 客户态（小程序/公众号/App）登录 token
+ * 与后台 token 共用 ACCESS 密钥与 iss/aud，便于统一校验；role 固定 customer 且
+ * 后台接口的 requireRole 名单不包含 customer，故不会越权。默认 7 天有效。
+ */
+const signCustomer = (payload, ttl = '7d') =>
+  jwt.sign(payload, env.JWT_ACCESS_SECRET, {
+    issuer: env.JWT_ISSUER,
+    audience: env.JWT_AUDIENCE,
+    expiresIn: ttl
+  });
+
 const verifyAccess = token => jwt.verify(token, env.JWT_ACCESS_SECRET, { issuer: env.JWT_ISSUER, audience: env.JWT_AUDIENCE });
 const verifyRefresh = token => jwt.verify(token, env.JWT_REFRESH_SECRET, { issuer: env.JWT_ISSUER, audience: env.JWT_AUDIENCE });
 
@@ -41,6 +53,7 @@ module.exports = {
   verifyPassword,
   signAccess,
   signRefresh,
+  signCustomer,
   verifyAccess,
   verifyRefresh,
   nowMs
