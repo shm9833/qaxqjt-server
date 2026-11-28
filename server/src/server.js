@@ -9,19 +9,36 @@
 // 必须在 require('./app') 之前：以 .env 为唯一权威，覆盖 PM2 守护进程缓存/系统环境变量里的旧值
 // （背景：pm2 restart 不带 --update-env 时沿用旧进程环境，dotenv 默认又不覆盖 process.env，
 //   曾导致 .env 中轮换的 JWT 密钥/CORS 白名单不生效）
-require('dotenv').config({ override: true });
+// 桌面版：QAXQJT_ENV_FILE 指向数据目录内的空占位文件，阻断安装包内任何 .env 覆盖本地配置
+require('dotenv').config({ override: true, path: process.env.QAXQJT_ENV_FILE || undefined });
 
 const app = require('./app');
 const { env, nowMs } = require('./config');
 const logger = require('./utils/logger');
 const securityConfig = require('./services/security-config');
 const captchaService = require('./services/captcha-service');
+const { startMailPoller } = require('./services/software-customer-flow');
+const { startSelfOrderWorker, stopSelfOrderWorker } = require('./services/self-order-service');
+const { startTicketExpiryWorker, stopTicketExpiryWorker } = require('./services/ticket-service');
+const { startReminderWorker, stopReminderWorker } = require('./services/wx-subscribe');
+const { startRetryWorker: startNotifyRetryWorker, stopRetryWorker: stopNotifyRetryWorker } = require('./services/notify');
+const { startWorker: startRetentionWorker, stopWorker: stopRetentionWorker } = require('./services/data-retention');
+const runtimeConfig = require('./services/runtime-config');
+const realtime = require('./services/realtime');
+const realtimeGateway = require('./realtime/gateway');
 
 const PORT = Number(process.env.APP_PORT || env.APP_PORT || 3001);
+const HOST = process.env.APP_HOST || '0.0.0.0';
 
 const shutdown = async signal => {
   logger.warn({ signal }, '开始优雅关闭...');
   securityConfig.stopSecurityConfigPoller();
+  stopSelfOrderWorker();
+  stopTicketExpiryWorker();
+  stopReminderWorker();
+  stopNotifyRetryWorker();
+  stopRetentionWorker();
+  realtimeGateway.stop();
   const prisma = require('./utils/prisma');
   try {
     await prisma.$disconnect();
@@ -36,10 +53,38 @@ const shutdown = async signal => {
   }, 9000).unref?.();
 };
 
-const server = app.listen(PORT, '0.0.0.0', async () => {
+const server = app.listen(PORT, HOST, async () => {
+  // 运行时配置（settings 表覆盖 .env）：必须在邮件轮询/自助订单任务启动前加载
+  try {
+    await runtimeConfig.reload();
+    logger.info({ total: runtimeConfig.describe().total }, '运行时配置已加载（后台可改、保存即生效）');
+  } catch (err) {
+    logger.error({ err: err.message }, '运行时配置加载失败，使用 .env 默认值');
+  }
   // 启动安全配置热加载 + 清理过期验证码
   securityConfig.startSecurityConfigPoller();
   captchaService.cleanupExpired().catch(() => {});
+  // 软件购买客户：机器码邮箱轮询（SOFTWARE_MAIL_POLL_ENABLED=true 时生效）
+  startMailPoller();
+  // 客户自助下单：主动查单 / 发码发信重试 / 超时关单（SOFTWARE_SELF_ORDER_WORKER_ENABLED=true 时生效）
+  startSelfOrderWorker();
+  // 演出票务：超时锁座 / 超时未支付订单兜底回收（每分钟）
+  startTicketExpiryWorker();
+  // 小程序订阅消息：开演前提醒扫描（默认每 5 分钟；模板未配置时内部自动跳过）
+  startReminderWorker();
+  // 数据归档清理：作废预约/订单到期物理删除（保留天数与扫描间隔来自配置中心）
+  startRetentionWorker();
+  // 消息中心：微信渠道投递重试（每 60 秒扫描，失败按 1/5/30 分钟退避，3 次置 dead）
+  startNotifyRetryWorker();
+  // 实时同步：恢复域版本号并启动 WebSocket 网关（默认 127.0.0.1:3002/ws）
+  // PM2 cluster 下仅 0 号 worker 持有 WS 端口；其余 worker 的变更通过 DB 版本号 + 客户端 1s 轮询兜底
+  try {
+    await realtime.load();
+    const wsOwner = !process.env.NODE_APP_INSTANCE || process.env.NODE_APP_INSTANCE === '0';
+    if (wsOwner) realtimeGateway.start();
+  } catch (err) {
+    logger.error({ err: err.message }, '[realtime] 网关启动失败，前端将降级为版本轮询');
+  }
   logger.info(
     {
       port: PORT,

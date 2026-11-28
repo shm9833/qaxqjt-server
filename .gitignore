@@ -55,6 +55,9 @@ ELK部署工具包.zip
 # 巡检/修复总结报告（本地生成的一次性 HTML 交付物，不入库）
 /inspection-report-*.html
 
+# 本地专用后台预览入口（仅 127.0.0.1/localhost 生效，禁止入库与部署）
+/admin/preview.html
+
 # Tencent Cloud EdgeOne
 .env
 .edgeone/*
@@ -62,6 +65,7 @@ ELK部署工具包.zip
   
 .vercel
 .env*
+!.env.example
 
 # ========== 敏感凭据/密钥/密码工具（严禁入库） ==========
 # 服务器/WinRM/RDP 凭据与探测脚本
@@ -88,3 +92,28 @@ index_b64.txt
 
 # 内部技能/部署凭据（含活密码，永不入库）
 .trae/
+
+# ========== 本地运行产物 / 备份 / 构建缓存（不入库） ==========
+# 本地 SQLite 数据库及日志
+server/prisma/*.db
+server/prisma/**/*.db
+server/prisma/*.db-journal
+server/prisma/*.db-wal
+server/prisma/*.db-shm
+*.db-journal
+*.db-wal
+*.db-shm
+
+# 本地备份快照
+*.bak-*
+_backup_*/
+server/package-lock.json.bak-*
+
+# 调试与截图临时目录
+.dbg/
+.screenshots/.tmp/
+.pai/
+
+# EdgeOne 本地构建产物（文件保留在磁盘，仅移出版本控制）
+/_deploy/
+/_deploy20261013b/

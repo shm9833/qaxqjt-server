@@ -30,7 +30,10 @@ const PERMISSIONS = [
   { id: 'perm_inventory_manage',  code: 'inventory.manage',  name: '道具设备管理', module: 'inventory' },
   { id: 'perm_content_manage',    code: 'content.manage',    name: '内容图文维护', module: 'content' },
   { id: 'perm_system_config',     code: 'system.config',     name: '系统配置管理', module: 'system' },
-  { id: 'perm_logs_audit',        code: 'logs.audit',        name: '操作日志审计', module: 'logs' }
+  { id: 'perm_logs_audit',        code: 'logs.audit',        name: '操作日志审计', module: 'logs' },
+  { id: 'perm_software_view',     code: 'software.view',     name: '软件客户查看', module: 'software' },
+  { id: 'perm_software_manage',   code: 'software.manage',   name: '软件客户管理', module: 'software' },
+  { id: 'perm_software_mail',     code: 'software.mail',     name: '机器码邮件接收与关联', module: 'software' }
 ];
 
 async function main() {

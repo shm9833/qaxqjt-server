@@ -462,6 +462,8 @@ model Appointment {
   preferredStartDate    DateTime  @map("preferred_start_date")
   preferredEndDate      DateTime? @map("preferred_end_date")
   performanceCount      Int       @default(1) @map("performance_count")
+  scheduleId            String?   @map("schedule_id") // 关联档期（票池扣减依据）
+  ticketCount           Int       @default(1) @map("ticket_count") // 预约人数（票池占用数）
   packageType           String?   @map("package_type") // 庙会包场/文旅演出/校园巡演/定制
   venueProvince         String?   @map("venue_province")
   venueCity             String?   @map("venue_city")
@@ -482,6 +484,8 @@ model Appointment {
   createdBy             String?   @map("created_by")
   createdAt             DateTime  @default(now()) @map("created_at")
   updatedAt             DateTime  @updatedAt @map("updated_at")
+  archivedAt            DateTime? @map("archived_at") // 归档时间：取消/驳回后立即写入，后台默认视图隐藏
+  purgeAfter            DateTime? @map("purge_after") // 物理删除可执行时间（归档时间 + 保留天数）
   ts                    BigInt    @map("_ts")
 
   plays             AppointmentPlay[]
@@ -491,6 +495,7 @@ model Appointment {
 
   @@index([phone, status, createdAt], map: "idx_appt_phone_status")
   @@index([status, preferredStartDate], map: "idx_appt_status_date")
+  @@index([archivedAt, purgeAfter], map: "idx_appt_archive_purge")
   @@map("appointments")
 }
 
@@ -569,6 +574,8 @@ model Order {
   createdBy            String?   @map("created_by")
   createdAt            DateTime  @default(now()) @map("created_at")
   updatedAt            DateTime  @updatedAt @map("updated_at")
+  archivedAt           DateTime? @map("archived_at")
+  purgeAfter           DateTime? @map("purge_after")
   ts                   BigInt    @map("_ts")
 
   items         OrderItem[]
@@ -580,6 +587,7 @@ model Order {
 
   @@index([status, orderDate], map: "idx_order_status_date")
   @@index([customerId], map: "idx_order_customer")
+  @@index([archivedAt, purgeAfter], map: "idx_order_archive_purge")
   @@map("orders")
 }
 
@@ -662,6 +670,8 @@ model ScheduleV2 {
   venueDistrict     String?   @map("venue_district")
   venueAddress      String?   @map("venue_address")
   audienceSize      Int?      @map("audience_size")
+  ticketCapacity    Int?      @map("ticket_capacity") // 线上可预约票池上限；null = 不限制
+  ticketBooked      Int       @default(0) @map("ticket_booked") // 已占用名额（线上预约累计）
   weatherForecast   String?   @map("weather_forecast")
   actualAttendance  Int?      @map("actual_attendance")
   feeAmount         Decimal?  @map("fee_amount")
@@ -794,11 +804,14 @@ model CastSheetCrew {
   attendanceType String?       @map("attendance_type")
   wageAmount     Decimal?      @map("wage_amount")
   note           String?
+  sourceType     String?       @map("source_type")   // current_roster / historical_reuse / new_application（角色对照派单人员来源）
+  sourceRefId    String?       @map("source_ref_id") // current=performerId; historical=orderRosterId; new_application=新建待审核 performerId
   createdAt      DateTime      @default(now()) @map("created_at")
   ts             BigInt        @map("_ts")
   castSheet   CastSheetsV1 @relation(fields: [castSheetId], references: [id])
 
   @@index([castSheetId], map: "idx_csc_cs")
+  @@index([sourceType], map: "idx_csc_source")
   @@map("cast_sheet_crew")
 }
 
@@ -1241,3 +1254,709 @@ model QrCodeInviteV1 {
 
   @@map("qr_code_invite_v1")
 }
+
+// ==============================================================================
+// 软件购买客户（与演出客户 customers_v1 完全独立的一套表）
+//   业务链路：客户录入 → 机器码邮件接收/解析/关联 → 收款登记与确认 → 交付
+// ==============================================================================
+
+model SoftwareCustomerV1 {
+  id                 String    @id
+  customerNo         String    @unique(map: "uk_swc_no") @map("customer_no") // 软件客户编号 SW-YYYYMM-XXXX
+  customerType       String    @default("organization") @map("customer_type") // organization/personal
+  customerName       String    @map("customer_name")
+  contactPerson      String?   @map("contact_person")
+  phone              String
+  email              String?
+  region             String?
+  address            String?
+  licenseEdition     String?   @map("license_edition") // basic/standard/flagship
+  licenseYears       Int?      @map("license_years")
+  orderAmount        Decimal?  @map("order_amount")
+  // ===== 必填业务字段（录入即为必填）=====
+  receiptAccount     String    @map("receipt_account") // 收款账户
+  receiptQrUrl       String    @map("receipt_qr_url") // 收款二维码（图片地址）
+  payerUnit          String    @map("payer_unit") // 付款单位
+  receiptNo          String    @unique(map: "uk_swc_receipt_no") @map("receipt_no") // 回单号
+  serialNo           String    @unique(map: "uk_swc_serial_no") @map("serial_no") // 流水号
+  // ===== 机器码 =====
+  machineCode        String?   @unique(map: "uk_swc_machine_code") @map("machine_code")
+  machineCodeStatus  String    @default("pending") @map("machine_code_status") // pending/received/linked/mismatch
+  machineCodeSource  String?   @map("machine_code_source") // email/manual
+  machineCodeAt      DateTime? @map("machine_code_at")
+  // ===== 流程状态 =====
+  paymentStatus      String    @default("unpaid") @map("payment_status") // unpaid/submitted/confirmed
+  paymentAt          DateTime? @map("payment_at")
+  paymentBy          String?   @map("payment_by")
+  deliveryStatus     String    @default("pending") @map("delivery_status") // pending/delivered
+  deliveredAt        DateTime? @map("delivered_at")
+  deliveryNote       String?   @map("delivery_note")
+  currentStep        String    @default("customer_created") @map("current_step")
+  status             String    @default("active")
+  remark             String?
+  createdBy          String?   @map("created_by")
+  createdAt          DateTime  @default(now()) @map("created_at")
+  updatedAt          DateTime  @updatedAt @map("updated_at")
+  ts                 BigInt    @map("_ts")
+
+  machineCodes       SoftwareMachineCodeV1[]
+  flowLogs           SoftwareCustomerFlowLogV1[]
+  licenseCodes       SoftwareLicenseCodeV1[]
+
+  @@index([customerName], map: "idx_swc_name")
+  @@index([phone], map: "idx_swc_phone")
+  @@index([paymentStatus], map: "idx_swc_pay")
+  @@index([machineCodeStatus], map: "idx_swc_mc")
+  @@index([currentStep], map: "idx_swc_step")
+  @@map("software_customers_v1")
+}
+
+model SoftwareMachineCodeV1 {
+  id            String              @id
+  customerId    String?             @map("customer_id")
+  customerNo    String?             @map("customer_no")
+  machineCode   String              @map("machine_code")
+  source        String              @default("email") // email/manual
+  mailMessageId String?             @map("mail_message_id")
+  fromAddress   String?             @map("from_address")
+  subject       String?
+  rawExcerpt    String?             @map("raw_excerpt")
+  matchStatus   String              @default("unmatched") @map("match_status") // matched/unmatched/duplicate/mismatch
+  linkedAt      DateTime?           @map("linked_at")
+  createdAt     DateTime            @default(now()) @map("created_at")
+  ts            BigInt              @map("_ts")
+  customer      SoftwareCustomerV1? @relation(fields: [customerId], references: [id])
+
+  @@index([machineCode], map: "idx_swmc_code")
+  @@index([customerId], map: "idx_swmc_cust")
+  @@map("software_machine_codes_v1")
+}
+
+model SoftwareMailMessageV1 {
+  id               String    @id
+  mailbox          String    @default("qaxqjt@163.com")
+  messageId        String    @unique(map: "uk_swmm_message_id") @map("message_id")
+  fromAddress      String?   @map("from_address")
+  toAddress        String?   @map("to_address")
+  subject          String?
+  bodyText         String?   @map("body_text")
+  receivedAt       DateTime? @map("received_at")
+  parsedCode       String?   @map("parsed_code")
+  parsedCustomerNo String?   @map("parsed_customer_no")
+  linkedCustomerId String?   @map("linked_customer_id")
+  parseStatus      String    @default("pending") @map("parse_status") // pending/parsed/linked/duplicate/failed/ignored
+  parseError       String?   @map("parse_error")
+  source           String    @default("imap") // imap/webhook/manual
+  processedAt      DateTime? @map("processed_at")
+  createdAt        DateTime  @default(now()) @map("created_at")
+  ts               BigInt    @map("_ts")
+
+  @@index([parseStatus], map: "idx_swmm_status")
+  @@index([linkedCustomerId], map: "idx_swmm_cust")
+  @@map("software_mail_messages_v1")
+}
+
+model SoftwareCustomerFlowLogV1 {
+  id         String              @id
+  customerId String?             @map("customer_id")
+  customerNo String?             @map("customer_no")
+  node       String // customer_created/machine_code_received/machine_code_linked/payment_submitted/payment_confirmed/delivered
+  status     String              @default("done") // done/warn/remind
+  message    String?
+  operator   String?
+  detailJson String?             @map("detail_json")
+  createdAt  DateTime            @default(now()) @map("created_at")
+  ts         BigInt              @map("_ts")
+  customer   SoftwareCustomerV1? @relation(fields: [customerId], references: [id])
+
+  @@index([customerId, createdAt], map: "idx_swfl_cust_ts")
+  @@map("software_customer_flow_logs_v1")
+}
+
+// 注册码签发台账（供应商侧手动生成与发放，见 controllers/license-codes.js）
+model SoftwareLicenseCodeV1 {
+  id                String    @id
+  codeNo            String    @unique(map: "uk_slc_code_no") @map("code_no") // 台账编号 RC-YYYYMMDD-XXXX
+  code              String    @unique(map: "uk_slc_code") // 注册码全文（QJT1-...）
+  customerId        String?   @map("customer_id") // 关联软件客户（可空=未关联）
+  customerNo        String?   @map("customer_no")
+  customerName      String?   @map("customer_name")
+  licenseCustomerId Int       @map("license_customer_id") // 写入注册码的数字客户编号
+  machineCode       String    @map("machine_code") // 绑定的客户机器码（32位）
+  edition           Int // 授权档位 1/2/3
+  editionName       String    @map("edition_name")
+  days              Int       @default(0) // 有效天数，0=永久
+  issueDay          Int       @map("issue_day")
+  expiryDay         Int       @map("expiry_day")
+  expiryDate        String    @map("expiry_date") // 展示用到期日，永久=永久
+  status            String    @default("issued") // issued/sent/activated/void
+  sentChannel       String?   @map("sent_channel") // email/wechat/qq/copy
+  sentAt            DateTime? @map("sent_at")
+  activatedAt       DateTime? @map("activated_at")
+  voidAt            DateTime? @map("void_at")
+  voidReason        String?   @map("void_reason")
+  remark            String?
+  createdBy         String?   @map("created_by")
+  createdAt         DateTime  @default(now()) @map("created_at")
+  updatedAt         DateTime  @updatedAt @map("updated_at")
+  ts                BigInt    @map("_ts")
+
+  customer SoftwareCustomerV1? @relation(fields: [customerId], references: [id])
+
+  @@index([status], map: "idx_slc_status")
+  @@index([customerId], map: "idx_slc_customer")
+  @@index([licenseCustomerId], map: "idx_slc_lcid")
+  @@index([createdAt], map: "idx_slc_created")
+  @@map("software_license_codes_v1")
+}
+
+// 客户自助下单订单（下单 → 微信支付 Native → 回调确认 → 自动发码 → 自动邮件）
+model SoftwareSelfOrderV1 {
+  id            String    @id
+  orderNo       String    @unique(map: "uk_sso_order_no") @map("order_no") // SO-YYYYMMDD-XXXX
+  machineCode   String    @map("machine_code") // 32 位规范化机器码
+  contactEmail  String    @map("contact_email")
+  contactName   String?   @map("contact_name")
+  contactPhone  String?   @map("contact_phone")
+  edition       Int       @default(2) // 授权档位 1/2/3
+  editionName   String    @default("标准版") @map("edition_name")
+  days          Int       @default(365) // 有效天数，0=永久
+  amountFen     Int       @map("amount_fen") // 应付金额（分）
+  payChannel    String    @default("wechat_native") @map("pay_channel") // wechat_native/qr_manual
+  payStatus     String    @default("pending") @map("pay_status") // pending/paid/closed
+  payQrContent  String?   @map("pay_qr_content") // 微信 code_url
+  payQrUrl      String    @default("") @map("pay_qr_url") // 官方静态收款码 url（回退展示）
+  payTxnId      String?   @map("pay_txn_id") // 微信支付交易号
+  payRef        String?   @map("pay_ref") // 人工确认凭证
+  paidAt        DateTime? @map("paid_at")
+  paidConfirmBy String?   @map("paid_confirm_by") // wechat_notify/admin:用户名
+  claimAt       DateTime? @map("claim_at") // 客户点“我已支付”时间
+  issueStatus   String    @default("pending") @map("issue_status") // pending/issued/failed
+  licenseCodeId String?   @map("license_code_id")
+  licenseCode   String?   @map("license_code") // 注册码明文（仅邮件/后台详情）
+  issueAttempts Int       @default(0) @map("issue_attempts")
+  mailStatus    String    @default("pending") @map("mail_status") // pending/sent/failed/skipped
+  mailAttempts  Int       @default(0) @map("mail_attempts")
+  mailSentAt    DateTime? @map("mail_sent_at")
+  mailMessageId String?   @map("mail_message_id")
+  lastError     String?   @map("last_error")
+  nextRetryAt   DateTime? @map("next_retry_at")
+  alertStatus   String    @default("none") @map("alert_status") // none/raised/acknowledged
+  alertReason   String?   @map("alert_reason")
+  clientIp      String?   @map("client_ip")
+  remark        String?
+  createdAt     DateTime  @default(now()) @map("created_at")
+  updatedAt     DateTime  @updatedAt @map("updated_at")
+  ts            BigInt    @map("_ts")
+
+  logs SoftwareSelfOrderLogV1[]
+
+  @@index([payStatus], map: "idx_sso_pay")
+  @@index([issueStatus], map: "idx_sso_issue")
+  @@index([mailStatus], map: "idx_sso_mail")
+  @@index([machineCode], map: "idx_sso_mc")
+  @@map("software_self_orders_v1")
+}
+
+// 自助订单节点日志（下单/支付/发码/发信/重试/告警）
+model SoftwareSelfOrderLogV1 {
+  id         String   @id
+  orderId    String   @map("order_id")
+  orderNo    String?  @map("order_no")
+  node       String // order_created/payment_claimed/payment_confirmed/code_issued/mail_sent/mail_failed/retry/alert/order_closed
+  level      String   @default("info") // info/warn/error
+  message    String?
+  operator   String?
+  detailJson String?  @map("detail_json")
+  createdAt  DateTime @default(now()) @map("created_at")
+  ts         BigInt   @map("_ts")
+
+  order SoftwareSelfOrderV1 @relation(fields: [orderId], references: [id])
+
+  @@index([orderId, createdAt], map: "idx_ssol_order_ts")
+  @@map("software_self_order_logs_v1")
+}
+
+// ============================================================
+// 演出票务系统（v20261116）
+// 庙会 / 商业演出 / 公益性演出三类订单、可视化票池、电子票核销、财务自动对接
+// 说明：票务域独立建模，不与既有订单域混用；收入通过 fin_ledger_v1 台账凭证进入财务模块。
+// ============================================================
+
+// 演出场馆（含导航坐标、场地设施、到场指引）
+model TicketVenueV1 {
+  id             String   @id
+  venueNo        String   @unique(map: "idx_tv_venueno") @map("venue_no")
+  name           String
+  province       String?
+  city           String?
+  district       String?
+  address        String   @map("address")
+  latitude       Float?
+  longitude      Float?
+  contactName    String?  @map("contact_name")
+  contactPhone   String?  @map("contact_phone")
+  facilitiesJson String?  @map("facilities_json") // [{name,desc}]
+  transportJson  String?  @map("transport_json") // [{type,line,tip}]
+  arrivalGuide   String?  @map("arrival_guide")
+  capacity       Int      @default(0) @map("capacity")
+  status         String   @default("active")
+  remark         String?
+  createdAt      DateTime @default(now()) @map("created_at")
+  updatedAt      DateTime @updatedAt @map("updated_at")
+  ts             BigInt   @map("_ts")
+
+  @@index([status], map: "idx_tv_status")
+  @@map("ticket_venues_v1")
+}
+
+// 演出活动（庙会 / 商业演出 / 公益性演出）
+model TicketEventV1 {
+  id               String   @id
+  eventNo          String   @unique(map: "idx_te_eventno") @map("event_no")
+  type             String // temple_fair / commercial / public_welfare
+  title            String
+  subtitle         String?
+  posterUrl        String?  @map("poster_url")
+  description      String? 
+  organizer        String?
+  contactPhone     String?  @map("contact_phone")
+  freeFlag         Boolean  @default(false) @map("free_flag") // 公益性演出免费
+  identityRequired Boolean  @default(false) @map("identity_required") // 实名/身份核验
+  feeRate          Decimal  @default(0.006) @map("fee_rate") // 支付手续费率
+  splitRate        Decimal  @default(1.0000) @map("split_rate") // 剧团分成比例
+  status           String   @default("draft") // draft / published / closed
+  createdAt        DateTime @default(now()) @map("created_at")
+  updatedAt        DateTime @updatedAt @map("updated_at")
+  ts               BigInt   @map("_ts")
+
+  @@index([type, status], map: "idx_te_type_status")
+  @@map("ticket_events_v1")
+}
+
+// 演出场次（座位图版本、票池汇总、开售/停售窗口）
+model TicketSessionV1 {
+  id             String   @id
+  sessionNo      String   @unique(map: "idx_ts_sessionno") @map("session_no")
+  eventId        String   @map("event_id")
+  venueId        String?  @map("venue_id")
+  startAt        DateTime @map("start_at")
+  endAt          DateTime @map("end_at")
+  doorsOpenAt    DateTime? @map("doors_open_at")
+  salesStartAt   DateTime? @map("sales_start_at")
+  salesEndAt     DateTime? @map("sales_end_at")
+  status         String   @default("onsale") // onsale / closed / cancelled / finished
+  layoutJson     String?  @map("layout_json") // 区域/排/座布局
+  totalSeats     Int      @default(0) @map("total_seats")
+  soldSeats      Int      @default(0) @map("sold_seats")
+  heldSeats      Int      @default(0) @map("held_seats")
+  rowVersion     Int      @default(0) @map("row_version") // 每次座位状态变化自增，供前端增量同步
+  remark         String?
+  createdAt      DateTime @default(now()) @map("created_at")
+  updatedAt      DateTime @updatedAt @map("updated_at")
+  ts             BigInt   @map("_ts")
+
+  @@index([eventId, startAt], map: "idx_ts_event_start")
+  @@map("ticket_sessions_v1")
+}
+
+// 票种（价格、库存、每单限购）
+model TicketTypeV1 {
+  id          String   @id
+  sessionId   String   @map("session_id")
+  name        String
+  price       Decimal  @default(0)
+  inventory   Int      @default(0)
+  sold        Int      @default(0)
+  minPerOrder Int      @default(1) @map("min_per_order")
+  maxPerOrder Int      @default(6) @map("max_per_order")
+  description String?
+  saleStatus  String   @default("onsale") // onsale / stopped
+  sortOrder   Int      @default(0) @map("sort_order")
+  createdAt   DateTime @default(now()) @map("created_at")
+  updatedAt   DateTime @updatedAt @map("updated_at")
+  ts          BigInt   @map("_ts")
+
+  @@index([sessionId, sortOrder], map: "idx_tt_session_sort")
+  @@map("ticket_types_v1")
+}
+
+// 票池座位（逐座状态：available / held / sold / blocked）
+model TicketSeatV1 {
+  id           String    @id
+  sessionId    String    @map("session_id")
+  areaCode     String    @map("area_code")
+  areaName     String?   @map("area_name")
+  rowLabel     String    @map("row_label")
+  seatNo       String    @map("seat_no")
+  seatLabel    String    @map("seat_label")
+  ticketTypeId String?   @map("ticket_type_id")
+  status       String    @default("available")
+  orderId      String?   @map("order_id")
+  holdToken    String?   @map("hold_token")
+  holdExpireAt DateTime? @map("hold_expire_at")
+  updatedAt    DateTime  @updatedAt @map("updated_at")
+  ts           BigInt    @map("_ts")
+
+  @@unique([sessionId, areaCode, rowLabel, seatNo], map: "idx_tseat_unique")
+  @@index([sessionId, status], map: "idx_tseat_session_status")
+  @@index([holdToken], map: "idx_tseat_hold_token")
+  @@map("ticket_seats_v1")
+}
+
+// 票务订单
+model TicketOrderV1 {
+  id             String    @id
+  orderNo        String    @unique(map: "idx_tord_orderno") @map("order_no")
+  eventId        String    @map("event_id")
+  sessionId      String    @map("session_id")
+  orderType      String    @map("order_type") // temple_fair / commercial / public_welfare
+  channel        String    @default("miniapp")
+  customerName   String    @map("customer_name")
+  phone          String
+  openid         String?   @map("open_id") // 下单微信身份（来自客户态 token），用于「我的票夹」归属校验
+  idCardMasked   String?   @map("id_card_masked")
+  idCardHash     String?   @map("id_card_hash")
+  status         String    @default("pending_payment") // pending_payment / paid / issued / checked_in / cancelled / expired / refunded
+  totalAmount    Decimal   @default(0) @map("total_amount")
+  discountAmount Decimal   @default(0) @map("discount_amount")
+  payableAmount  Decimal   @default(0) @map("payable_amount")
+  paidAmount     Decimal   @default(0) @map("paid_amount")
+  feeAmount      Decimal   @default(0) @map("fee_amount")
+  splitRate      Decimal   @default(1.0000) @map("split_rate")
+  splitAmount    Decimal   @default(0) @map("split_amount")
+  netAmount      Decimal   @default(0) @map("net_amount")
+  paymentMethod  String?   @map("payment_method") // wxpay / free
+  transactionId  String?   @map("transaction_id")
+  paidAt         DateTime? @map("paid_at")
+  cancelledAt    DateTime? @map("cancelled_at")
+  expireAt       DateTime  @map("expire_at")
+  remark         String?
+  createdBy      String?   @map("created_by")
+  createdAt      DateTime  @default(now()) @map("created_at")
+  updatedAt      DateTime  @updatedAt @map("updated_at")
+  ts             BigInt    @map("_ts")
+
+  @@index([phone, createdAt], map: "idx_tord_phone")
+  @@index([openid, createdAt], map: "idx_tord_openid")
+  @@index([sessionId, status], map: "idx_tord_session_status")
+  @@index([status, expireAt], map: "idx_tord_status_expire")
+  @@map("ticket_orders_v1")
+}
+
+// 订单明细（票种 × 数量 × 座位）
+model TicketOrderItemV1 {
+  id           String   @id
+  orderId      String   @map("order_id")
+  ticketTypeId String?  @map("ticket_type_id")
+  ticketName   String   @map("ticket_name")
+  unitPrice    Decimal  @default(0) @map("unit_price")
+  quantity     Int      @default(1)
+  seatLabels   String?  @map("seat_labels")
+  subtotal     Decimal  @default(0)
+  ts           BigInt   @map("_ts")
+
+  @@index([orderId], map: "idx_toi_order")
+  @@map("ticket_order_items_v1")
+}
+
+// 电子票（一票一码，HMAC 签名防伪）
+model TicketETicketV1 {
+  id          String    @id
+  ticketNo    String    @unique(map: "idx_tet_ticketno") @map("ticket_no")
+  orderId     String    @map("order_id")
+  sessionId   String    @map("session_id")
+  eventId     String    @map("event_id")
+  seatLabel   String?   @map("seat_label")
+  holderName  String    @map("holder_name")
+  holderIdHash String?  @map("holder_id_hash")
+  qrPayload   String    @map("qr_payload") // 扫码内容
+  sign        String    @map("sign")
+  status      String    @default("valid") // valid / used / void / refunded
+  issuedAt    DateTime  @default(now()) @map("issued_at")
+  usedAt      DateTime? @map("used_at")
+  checkedBy   String?   @map("checked_by")
+  gate        String?
+  ts          BigInt    @map("_ts")
+
+  @@index([orderId], map: "idx_tet_order")
+  @@index([sessionId, status], map: "idx_tet_session_status")
+  @@map("ticket_e_tickets_v1")
+}
+
+// 验票核销记录
+model TicketCheckInV1 {
+  id        String   @id
+  ticketNo  String   @map("ticket_no")
+  orderId   String   @map("order_id")
+  sessionId String   @map("session_id")
+  checkedAt DateTime @default(now()) @map("checked_at")
+  operator  String   @map("operator")
+  gate      String?
+  method    String   @default("qr")
+  result    String   @default("success") // success / duplicate / invalid
+  remark    String?
+  ts        BigInt   @map("_ts")
+
+  @@index([sessionId, checkedAt], map: "idx_tci_session")
+  @@index([ticketNo], map: "idx_tci_ticket")
+  @@map("ticket_check_ins_v1")
+}
+
+// 票务收入 → 财务台账联动记录（幂等：一单一条 sale 分录）
+model TicketFinanceEntryV1 {
+  id           String    @id
+  orderNo      String    @map("order_no")
+  orderId      String    @map("order_id")
+  eventId      String?   @map("event_id")
+  entryType    String    @map("entry_type") // sale / refund
+  amount       Decimal   @default(0)
+  feeAmount    Decimal   @default(0) @map("fee_amount")
+  splitRate    Decimal   @default(1.0000) @map("split_rate")
+  splitAmount  Decimal   @default(0) @map("split_amount")
+  netAmount    Decimal   @default(0) @map("net_amount")
+  voucherNo    String?   @map("voucher_no")
+  ledgerId     String?   @map("ledger_id")
+  status       String    @default("pending") // synced / pending / failed
+  errorMessage String?   @map("error_message")
+  syncedAt     DateTime? @map("synced_at")
+  createdAt    DateTime  @default(now()) @map("created_at")
+  ts           BigInt    @map("_ts")
+
+  @@unique([orderId, entryType], map: "idx_tfe_order_type")
+  @@index([status, createdAt], map: "idx_tfe_status")
+  @@map("ticket_finance_entries_v1")
+}
+
+// 票务对账（按月自动生成）
+model TicketReconcileV1 {
+  id           String   @id
+  period       String   @unique(map: "idx_tr_period") // YYYY-MM
+  orderCount   Int      @default(0) @map("order_count")
+  grossAmount  Decimal  @default(0) @map("gross_amount")
+  refundAmount Decimal  @default(0) @map("refund_amount")
+  feeAmount    Decimal  @default(0) @map("fee_amount")
+  netAmount    Decimal  @default(0) @map("net_amount")
+  splitAmount  Decimal  @default(0) @map("split_amount")
+  ledgerAmount Decimal  @default(0) @map("ledger_amount")
+  diffAmount   Decimal  @default(0) @map("diff_amount")
+  status       String   @default("matched") // matched / mismatch
+  checkedAt    DateTime @default(now()) @map("checked_at")
+  ts           BigInt   @map("_ts")
+
+  @@map("ticket_reconciles_v1")
+}
+
+// 小程序/公众号/App 微信用户（三端统一身份：openid 唯一 + unionid 关联）
+model TicketWxUserV1 {
+  id          String    @id
+  openid      String    @unique(map: "idx_twx_openid")
+  unionid     String?   @map("union_id")
+  phone       String?
+  nickname    String?
+  avatarUrl   String?   @map("avatar_url")
+  sessionKey  String?   @map("session_key")
+  platform    String    @default("miniapp") // miniapp / h5 / app
+  status      String    @default("active") // active / disabled（后台禁用后禁止登录）
+  remark      String?   // 后台备注（仅内部可见）
+  disabledAt  DateTime? @map("disabled_at")
+  disabledBy  String?   @map("disabled_by")
+  createdAt   DateTime  @default(now()) @map("created_at")
+  updatedAt   DateTime  @updatedAt @map("updated_at")
+  lastLoginAt DateTime? @map("last_login_at")
+  ts          BigInt    @map("_ts")
+
+  @@index([unionid], map: "idx_twx_unionid")
+  @@index([phone], map: "idx_twx_phone")
+  @@index([status], map: "idx_twx_status")
+  @@map("ticket_wx_users")
+}
+
+// 订阅消息授权 / 发送记录（授权结果留痕 + 开演提醒去重）
+model TicketSubscribeLogV1 {
+  id         String   @id
+  openid     String
+  orderNo    String?  @map("order_no")
+  scene      String // order（预约提交成功）/ payment（支付成功）/ reminder（开演前提醒）
+  templateId String   @map("template_id")
+  action     String // authorize（小程序授权回执）/ send（服务端发送）
+  status     String // accept / reject / ban / filter（授权结果）；sent / failed / skip（发送结果）
+  errcode    Int?
+  errmsg     String?
+  detail     String? // 原始回执 JSON，便于排查
+  createdAt  DateTime @default(now()) @map("created_at")
+  ts         BigInt   @map("_ts")
+
+  @@index([openid, scene], map: "idx_tsl_openid_scene")
+  @@index([orderNo, scene, status], map: "idx_tsl_order_scene")
+  @@index([createdAt], map: "idx_tsl_created")
+  @@map("ticket_subscribe_logs_v1")
+}
+
+// ==============================================================================
+// 批次：审批流引擎（流程定义 / 版本 / 实例 / 任务 / 规则命中日志）
+// ==============================================================================
+
+// 审批流程定义（flowCode 唯一；activeVersion 指向已发布版本，0 表示尚未发布）
+model ApprovalFlowDef {
+  id            String   @id
+  flowCode      String   @unique(map: "uk_afd_code") @map("flow_code")
+  bizType       String   @map("biz_type")
+  name          String
+  status        String   @default("active") // active / disabled
+  activeVersion Int      @default(0) @map("active_version")
+  updatedBy     String?  @map("updated_by")
+  createdAt     DateTime @default(now()) @map("created_at")
+  updatedAt     DateTime @updatedAt @map("updated_at")
+  ts            BigInt   @map("_ts")
+
+  @@index([bizType, status], map: "idx_afd_biz")
+  @@map("approval_flow_defs")
+}
+
+// 审批流程版本（每次保存草稿新增一版；发布时回写 defs.activeVersion）
+model ApprovalFlowVersion {
+  id             String   @id
+  flowCode       String   @map("flow_code")
+  version        Int
+  definitionJson String   @map("definition_json")
+  checksum       String?
+  publishedBy    String?  @map("published_by")
+  publishedAt    DateTime @default(now()) @map("published_at")
+  ts             BigInt   @map("_ts")
+
+  @@unique([flowCode, version], map: "uk_afv_code_ver")
+  @@index([flowCode, publishedAt], map: "idx_afv_code")
+  @@map("approval_flow_versions")
+}
+
+// 审批实例（(bizType,bizId,flowCode) 唯一 → 重复事件天然幂等）
+model ApprovalInstance {
+  id           String    @id
+  flowCode     String    @map("flow_code")
+  flowVersion  Int       @map("flow_version")
+  bizType      String    @map("biz_type")
+  bizId        String    @map("biz_id")
+  status       String    @default("running") // running / approved / rejected / error / cancelled
+  currentNode  String?   @map("current_node")
+  factsJson    String?   @map("facts_json")
+  snapshotJson String?   @map("snapshot_json") // 判定时的流程定义原文（复盘用）
+  traceId      String?   @map("trace_id")
+  startedAt    DateTime  @default(now()) @map("started_at")
+  finishedAt   DateTime? @map("finished_at")
+  ts           BigInt    @map("_ts")
+
+  @@unique([bizType, bizId, flowCode], map: "uk_ai_biz_flow")
+  @@index([status, startedAt], map: "idx_ai_status")
+  @@map("approval_instances")
+}
+
+// 审批任务（自动判定与人工待办共用一张表）
+model ApprovalTask {
+  id          String    @id
+  instanceId  String    @map("instance_id")
+  nodeKey     String?   @map("node_key")
+  mode        String?   // auto / manual
+  ruleId      String?   @map("rule_id")
+  decision    String    @default("pending") // approve / reject / route / pending
+  actor       String?
+  autoFlag    Boolean   @default(false) @map("auto_flag")
+  comment     String?
+  factsDigest String?   @map("facts_digest")
+  decidedAt   DateTime? @map("decided_at")
+  errorMsg    String?   @map("error_msg")
+  ts          BigInt    @map("_ts")
+
+  @@index([instanceId], map: "idx_at_instance")
+  @@map("approval_tasks")
+}
+
+// 规则命中日志（每个规则一条，便于复盘判定过程）
+model ApprovalRuleLog {
+  id            String   @id
+  instanceId    String   @map("instance_id")
+  nodeKey       String?  @map("node_key")
+  ruleId        String?  @map("rule_id")
+  matched       Boolean  @default(false)
+  conditionJson String?  @map("condition_json")
+  factsJson     String?  @map("facts_json")
+  evalMs        Int?     @map("eval_ms")
+  errorMsg      String?  @map("error_msg")
+  ts            BigInt   @map("_ts")
+
+  @@index([instanceId], map: "idx_arl_instance")
+  @@map("approval_rule_logs")
+}
+
+// ==============================================================================
+// 批次：消息中心（站内消息 / 模板 / 渠道投递）
+// ==============================================================================
+
+model Message {
+  id          String    @id
+  userType    String    @map("user_type") // customer / admin
+  userId      String    @map("user_id")
+  category    String    @default("system")
+  type        String    @default("notice")
+  title       String
+  body        String?
+  payloadJson String?   @map("payload_json")
+  bizType     String?   @map("biz_type")
+  bizId       String?   @map("biz_id")
+  pagePath    String?   @map("page_path")
+  dedupeKey   String?   @unique(map: "uk_msg_dedupe") @map("dedupe_key")
+  readAt      DateTime? @map("read_at")
+  expireAt    DateTime? @map("expire_at")
+  createdAt   DateTime  @default(now()) @map("created_at")
+  ts          BigInt    @map("_ts")
+
+  @@index([userType, userId, readAt], map: "idx_msg_user_read")
+  @@index([userType, userId, createdAt], map: "idx_msg_user_created")
+  @@map("messages")
+}
+
+model MessageTemplate {
+  id        String   @id
+  code      String   @unique(map: "uk_mt_code")
+  category  String   @default("system")
+  titleTpl  String   @map("title_tpl")
+  bodyTpl   String   @map("body_tpl")
+  channels  String   @default("inapp") // 逗号分隔：inapp / wx
+  pagePath  String?  @map("page_path")
+  enabled   Boolean  @default(true)
+  updatedBy String?  @map("updated_by")
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+  ts        BigInt   @map("_ts")
+
+  @@map("message_templates")
+}
+
+model MessageDelivery {
+  id          String    @id
+  messageId   String    @map("message_id")
+  channel     String // inapp / wx
+  status      String    @default("pending") // pending / sent / failed / dead / skipped
+  attempts    Int       @default(0)
+  lastError   String?   @map("last_error")
+  openid      String?
+  scene       String? // 微信订阅模板场景：order / payment / reminder
+  templateId  String?   @map("template_id")
+  payloadJson String?   @map("payload_json") // 投递快照（重试/手工重投无需回查业务上下文）
+  retriedBy   String?   @map("retried_by")
+  lastRetryAt DateTime? @map("last_retry_at")
+  sentAt      DateTime? @map("sent_at")
+  nextRetryAt DateTime? @map("next_retry_at")
+  createdAt   DateTime  @default(now()) @map("created_at")
+  ts          BigInt    @map("_ts")
+
+  @@index([status, nextRetryAt], map: "idx_md_status_retry")
+  @@index([messageId], map: "idx_md_message")
+  @@index([channel, status, createdAt], map: "idx_md_channel_status_ts")
+  @@index([openid], map: "idx_md_openid")
+  @@map("message_deliveries")
+}
+
+// ==============================================================================
+// 批次：消息中心与审批（退款本期不建申请单，订单转退款由审批规则拦截）
+// ==============================================================================

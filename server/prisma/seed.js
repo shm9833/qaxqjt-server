@@ -102,6 +102,49 @@ async function main() {
   });
   console.log('[seed] 初始管理员 admin / admin123456（请登录后立即修改）');
 
+  // 3.1 多角色联调测试账号（默认仅在非生产环境创建）
+  // 生产环境如需创建，显式设置 SEED_TEST_ACCOUNTS=1；密码可用 SEED_TEST_PASSWORD 覆盖
+  const allowTestAccounts = process.env.NODE_ENV !== 'production' || process.env.SEED_TEST_ACCOUNTS === '1';
+  const testAccounts = [
+    ['acc_qa_ops_001', 'qa_ops', 'ops', 'role_ops', '测试账号-运营调度', '13900000001'],
+    ['acc_qa_director_001', 'qa_director', 'director', 'role_director', '测试账号-团长', '13900000002'],
+    ['acc_qa_maker_001', 'qa_fin_maker', 'finance_maker', 'role_finance_maker', '测试账号-财务制单', '13900000003'],
+    ['acc_qa_checker_001', 'qa_fin_checker', 'finance_checker', 'role_finance_checker', '测试账号-财务复核', '13900000004'],
+    ['acc_qa_finview_001', 'qa_fin_view', 'finance_view', 'role_finance_view', '测试账号-财务只读', '13900000005'],
+    ['acc_qa_staff_001', 'qa_staff', 'staff', 'role_staff', '测试账号-普通员工', '13900000006']
+  ];
+  if (allowTestAccounts) {
+    const testPwd = process.env.SEED_TEST_PASSWORD || 'Test@123456';
+    const testHash = await bcrypt.hash(testPwd, BCRYPT_ROUNDS);
+    for (const [id, username, role, roleId, realName, phone] of testAccounts) {
+      await prisma.accountsV2.upsert({
+        where: { id },
+        create: {
+          id,
+          username,
+          passwordHash: testHash,
+          realName,
+          role,
+          phone,
+          forcePwdChange: false,
+          status: 'active',
+          createdBy: 'sys_init_seed',
+          ts: BigInt(now)
+        },
+        // 重置为已知口令，确保联调账号可重复使用
+        update: { passwordHash: testHash, role, status: 'active', forcePwdChange: false, ts: BigInt(now) }
+      });
+      await prisma.userRole.upsert({
+        where: { accountId_roleId: { accountId: id, roleId } },
+        create: { accountId: id, roleId, assignedBy: 'sys_init_seed', ts: BigInt(now) },
+        update: {}
+      });
+    }
+    console.log(`[seed] 测试账号: ${testAccounts.length} 个（口令 ${testPwd}，仅限开发/联调）`);
+  } else {
+    console.log('[seed] 跳过测试账号（生产环境；如需创建请设置 SEED_TEST_ACCOUNTS=1）');
+  }
+
   // 4. wage rules
   for (const [
     id,

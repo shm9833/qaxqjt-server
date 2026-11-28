@@ -63,7 +63,9 @@ app.use(
     formLimit: '5mb',
     textLimit: '5mb',
     formidable: { maxFileSize: 50 * 1024 * 1024, keepExtensions: true, multiples: true },
-    parsedMethods: ['POST', 'PUT', 'PATCH', 'DELETE']
+    parsedMethods: ['POST', 'PUT', 'PATCH', 'DELETE'],
+    // 保留原始报文字节串：微信支付 APIv3 回调验签必须用原文，重新序列化会破坏签名
+    includeUnparsed: true
   })
 );
 
@@ -90,6 +92,11 @@ app.use(async (ctx, next) => {
   }
   await next();
 });
+
+// 8.55 桌面安装版：授权拦截 + 前端同源静态托管（未设置 QAXQJT_DESKTOP 时完全不参与）
+if (process.env.QAXQJT_DESKTOP === '1') {
+  app.use(require('./middleware/desktop-host')());
+}
 
 // 8.6 本地文件静态服务（/uploads/* → server/uploads/）
 app.use(serveUploads({ prefix: '/uploads' }));
