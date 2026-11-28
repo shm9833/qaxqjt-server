@@ -1,0 +1,246 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>上下文感知代码补全 · 演示</title>
+<style>
+  :root {
+    --primary: #0f4c81;
+    --primary-dark: #0a3557;
+    --gold: #c9a962;
+    --cream: #faf7f0;
+    --border: #dfe6ee;
+    --text: #22364a;
+    --muted: #7a8a9a;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    padding: 24px;
+    background: var(--cream);
+    font-family: "Microsoft YaHei", "PingFang SC", system-ui, sans-serif;
+    color: var(--text);
+  }
+  .wrap { max-width: 1180px; margin: 0 auto; }
+  header { margin-bottom: 16px; }
+  h1 { margin: 0 0 6px; font-size: 20px; color: var(--primary); }
+  .sub { margin: 0; font-size: 13px; color: var(--muted); }
+  .toolbar {
+    display: flex; flex-wrap: wrap; align-items: center; gap: 8px;
+    margin: 16px 0 10px;
+  }
+  .tab {
+    padding: 6px 16px; border: 1px solid var(--border); border-radius: 20px;
+    background: #fff; color: var(--text); font-size: 13px; cursor: pointer;
+  }
+  .tab.on { background: var(--primary); border-color: var(--primary); color: #fff; }
+  .spacer { flex: 1; }
+  .stat {
+    font: 12px/1.4 Consolas, monospace; color: var(--muted);
+    background: #fff; border: 1px solid var(--border);
+    border-radius: 6px; padding: 4px 10px;
+  }
+  .stat b { color: var(--primary); font-weight: 600; }
+  .stat .ok { color: #15803d; }
+  .stat .bad { color: #b91c1c; }
+  .panel {
+    display: grid; grid-template-columns: 1.15fr 1fr; gap: 14px;
+  }
+  .card {
+    background: #fff; border: 1px solid var(--border); border-radius: 10px;
+    overflow: hidden; box-shadow: 0 2px 10px rgba(15, 76, 129, .06);
+  }
+  .card-head {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 8px 14px; border-bottom: 1px solid var(--border);
+    font-size: 12px; color: var(--muted); background: #f8fafc;
+  }
+  textarea {
+    width: 100%; height: 480px; border: 0; outline: none; resize: none;
+    padding: 14px 16px; tab-size: 2;
+    font: 13px/1.65 Consolas, "Courier New", monospace;
+    color: #1f2d3d; background: #fff;
+  }
+  .guide { padding: 14px 16px; font-size: 13px; line-height: 1.9; color: var(--text); }
+  .guide h3 {
+    margin: 0 0 8px; font-size: 13px; color: var(--primary);
+  }
+  .guide table { width: 100%; border-collapse: collapse; font-size: 12px; }
+  .guide td { padding: 4px 0; border-bottom: 1px dashed #eef2f7; vertical-align: top; }
+  .guide td:first-child { width: 108px; color: var(--muted); }
+  kbd {
+    display: inline-block; padding: 1px 6px; border: 1px solid var(--border);
+    border-bottom-width: 2px; border-radius: 4px; background: #f8fafc;
+    font: 11px Consolas, monospace; color: var(--text);
+  }
+  .log {
+    margin-top: 14px; font: 11px/1.7 Consolas, monospace; color: var(--muted);
+    max-height: 96px; overflow-y: auto; background: #f8fafc;
+    border: 1px solid var(--border); border-radius: 6px; padding: 8px 10px;
+  }
+  .log div span { color: var(--primary); }
+  .bar-wrap { display: flex; align-items: center; gap: 6px; margin-top: 10px; }
+  .bar {
+    position: relative; height: 8px; flex: 1; background: #eef2f7; border-radius: 4px; overflow: hidden;
+  }
+  .bar i { position: absolute; left: 0; top: 0; bottom: 0; background: var(--gold); }
+  .bar em { position: absolute; top: -3px; bottom: -3px; width: 1px; background: #b91c1c; }
+  @media (max-width: 980px) {
+    .panel { grid-template-columns: 1fr; }
+    textarea { height: 360px; }
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>上下文感知代码自动补全</h1>
+    <p class="sub">纯本地词典 + 上下文分析 · 支持 JavaScript / HTML / CSS · 目标响应 &lt; 100ms</p>
+  </header>
+
+  <div class="toolbar">
+    <button class="tab on" data-lang="js">JavaScript</button>
+    <button class="tab" data-lang="html">HTML</button>
+    <button class="tab" data-lang="css">CSS</button>
+    <span class="spacer"></span>
+    <span class="stat">建议 <b id="s-count">0</b> 条</span>
+    <span class="stat">本次耗时 <b id="s-now">-</b> ms</span>
+    <span class="stat">平均 <b id="s-avg">-</b> ms</span>
+    <span class="stat">最大 <b id="s-max">-</b> ms</span>
+    <span class="stat" id="s-verdict">待输入</span>
+  </div>
+
+  <div class="panel">
+    <div class="card">
+      <div class="card-head">
+        <span id="editor-lang">JavaScript</span>
+        <span>输入触发补全，Ctrl+Space 强制呼出</span>
+      </div>
+      <textarea id="editor" spellcheck="false"></textarea>
+      <div class="bar-wrap">
+        <div class="bar"><i id="bar-fill" style="width:0"></i><em style="left:100%"></em></div>
+        <span class="stat" style="border:0;padding:0;background:none">红线 = 100ms</span>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-head"><span>使用说明</span><span>最近 20 次采样</span></div>
+      <div class="guide">
+        <h3>键盘操作</h3>
+        <table>
+          <tr><td><kbd>↑</kbd> <kbd>↓</kbd></td><td>在建议列表中上下切换，右侧同步显示文档与插入文本</td></tr>
+          <tr><td><kbd>Tab</kbd> / <kbd>Enter</kbd></td><td>选中当前建议并插入（片段中的 <code>|</code> 会转为光标位置）</td></tr>
+          <tr><td><kbd>Esc</kbd></td><td>关闭补全提示，不做任何插入</td></tr>
+          <tr><td><kbd>Ctrl</kbd>+<kbd>Space</kbd></td><td>无输入时手动呼出全部建议</td></tr>
+        </table>
+        <h3 style="margin-top:14px">上下文识别</h3>
+        <table>
+          <tr><td>JavaScript</td><td>成员补全（<code>document.</code> / <code>console.</code> / <code>arr.</code>）、局部变量与函数、关键字、代码片段</td></tr>
+          <tr><td>HTML</td><td>标签名、标签内属性、<code>class=""</code> 取值（复用页面已有类名）、结构片段</td></tr>
+          <tr><td>CSS</td><td>属性名、属性取值、<code>var(--</code> 项目变量、<code>@</code> 规则、本表已定义类名</td></tr>
+        </table>
+        <div class="log" id="log"></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script src="../js/autocomplete.js"></script>
+<script>
+(function () {
+  'use strict';
+
+  var SAMPLES = {
+    js: [
+      "// 输入 docum、conso、for、fetch、addE 试试",
+      "const list = document.querySelectorAll('.item');",
+      "const total = 0;",
+      "",
+      "function renderItem(node) {",
+      "  ",
+      "}",
+      "",
+      "document.",
+      ""
+    ].join('\n'),
+    html: [
+      "<!-- 输入 <di、<but、clas、href 试试 -->",
+      "<section class=\"booking-panel\">",
+      "  <h2 class=\"panel-title\">演出预约</h2>",
+      "  <",
+      "</section>"
+    ].join('\n'),
+    css: [
+      "/* 输入 disp、just、var(--、--pri 试试 */",
+      ".booking-panel {",
+      "  display: flex;",
+      "  ",
+      "}",
+      "",
+      ".panel-title {",
+      "  color: var(",
+      "}"
+    ].join('\n')
+  };
+
+  var editor = document.getElementById('editor');
+  var logEl = document.getElementById('log');
+  var samples = [];
+  var currentLang = 'js';
+
+  function pushSample(ms) {
+    samples.push(ms);
+    if (samples.length > 20) samples.shift();
+    var sum = samples.reduce(function (a, b) { return a + b; }, 0);
+    var avg = sum / samples.length;
+    var max = Math.max.apply(null, samples);
+    document.getElementById('s-now').textContent = ms.toFixed(2);
+    document.getElementById('s-avg').textContent = avg.toFixed(2);
+    document.getElementById('s-max').textContent = max.toFixed(2);
+    var verdict = document.getElementById('s-verdict');
+    if (max < 100) {
+      verdict.innerHTML = '<span class="ok">达标 &lt;100ms</span>';
+    } else {
+      verdict.innerHTML = '<span class="bad">超时 ' + max.toFixed(0) + 'ms</span>';
+    }
+    document.getElementById('bar-fill').style.width = Math.min(100, (ms / 100) * 100) + '%';
+  }
+
+  var ac = new CodeAutocomplete(editor, {
+    language: 'js',
+    maxItems: 12,
+    onStats: function (info) {
+      document.getElementById('s-count').textContent = info.count;
+      pushSample(info.elapsed);
+      var row = document.createElement('div');
+      row.innerHTML = '[' + new Date().toLocaleTimeString('zh-CN', { hour12: false }) + '] ' +
+        '<span>' + (info.mode || 'default') + '</span> ' +
+        'prefix="' + (info.prefix || '') + '" → ' + info.count + ' 条 / ' +
+        info.elapsed.toFixed(2) + 'ms';
+      logEl.insertBefore(row, logEl.firstChild);
+      while (logEl.childNodes.length > 12) logEl.removeChild(logEl.lastChild);
+    }
+  });
+
+  document.querySelectorAll('.tab').forEach(function (btn) {
+    btn.addEventListener('click', function () {
+      document.querySelectorAll('.tab').forEach(function (b) { b.classList.remove('on'); });
+      btn.classList.add('on');
+      currentLang = btn.getAttribute('data-lang');
+      document.getElementById('editor-lang').textContent =
+        currentLang === 'js' ? 'JavaScript' : currentLang.toUpperCase();
+      ac.setLanguage(currentLang);
+      editor.value = SAMPLES[currentLang];
+      editor.focus();
+      editor.setSelectionRange(editor.value.length, editor.value.length);
+    });
+  });
+
+  editor.value = SAMPLES.js;
+  editor.focus();
+  editor.setSelectionRange(editor.value.length, editor.value.length);
+})();
+</script>
+</body>
+</html>

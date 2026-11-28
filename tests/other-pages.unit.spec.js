@@ -1,7 +1,8 @@
 /* tests/other-pages.unit.spec.js — schedule / operas / accounts 纯函数单元测试
  *
  * 用法：node tests/other-pages.unit.spec.js
- * 依赖：无（Node 内置 vm/assert/fs；函数体直接从线上 HTML 抽取）
+ * 依赖：无（Node 内置 vm/assert/fs；函数体从外置脚本抽取：
+ *       js/schedule-inline-extract.js、js/admin-pages/operas.js、js/admin-pages/accounts.js）
  *
  * 覆盖：
  *   schedule.html  __getRoleLevel（角色等级表）/ _typeClass（演出类型分类）
@@ -19,8 +20,9 @@ const path = require('path');
 const vm = require('vm');
 const assert = require('assert');
 
-const ADMIN = path.join(__dirname, '..', 'admin');
-function read(name) { return fs.readFileSync(path.join(ADMIN, name), 'utf8'); }
+const ROOT = path.join(__dirname, '..');
+/* 内联脚本已拆分到 js/ 目录：抽取源码时直接读外部 JS，避免 HTML 中找不到函数 */
+function readJs(rel) { return fs.readFileSync(path.join(ROOT, rel), 'utf8'); }
 function sliceBetween(s, markA, markB) {
   const a = s.indexOf(markA);
   const b = s.indexOf(markB, a);
@@ -49,8 +51,8 @@ async function t(name, fn) {
 (async () => {
   console.log('other-pages.unit.spec — schedule / operas / accounts\n');
 
-  /* ==================== schedule.html ==================== */
-  const sch = read('schedule.html');
+  /* ==================== schedule.html（脚本已外置到 js/schedule-inline-extract.js） ==================== */
+  const sch = readJs('js/schedule-inline-extract.js');
   const schCode =
     sliceBetween(sch, 'var __ROLE_LEVEL = {', 'function __applyRoleMenuFilter') +
     sliceBetween(sch, 'function _typeClass(t){', 'var html = ') +
@@ -89,8 +91,8 @@ async function t(name, fn) {
     assert(/^SCH\d{14}\d{2}$/.test(S._genId('SCH')));
   });
 
-  /* ==================== operas.html ==================== */
-  const op = read('operas.html');
+  /* ==================== operas.html（脚本已外置到 js/admin-pages/operas.js） ==================== */
+  const op = readJs('js/admin-pages/operas.js');
   const classifyChain = sliceBetween(op, "var tt = 'other';", 'if(!__acqH9(btn, tt))');
   const opCode =
     sliceBetween(op, 'function _txtMatch(txt, list){', "document.addEventListener('click'") +
@@ -127,8 +129,8 @@ async function t(name, fn) {
     assert.strictEqual(O.__classifyBtn('新增合同'), 'contract');
   });
 
-  /* ==================== accounts.html ==================== */
-  const ac = read('accounts.html');
+  /* ==================== accounts.html（脚本已外置到 js/admin-pages/accounts.js） ==================== */
+  const ac = readJs('js/admin-pages/accounts.js');
   /* 内存 localStorage */
   const lsStore = {};
   const localStorageStub = {
@@ -162,10 +164,14 @@ async function t(name, fn) {
     assert.strictEqual(A.__escapeHtml(null), '');
     assert.strictEqual(A.__escapeHtml(123), '123');
   });
-  await t('accounts.__getRoleValue: 中文标签反查 role key，未知回落 staff', () => {
-    assert.strictEqual(A.__getRoleValue({ querySelectorAll: () => [{ innerText: '超级管理员' }] }, 0), 'admin');
-    assert.strictEqual(A.__getRoleValue({ querySelectorAll: () => [{ innerText: '财务人员' }] }, 0), 'finance');
-    assert.strictEqual(A.__getRoleValue({ querySelectorAll: () => [{ innerText: '演出调度' }] }, 0), 'scheduler');
+  await t('accounts.__getRoleValue: 中文标签反查后台 role key，未知回落 staff', () => {
+    // __ROLE_LABELS 现按后台角色 key 维护（含财务/运营细分角色），反查结果即后台 key
+    assert.strictEqual(A.__getRoleValue({ querySelectorAll: () => [{ innerText: '超级管理员' }] }, 0), 'super_admin');
+    assert.strictEqual(A.__getRoleValue({ querySelectorAll: () => [{ innerText: '管理员' }] }, 0), 'admin');
+    assert.strictEqual(A.__getRoleValue({ querySelectorAll: () => [{ innerText: '财务主管' }] }, 0), 'finance_admin');
+    assert.strictEqual(A.__getRoleValue({ querySelectorAll: () => [{ innerText: '出纳' }] }, 0), 'finance_cashier');
+    assert.strictEqual(A.__getRoleValue({ querySelectorAll: () => [{ innerText: '运营调度' }] }, 0), 'ops');
+    assert.strictEqual(A.__getRoleValue({ querySelectorAll: () => [{ innerText: '团长' }] }, 0), 'director');
     assert.strictEqual(A.__getRoleValue({ querySelectorAll: () => [{ innerText: '普通员工' }] }, 0), 'staff');
     assert.strictEqual(A.__getRoleValue({ querySelectorAll: () => [{ innerText: '外星人' }] }, 0), 'staff');
     assert.strictEqual(A.__getRoleValue({ querySelectorAll: () => [] }, 0), 'staff');

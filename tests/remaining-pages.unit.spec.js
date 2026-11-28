@@ -1,7 +1,7 @@
 /* tests/remaining-pages.unit.spec.js — cast-sheet / content / attendance / system 单元测试
  *
  * 用法：node tests/remaining-pages.unit.spec.js
- * 依赖：无（Node 内置 vm/assert/fs；函数体直接从线上 HTML 抽取）
+ * 依赖：无（Node 内置 vm/assert/fs；函数体从 js/admin-pages/ 外置脚本抽取）
  *
  * 覆盖：
  *   cast-sheet.html guessTypeByName（角色名启发式猜测）/ CSV esc /
@@ -18,8 +18,9 @@ const path = require('path');
 const vm = require('vm');
 const assert = require('assert');
 
-const ADMIN = path.join(__dirname, '..', 'admin');
-function read(name) { return fs.readFileSync(path.join(ADMIN, name), 'utf8'); }
+const ROOT = path.join(__dirname, '..');
+/* 内联脚本已拆分到 js/admin-pages/：抽取源码时直接读外部 JS，避免 HTML 中找不到函数 */
+function readJs(rel) { return fs.readFileSync(path.join(ROOT, rel), 'utf8'); }
 function sliceBetween(s, markA, markB) {
   const a = s.indexOf(markA);
   const b = s.indexOf(markB, a);
@@ -49,74 +50,80 @@ async function t(name, fn) {
   console.log('remaining-pages.unit.spec — cast-sheet / content / attendance / system\n');
 
   /* ==================== cast-sheet.html ==================== */
-  const cs = read('cast-sheet.html');
-  const guessCode = sliceBetween(cs, 'function guessTypeByName(name){', 'var DEFAULT_CREATIVE');
+  /* 角色猜测/人选池在 performers，组团模板/WAGE_GRADES 在 business */
+  const csPerf = readJs('js/admin-pages/cast-sheet-performers.js');
+  const csBiz = readJs('js/admin-pages/cast-sheet-business.js');
+  const guessCode = sliceBetween(csPerf, 'function guessTypeByName(name){', 'var DEFAULT_CREATIVE');
   const G = run(guessCode, { String, RegExp });
 
-  await t('guessTypeByName: 女性常用名 → 青衣（含原先误判的王宝钏）', () => {
-    ['秦香莲', '李母', '孙玉姣', '周凤莲', '王宝钏'].forEach(n => assert.strictEqual(G.guessTypeByName(n), '青衣', n));
+  await t('guessTypeByName: 女性通类（莲/母/凤/钏等）→ 正旦', () => {
+    ['秦香莲', '李母', '周凤莲', '王宝钏'].forEach(n => assert.strictEqual(G.guessTypeByName(n), '正旦', n));
   });
-  await t('guessTypeByName: 嫂/姑 视为年轻女角仍归青衣；婆/媒/奶/妈 → 彩旦（彩旦优先判定）', () => {
-    assert.strictEqual(G.guessTypeByName('苏嫂'), '青衣');
-    assert.strictEqual(G.guessTypeByName('小姑'), '青衣');
+  await t('guessTypeByName: 姐/姑 年轻女角 → 小旦；婆/媒/奶/妈 → 彩旦（彩旦优先判定）', () => {
+    assert.strictEqual(G.guessTypeByName('小姑'), '小旦');
+    assert.strictEqual(G.guessTypeByName('杨八姐'), '小旦');
     assert.strictEqual(G.guessTypeByName('王婆'), '彩旦');
     assert.strictEqual(G.guessTypeByName('王媒婆'), '彩旦');
     assert.strictEqual(G.guessTypeByName('刘媒'), '彩旦');
     assert.strictEqual(G.guessTypeByName('奶妈'), '彩旦');
     assert.strictEqual(G.guessTypeByName('小妈'), '彩旦'); // “妈”先于小生的“小”
   });
-  await t('guessTypeByName: 包公/包/严/虎/龙 等短名 → 花脸（长度≤3 限制）', () => {
-    assert.strictEqual(G.guessTypeByName('包公'), '花脸');
-    assert.strictEqual(G.guessTypeByName('包拯'), '花脸'); // 含“包”
-    assert.strictEqual(G.guessTypeByName('严嵩'), '花脸'); // 含“严”
-    assert.strictEqual(G.guessTypeByName('虎将'), '花脸'); // 虎/龙 特征字保留
-    // 长度>3 不落入花脸分支
-    assert.notStrictEqual(G.guessTypeByName('铁面无私包公'), '花脸');
+  await t('guessTypeByName: 包公/包拯/徐延昭 → 大花脸；张飞/李逵/曹操 → 二花脸', () => {
+    ['包公', '包拯', '徐延昭'].forEach(n => assert.strictEqual(G.guessTypeByName(n), '大花脸', n));
+    ['张飞', '李逵', '曹操', '花脸'].forEach(n => assert.strictEqual(G.guessTypeByName(n), '二花脸', n));
   });
-  await t('guessTypeByName: 王/赵 不再作为花脸姓氏单字（女名防误判）', () => {
-    // 王宝钏：含“王”三字，旧逻辑误判花脸；现走青衣（钏）
-    assert.notStrictEqual(G.guessTypeByName('王宝钏'), '花脸');
-    // 纯姓氏“赵”不再命中花脸（如赵高类角色属启发式已知边界，仅预填建议）
-    assert.strictEqual(G.guessTypeByName('赵高'), '生角');
+  await t('guessTypeByName: 女性名不误判花脸；王宝钏 → 正旦', () => {
+    assert.notStrictEqual(G.guessTypeByName('王宝钏'), '二花脸');
+    assert.strictEqual(G.guessTypeByName('王宝钏'), '正旦');
   });
-  await t('guessTypeByName: 老年男性称谓 → 老生；滑稽角色 → 丑行（小丑不再被小生截走）', () => {
-    assert.strictEqual(G.guessTypeByName('杨大人'), '老生');
-    assert.strictEqual(G.guessTypeByName('千岁'), '老生'); // "千岁$" 结尾且长度≤4
-    assert.strictEqual(G.guessTypeByName('小丑'), '丑行'); // 丑行分支已提前到小生之前
-    assert.strictEqual(G.guessTypeByName('丑角'), '丑行');
-    assert.strictEqual(G.guessTypeByName('差役'), '丑行');
+  await t('guessTypeByName: 老年男性称谓 → 文须生；武生/关羽 → 武须生', () => {
+    assert.strictEqual(G.guessTypeByName('杨大人'), '文须生');
+    assert.strictEqual(G.guessTypeByName('千岁'), '文须生'); // "千岁$" 结尾且长度≤4
+    assert.strictEqual(G.guessTypeByName('关羽'), '武须生');
+    assert.strictEqual(G.guessTypeByName('武生'), '武须生');
   });
-  await t('guessTypeByName: 年轻男性短名 → 小生；未命中 → 生角', () => {
+  await t('guessTypeByName: 丑行优先于小生；小丑/丑角/差役 → 丑角', () => {
+    assert.strictEqual(G.guessTypeByName('小丑'), '丑角'); // 丑行分支已提前到小生之前
+    assert.strictEqual(G.guessTypeByName('丑角'), '丑角');
+    assert.strictEqual(G.guessTypeByName('差役'), '丑角');
+  });
+  await t('guessTypeByName: 年轻男性短名 → 小生；未命中 → 龙套', () => {
     assert.strictEqual(G.guessTypeByName('周郎'), '小生');
     assert.strictEqual(G.guessTypeByName('秦生'), '小生');
-    assert.strictEqual(G.guessTypeByName('路人甲'), '生角');
-    assert.strictEqual(G.guessTypeByName('外星人XYZ'), '生角');
+    assert.strictEqual(G.guessTypeByName('路人甲'), '龙套');
+    assert.strictEqual(G.guessTypeByName('外星人XYZ'), '龙套');
   });
-  await t('guessTypeByName: 分支优先级 — “兰”命中青衣先于小生；彩旦先于全部男性分支', () => {
-    assert.strictEqual(G.guessTypeByName('张兰'), '青衣'); // “兰”在青衣正则中
-    assert.strictEqual(G.guessTypeByName('张婆'), '彩旦'); // 婆 不再被青衣截走
+  await t('guessTypeByName: 显式角子/杂役角色名优先命中', () => {
+    assert.strictEqual(G.guessTypeByName('龙套甲'), '龙套');
+    assert.strictEqual(G.guessTypeByName('校尉'), '校尉');
+    assert.strictEqual(G.guessTypeByName('门官'), '门官');
+    assert.strictEqual(G.guessTypeByName('丫鬟'), '丫鬟');
+    assert.strictEqual(G.guessTypeByName('刀斧手'), '刀斧手');
   });
 
   /* ---- 组团模板：WAGE_GRADES + _realNamePool + _slot + generate36Template ---- */
   /* loadPerformers 桩：构造各类别人选 */
   const flatPerformers = [
-    { name: '演员甲', category: '老生' }, { name: '演员乙', category: '青衣' },
+    { name: '演员甲', category: '文须生' }, { name: '演员乙', category: '正旦' },
     { name: '板胡张', category: '文场' }, { name: '司鼓李', category: '武场' },
     { name: '灯光王', category: '其他', skill: '灯光师' },
     { name: '服装赵', category: '其他', skill: '服装管理' },
     { name: '检票周', category: '其他', skill: '检票' },
   ];
   const troupeCode =
-    sliceBetween(cs, 'var WAGE_GRADES={', 'function updateTroupeStats(template){') +
-    sliceBetween(cs, 'function _hx(s){', 'function seed36(){');
+    sliceBetween(csBiz, 'var WAGE_GRADES={', 'function updateTroupeStats(template){') +
+    sliceBetween(csBiz, 'function _hx(s){', 'function seed36(){');
   const TR = run(troupeCode, {
     String, RegExp, Array, Object, JSON,
     loadPerformers: () => ({ flat: flatPerformers }),
     $: () => null,  // _fillBlock 取不到 tbody 时直接返回，不影响计数
   });
 
-  await t('_slot: 岗级 W1-W7 映射日薪 80/120/180/280/400/600/800，空姓名回落空串', () => {
-    assert.strictEqual(TR._slot('actor', '张三', '老生', 'W5').daily, 400);
+  await t('_slot: 岗级日薪 W1-W7=80/120/180/280/400/600/800；有名未填协议工资→0 且标 needCheck', () => {
+    // v20261017d 口径：有名但未填协议工资 → 日薪按 0 计并标 needCheck，避免虚报工资
+    const actorSlot = TR._slot('actor', '张三', '文须生', 'W5');
+    assert.strictEqual(actorSlot.daily, 0);
+    assert.strictEqual(actorSlot.needCheck, 1);
     assert.strictEqual(TR._slot('band', null, '板胡', 'W6').daily, 600);
     assert.strictEqual(TR._slot('electric', '', '配电', 'W2').daily, 120);
     const s = TR._slot('front', undefined, '检票', 'W1');
@@ -152,20 +159,26 @@ async function t(name, fn) {
     tpl.forEach(x => { cnt[x.cat]++; });
     assert.deepStrictEqual(cnt, { actor: 18, band: 8, front: 4, costume: 3, electric: 3 });
   });
-  await t('generate36Template: 岗位/岗级序列正确，日薪随岗级；人选池不足时姓名为空不报错', () => {
+  await t('generate36Template: 岗位/岗级序列正确；有名未填协议工资=0，空位回退岗级日薪', () => {
     const tpl = TR.generate36Template();
-    assert.strictEqual(tpl[0].role, '老生');
+    assert.strictEqual(tpl[0].role, '文须生');
     assert.strictEqual(tpl[0].grade, 'W5');
-    assert.strictEqual(tpl[0].daily, 400);
+    assert.strictEqual(tpl[0].name, '演员甲'); // 池有名字的位置取 pool.actor[0]
+    assert.strictEqual(tpl[0].daily, 0);        // 未填协议工资 → 0，需人工核对
+    assert.strictEqual(tpl[0].needCheck, 1);
     assert.strictEqual(tpl[18].role, '板胡');
     assert.strictEqual(tpl[18].grade, 'W6');
-    assert.strictEqual(tpl[26].role, '舞台监督');
-    assert.strictEqual(tpl[30].role, '服装师');
-    assert.strictEqual(tpl[33].role, '灯光师');
-    // 池只有 2 个演员，第 3 个演员岗位姓名应为 ''
+    assert.strictEqual(tpl[18].daily, 0);
+    assert.strictEqual(tpl[26].role, '前场');
+    assert.strictEqual(tpl[30].role, '衣箱');
+    assert.strictEqual(tpl[33].role, '电工');
+    // 池只有 2 个演员，第 3 个演员岗位姓名为空，日薪回退 W5 默认 400
     assert.strictEqual(tpl[2].name, '');
-    // 池有名字的位置取 pool.actor[0]
-    assert.strictEqual(tpl[0].name, '演员甲');
+    assert.strictEqual(tpl[2].daily, 400);
+    // 乐队第 3 位（竹笛 W4）无人选 → 回退 W4 默认 280
+    assert.strictEqual(tpl[20].role, '竹笛');
+    assert.strictEqual(tpl[20].name, '');
+    assert.strictEqual(tpl[20].daily, 280);
   });
   await t('fillBlocksFromTemplate: 演员18；舞台10；乐队文场4/武场4（竹笛正确归入文场）', () => {
     const cnt = TR.fillBlocksFromTemplate(TR.generate36Template());
@@ -185,15 +198,15 @@ async function t(name, fn) {
   });
   await t('cast-sheet CSV esc: 双引号包裹+内部引号双写，null/0 安全', () => {
     // 单独抽取 CSV esc（单行函数）
-    const escSb = run(sliceLine(cs, "function esc(s){ return '\"'"), { String });
+    const escSb = run(sliceLine(csPerf, "function esc(s){ return '\"'"), { String });
     assert.strictEqual(escSb.esc('张三'), '"张三"');
     assert.strictEqual(escSb.esc('他说"你好"'), '"他说""你好"""');
     assert.strictEqual(escSb.esc(null), '""');
     assert.strictEqual(escSb.esc(0), '"0"');
   });
 
-  /* ==================== content.html ==================== */
-  const ct = read('content.html');
+  /* ==================== content.html（脚本已外置到 js/admin-pages/content.js） ==================== */
+  const ct = readJs('js/admin-pages/content.js');
   const C = run(sliceLine(ct, 'function _escape(s)'), { String });
   await t('content._escape: 五字符一次替换，null/undefined 空串', () => {
     assert.strictEqual(C._escape(`<a href="x">&'`), '&lt;a href=&quot;x&quot;&gt;&amp;&#39;');
@@ -202,8 +215,8 @@ async function t(name, fn) {
     assert.strictEqual(C._escape(123), '123');
   });
 
-  /* ==================== attendance.html ==================== */
-  const at = read('attendance.html');
+  /* ==================== attendance.html（脚本已外置到 js/admin-pages/attendance.js） ==================== */
+  const at = readJs('js/admin-pages/attendance.js');
   const AT = run(
     sliceLine(at, "function __fmtYuan(n)") + '\n' +
     sliceLine(at, 'function _pad2(n)'),
@@ -224,8 +237,8 @@ async function t(name, fn) {
     assert.strictEqual(AT._pad2(10), '10');
   });
 
-  /* ==================== system.html ==================== */
-  const sy = read('system.html');
+  /* ==================== system.html（脚本已外置到 js/admin-pages/system.js） ==================== */
+  const sy = readJs('js/admin-pages/system.js');
   const SY = run(sliceBetween(sy, 'function _hasAction(btn){', 'function _txtMatch(txt, list){'));
   function btn(attrs, markers) {
     const b = {
