@@ -1646,7 +1646,7 @@ try{
   if (window.__ordersApi) return;
   window.__ordersApi = {
     // v20261004 P2-4：page/pageSize/total 由服务端 meta 驱动（列表页服务端分页）
-    state: { list: [], filter: { keyword: '', status: '', fromDate: '', toDate: '' }, loaded: false, page: 1, pageSize: 10, total: 0, custPage: 1, custPageSize: 10, custTotal: 0, apptPage: 1, apptPageSize: 10, apptTotal: 0 },
+    state: { list: [], filter: { keyword: '', status: '', fromDate: '', toDate: '', includeArchived: false }, loaded: false, page: 1, pageSize: 10, total: 0, custPage: 1, custPageSize: 10, custTotal: 0, apptPage: 1, apptPageSize: 10, apptTotal: 0, apptFilter: { keyword: '', status: 'pending', packageType: '', includeArchived: false } },
 
     _toast: function(msg, type){ try { if (typeof __T === 'function') return __T(msg, type||'info'); } catch(_){} try { console.log('[ordersApi]', type, msg); } catch(_){} },
     _escape: function(s){ if (s === null || s === undefined) return ''; return String(s).replace(/[&<>"']/g, function(c){ return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]; }); },
@@ -1773,17 +1773,43 @@ try{
     _bindFilterBar: function(){
       var self = this;
       var el = function(id){ return document.getElementById(id); };
+      // v20261128i：HTML 被浏览器缓存成旧版时，按标准列表重建订单状态下拉（真实状态，不含聚合项）
+      (function ensureStatusOptions(){
+        var sel = el('ordFilterStatus');
+        if (!sel) return;
+        var want = [['', '全部状态'], ['draft', '待确认'], ['confirmed', '已确认'], ['performance', '演出中'], ['completed', '已完成'], ['cancelled', '已取消']];
+        var same = want.length === sel.options.length && want.every(function(p, i){ return sel.options[i].value === p[0] && sel.options[i].textContent.trim() === p[1]; });
+        if (same) return;
+        var cur = self.state.filter.status || '';
+        sel.innerHTML = '';
+        want.forEach(function(p){
+          var o = document.createElement('option');
+          o.value = p[0];
+          o.textContent = p[1];
+          sel.appendChild(o);
+        });
+        var valid = want.some(function(p){ return p[0] === cur; });
+        sel.value = valid ? cur : '';
+        self.state.filter.status = sel.value;
+      })();
       var apply = function(){
         self.state.filter.keyword = (el('ordFilterKeyword') ? el('ordFilterKeyword').value : '').trim();
         self.state.filter.status = el('ordFilterStatus') ? el('ordFilterStatus').value : '';
         self.state.filter.orderType = el('ordFilterType') ? el('ordFilterType').value : '';
         self.state.filter.fromDate = el('ordFilterFrom') ? el('ordFilterFrom').value : '';
         self.state.filter.toDate = el('ordFilterTo') ? el('ordFilterTo').value : '';
+        self.state.filter.includeArchived = !!(el('ordFilterIncludeArchived') && el('ordFilterIncludeArchived').checked);
         self.state.page = 1; // v20261004 P2-4：新筛选回到第 1 页
         self.load();
       };
       var b = el('ordFilterApplyBtn');
       if (b) { b.setAttribute('data-real-bound','1'); b.__superPatchBound = 1; b.__ts3Done = 1; b.addEventListener('click', apply); }
+      var arch = el('ordFilterIncludeArchived');
+      if (arch) arch.addEventListener('change', function(){
+        self.state.filter.includeArchived = !!arch.checked;
+        self.state.page = 1;
+        self.load();
+      });
       var r = el('ordFilterResetBtn');
       if (r) {
         r.setAttribute('data-real-bound','1'); r.__superPatchBound = 1; r.__ts3Done = 1;
@@ -1793,7 +1819,8 @@ try{
           if (el('ordFilterType')) el('ordFilterType').value = '';
           if (el('ordFilterFrom')) el('ordFilterFrom').value = '2026-01-01';
           if (el('ordFilterTo')) el('ordFilterTo').value = '2026-12-31';
-          self.state.filter = { keyword: '', status: '', orderType: '', fromDate: '', toDate: '' };
+          if (el('ordFilterIncludeArchived')) el('ordFilterIncludeArchived').checked = false;
+          self.state.filter = { keyword: '', status: '', orderType: '', fromDate: '', toDate: '', includeArchived: false };
           self.load();
         });
       }
@@ -2060,10 +2087,10 @@ try{
     _custActionBtns: function(c){
       var id = String(c.id || '');
       var btns =
-        '<button class="btn btn-sm btn-default" data-cust-act="view" data-cust-id="' + this._escape(id) + '">查看</button>' +
-        '<button class="btn btn-sm btn-primary" data-cust-act="edit" data-cust-id="' + this._escape(id) + '">编辑</button>';
+        '<button class="btn btn-sm btn-default" data-real-bound="1" data-cust-act="view" data-cust-id="' + this._escape(id) + '">查看</button>' +
+        '<button class="btn btn-sm btn-primary" data-real-bound="1" data-cust-act="edit" data-cust-id="' + this._escape(id) + '">编辑</button>';
       if (this._role() === 'super_admin') {
-        btns += '<button class="btn btn-sm" style="background:rgba(220,53,69,0.1);color:#dc3545;" data-cust-act="del" data-cust-id="' + this._escape(id) + '">删除</button>';
+        btns += '<button class="btn btn-sm" data-real-bound="1" style="background:rgba(220,53,69,0.1);color:#dc3545;" data-cust-act="del" data-cust-id="' + this._escape(id) + '">删除</button>';
       }
       return btns;
     },
@@ -2097,6 +2124,35 @@ try{
       });
     },
 
+    // v20261129b：统计卡跟随当前筛选条件，与列表口径保持一致
+    _loadStats: async function(q){
+      q = q || {};
+      var el = function(id){ return document.getElementById(id); };
+      var fmt = function(n){ return Number(n||0).toLocaleString('zh-CN'); };
+      try {
+        var s = await QAXQJT_API.get((QAXQJT_PATHS.ORDERS_STATS || '/v1/orders/stats'), { query: q });
+        if (!s) return;
+        var total = s.total || 0;
+        var bySt = s.byStatus || {};
+        var pending = (bySt.draft||0) + (bySt.pending||0) + (bySt.confirmed||0);
+        var done = bySt.completed || 0;
+        var cancelled = bySt.cancelled || 0;
+        var totalAmt = Number(s.totalAmount||0);
+        var paidAmt = Number(s.paidAmount||0);
+        if (el('statTotalOrders')) el('statTotalOrders').innerHTML = fmt(total) + '<span style="font-size:1rem;color:var(--text-light);margin-left:4px;">单</span>';
+        if (el('statTotalAmount')) el('statTotalAmount').textContent = '总额 ¥' + fmt(totalAmt);
+        if (el('statPaidAmount')) el('statPaidAmount').textContent = '已付 ¥' + fmt(paidAmt);
+        if (el('statPendingOrders')) el('statPendingOrders').innerHTML = fmt(pending) + '<span style="font-size:1rem;color:var(--text-light);margin-left:4px;">单</span>';
+        if (el('statPendingSub')) el('statPendingSub').textContent = pending > 0 ? '草稿/待确认/已确认' : '暂无待处理';
+        if (el('statDoneOrders')) el('statDoneOrders').innerHTML = fmt(done) + '<span style="font-size:1rem;color:var(--text-light);margin-left:4px;">单</span>';
+        if (el('statDoneRate')) el('statDoneRate').textContent = '完成率 ' + (total > 0 ? Math.round(done/total*100) + '%' : '—');
+        if (el('statPaidRate')) el('statPaidRate').textContent = '已收款 ' + (totalAmt > 0 ? Math.round(paidAmt/totalAmt*100) + '%' : '—');
+        if (el('statCancelOrders')) el('statCancelOrders').innerHTML = fmt(cancelled) + '<span style="font-size:1rem;color:var(--text-light);margin-left:4px;">单</span>';
+        if (el('statCancelRate')) el('statCancelRate').textContent = '取消率 ' + (total > 0 ? (cancelled/total*100).toFixed(1) + '%' : '—');
+        if (el('statRefundAmount')) el('statRefundAmount').textContent = '退款 ¥' + fmt(Number(s.refundedAmount||0));
+      } catch(e) { console.warn('[orders stats] load failed:', e.message); }
+    },
+
     load: async function(){
       var tbody = this._findTbody();
       if (!tbody) { console.warn('[ordersApi] tbody not found'); return; }
@@ -2109,6 +2165,7 @@ try{
         if (st.filter.orderType) q.orderType = st.filter.orderType;
         if (st.filter.fromDate) q.fromDate = st.filter.fromDate;
         if (st.filter.toDate) q.toDate = st.filter.toDate;
+        if (st.filter.includeArchived) q.includeArchived = 1;
         var self = this;
         var env = await this._envFetch((QAXQJT_PATHS.ORDERS || '/v1/orders') + this._qs(q));
         var rows = Array.isArray(env.data) ? env.data : [];
@@ -2123,6 +2180,7 @@ try{
           onPage: function(p){ st.page = p; self.load(); },
           onSize: function(n){ st.pageSize = n; st.page = 1; self.load(); }
         });
+        try { self._loadStats(q); } catch(_){}
       } catch(e) {
         console.warn('[__ordersApi.load] 失败', e);
         this._toast('⚠️ 加载订单列表失败：' + (e && e.message ? e.message : e), 'error');
@@ -2518,6 +2576,12 @@ try{
       if (sd) body.performanceStartDate = sd;
       if (ed) body.performanceEndDate = ed;
       body.finalAmount = body.totalAmount - body.discountAmount;
+      // 演出类型后端必填：前端先拦截并定位到字段，避免只提示「参数校验失败」
+      if (!body.orderType) {
+        this._toast('⚠️ 请填写「演出类型」（必填，如：庙会演出）', 'warning');
+        try { document.getElementById('editOrderType').focus(); } catch(_){}
+        return;
+      }
       // v20261003 P3-9：金额勾稽前端预校验，给出即时可读提示（后端仍有最终校验）
       if (!(body.totalAmount >= 0)) { this._toast('⚠️ 订单金额无效，请输入 ≥0 的数字', 'warning'); return; }
       if (body.discountAmount > body.totalAmount) { this._toast('⚠️ 折扣金额 ¥' + body.discountAmount + ' 不能大于订单总额 ¥' + body.totalAmount, 'warning'); return; }
@@ -2551,7 +2615,16 @@ try{
         try { document.body.classList.remove('body-modal-locked'); } catch(_){}
         await this.load();
       } catch(e) {
-        this._toast('⚠️ 保存失败：' + (e && e.message ? e.message : e), 'error');
+        // 后端校验失败时把 error.detail（字段级信息）转成中文可读提示
+        var __msg = (e && e.message) ? e.message : String(e);
+        var __lbl = { customerName: '客户名称', phone: '联系电话', orderType: '演出类型', performanceCount: '场次', totalAmount: '订单金额', discountAmount: '折扣金额', paidAmount: '已付金额', finalAmount: '应付金额', venueFullAddress: '演出地点', organization: '甲方单位', internalRemark: '内部备注', performanceStartDate: '演出开始日期', performanceEndDate: '演出结束日期' };
+        if (e && Array.isArray(e.detail) && e.detail.length) {
+          __msg += '（' + e.detail.map(function(d){
+            var f = d && d.field ? String(d.field).split('.').pop() : '';
+            return (__lbl[f] || f || '') + (d && d.message ? '：' + d.message : '');
+          }).join('；') + '）';
+        }
+        this._toast('⚠️ 保存失败：' + __msg, 'error');
       }
     },
 
@@ -2861,6 +2934,7 @@ try{
           if (st.apptFilter.keyword) q.keyword = st.apptFilter.keyword;
           if (st.apptFilter.status) q.status = st.apptFilter.status;
           if (st.apptFilter.packageType) q.packageType = st.apptFilter.packageType;
+          if (st.apptFilter.includeArchived) q.includeArchived = 1;
         }
         var self = this;
         var env = await this._envFetch((QAXQJT_PATHS.APPOINTMENTS || '/v1/appointments') + this._qs(q));
@@ -2910,14 +2984,60 @@ try{
         tbody.innerHTML = '<tr><td colspan="10" style="text-align:center;padding:30px;color:#999;">📭 暂无预约数据（客户从公开预约页提交后将显示在这里）</td></tr>';
       }
     },
+    // 驳回弹窗：类别下拉 + 补充说明，保证驳回原因可归类（用于影子对比原因分布）
+    _rejectModal: function(){
+      return new Promise(function(resolve){
+        var old = document.getElementById('apptRejectModal');
+        if (old && old.parentNode) old.parentNode.removeChild(old);
+        var mask = document.createElement('div');
+        mask.id = 'apptRejectModal';
+        mask.style.cssText = 'position:fixed;left:0;top:0;right:0;bottom:0;background:rgba(0,0,0,.45);z-index:4000;display:flex;align-items:center;justify-content:center;padding:16px;';
+        mask.innerHTML =
+          '<div style="background:#fff;border-radius:12px;width:440px;max-width:100%;padding:20px 22px;box-shadow:0 18px 50px rgba(0,0,0,.25);">' +
+            '<div style="font-size:1rem;font-weight:700;color:#0f4c81;margin-bottom:14px;">驳回预约</div>' +
+            '<label style="display:block;font-size:.8rem;color:#666;margin-bottom:6px;">驳回类别</label>' +
+            '<select id="apptRejectCat" style="width:100%;padding:9px 10px;border:1px solid #e2e8f0;border-radius:8px;font-size:.88rem;margin-bottom:12px;background:#fff;">' +
+              '<option value="档期冲突">档期冲突</option>' +
+              '<option value="人数超限">人数超限</option>' +
+              '<option value="预算不符">预算不符</option>' +
+              '<option value="资质缺失">资质缺失</option>' +
+              '<option value="重复提交">重复提交</option>' +
+              '<option value="支付异常">支付异常</option>' +
+              '<option value="其他">其他</option>' +
+            '</select>' +
+            '<label style="display:block;font-size:.8rem;color:#666;margin-bottom:6px;">补充说明（选填）</label>' +
+            '<textarea id="apptRejectNote" rows="3" placeholder="可补充具体情况，便于后续统计" style="width:100%;padding:9px 10px;border:1px solid #e2e8f0;border-radius:8px;font-size:.88rem;resize:vertical;box-sizing:border-box;"></textarea>' +
+            '<div style="display:flex;justify-content:flex-end;gap:8px;margin-top:16px;">' +
+              '<button type="button" id="apptRejectCancel" style="padding:8px 16px;border:1px solid #e2e8f0;background:#fff;border-radius:8px;cursor:pointer;font-size:.86rem;">取消</button>' +
+              '<button type="button" id="apptRejectOk" style="padding:8px 16px;border:none;background:#b33a3a;color:#fff;border-radius:8px;cursor:pointer;font-size:.86rem;">确认驳回</button>' +
+            '</div>' +
+          '</div>';
+        document.body.appendChild(mask);
+        var done = function(v){ if (mask.parentNode) mask.parentNode.removeChild(mask); resolve(v); };
+        mask.querySelector('#apptRejectCancel').onclick = function(){ done(null); };
+        mask.querySelector('#apptRejectOk').onclick = function(){
+          var cat = mask.querySelector('#apptRejectCat').value || '其他';
+          var note = (mask.querySelector('#apptRejectNote').value || '').trim();
+          done({ category: cat, note: note });
+        };
+        mask.addEventListener('click', function(e){ if (e.target === mask) done(null); });
+        try { mask.querySelector('#apptRejectCat').focus(); } catch(_){}
+      });
+    },
     apptTransition: async function(id, to){
       if (!id || !to) return;
       var reason = '';
-      if (to === 'rejected' || to === 'cancelled') {
-        reason = prompt(to === 'rejected' ? '请输入驳回原因：' : '请输入取消原因：', '') || '';
+      var category = '';
+      if (to === 'rejected') {
+        var picked = await this._rejectModal();
+        if (!picked) return;
+        category = picked.category;
+        reason = picked.note;
+      } else if (to === 'cancelled') {
+        reason = prompt('请输入取消原因：', '') || '';
       }
       try {
-        await QAXQJT_API.post((QAXQJT_PATHS.APPOINTMENTS_TRANSITION || function (i) { return '/v1/appointments/' + i + '/transition'; })(encodeURIComponent(id)), { to: to, reason: reason });
+        await QAXQJT_API.post((QAXQJT_PATHS.APPOINTMENTS_TRANSITION || function (i) { return '/v1/appointments/' + i + '/transition'; })(encodeURIComponent(id)), { to: to, reason: reason, rejectCategory: category });
         this._toast('✅ 预约状态已更新为：' + this._apptStatusText(to), 'success');
         await this.loadAppointments();
       } catch(e) {
@@ -2947,7 +3067,8 @@ try{
         self.state.apptFilter = {
           keyword: (el('apptFilterKeyword') ? el('apptFilterKeyword').value : '').trim(),
           status: el('apptFilterStatus') ? el('apptFilterStatus').value : '',
-          packageType: el('apptFilterType') ? el('apptFilterType').value : ''
+          packageType: el('apptFilterType') ? el('apptFilterType').value : '',
+          includeArchived: !!(el('apptFilterIncludeArchived') && el('apptFilterIncludeArchived').checked)
         };
         self.state.apptPage = 1;
         self.loadAppointments();
@@ -2959,15 +3080,22 @@ try{
         r.setAttribute('data-real-bound','1'); r.__superPatchBound = 1; r.__ts3Done = 1;
         r.addEventListener('click', function(){
           if (el('apptFilterKeyword')) el('apptFilterKeyword').value = '';
-          if (el('apptFilterStatus')) el('apptFilterStatus').value = '';
+          if (el('apptFilterStatus')) el('apptFilterStatus').value = 'pending';
           if (el('apptFilterType')) el('apptFilterType').value = '';
-          self.state.apptFilter = { keyword: '', status: '', packageType: '' };
+          if (el('apptFilterIncludeArchived')) el('apptFilterIncludeArchived').checked = false;
+          self.state.apptFilter = { keyword: '', status: 'pending', packageType: '', includeArchived: false };
           self.state.apptPage = 1;
           self.loadAppointments();
         });
       }
       var k = el('apptFilterKeyword');
       if (k) k.addEventListener('keydown', function(e){ if (e.key === 'Enter') apply(); });
+      var arch = el('apptFilterIncludeArchived');
+      if (arch) arch.addEventListener('change', function(){
+        self.state.apptFilter.includeArchived = !!arch.checked;
+        self.state.apptPage = 1;
+        self.loadAppointments();
+      });
     },
     // v20261004 P2-3：客户行操作委托（查看/编辑/删除，卡片视图与表格视图共用）
     _bindCustomerDeleg: function(){
@@ -3031,6 +3159,25 @@ try{
     api.load();
     api.loadCustomers();
     api.loadAppointments();
+    // 三端同步保障：切回「预约管理」tab 立即刷新；停留期间每 30s 定时校验一次，
+    // 与小程序 booking 实时推送、前台网页提交形成「推送 + 定时校验」双保险。
+    try {
+      var apptTabBtn = document.querySelector('.tab-item[data-tab="appointments"]');
+      if (apptTabBtn && !apptTabBtn.__apptRefreshBound) {
+        apptTabBtn.__apptRefreshBound = 1;
+        apptTabBtn.addEventListener('click', function(){ setTimeout(function(){ api.loadAppointments(); }, 0); });
+      }
+      if (!window.__apptsPollTimer) {
+        window.__apptsPollTimer = setInterval(function(){
+          try {
+            if (document.hidden) return;
+            var pane = document.getElementById('tab-appointments');
+            if (!pane || !pane.classList.contains('active')) return;
+            api.loadAppointments();
+          } catch (_) {}
+        }, 30000);
+      }
+    } catch (_) {}
     // v20261004 P2-3：客户新增/编辑弹窗按钮
     try {
       var custAdd = document.getElementById('custAddBtn');
@@ -3111,33 +3258,8 @@ try{
         }
       });
     } catch(_){}
-    /* 真实统计卡片：GET /v1/orders/stats */
-    (async function(){
-      try {
-        var s = await QAXQJT_API.get((QAXQJT_PATHS.ORDERS_STATS || '/v1/orders/stats'));
-        if (!s) return;
-        var total = s.total || 0;
-        var bySt = s.byStatus || {};
-        var pending = (bySt.pending||0) + (bySt.confirmed||0);
-        var done = bySt.completed || 0;
-        var cancelled = bySt.cancelled || 0;
-        var totalAmt = Number(s.totalAmount||0);
-        var paidAmt = Number(s.paidAmount||0);
-        var el = function(id){ return document.getElementById(id); };
-        var fmt = function(n){ return n.toLocaleString('zh-CN'); };
-        if (el('statTotalOrders')) el('statTotalOrders').innerHTML = fmt(total) + '<span style="font-size:1rem;color:var(--text-light);margin-left:4px;">单</span>';
-        if (el('statTotalAmount')) el('statTotalAmount').textContent = '总额 ¥' + fmt(totalAmt);
-        if (el('statPaidAmount')) el('statPaidAmount').textContent = '已付 ¥' + fmt(paidAmt);
-        if (el('statPendingOrders')) el('statPendingOrders').innerHTML = fmt(pending) + '<span style="font-size:1rem;color:var(--text-light);margin-left:4px;">单</span>';
-        if (el('statPendingSub')) el('statPendingSub').textContent = pending > 0 ? '待处理订单' : '暂无待确认';
-        if (el('statDoneOrders')) el('statDoneOrders').innerHTML = fmt(done) + '<span style="font-size:1rem;color:var(--text-light);margin-left:4px;">单</span>';
-        if (el('statDoneRate')) el('statDoneRate').textContent = '完成率 ' + (total > 0 ? Math.round(done/total*100) + '%' : '—');
-        if (el('statPaidRate')) el('statPaidRate').textContent = '已收款 ' + (totalAmt > 0 ? Math.round(paidAmt/totalAmt*100) + '%' : '—');
-        if (el('statCancelOrders')) el('statCancelOrders').innerHTML = fmt(cancelled) + '<span style="font-size:1rem;color:var(--text-light);margin-left:4px;">单</span>';
-        if (el('statCancelRate')) el('statCancelRate').textContent = '取消率 ' + (total > 0 ? (cancelled/total*100).toFixed(1) + '%' : '—');
-        if (el('statRefundAmount')) el('statRefundAmount').textContent = '退款 ¥' + fmt(Number(s.refundedAmount||0));
-      } catch(e) { console.warn('[orders stats] load failed:', e.message); }
-    })();
+    /* 真实统计卡片：GET /v1/orders/stats（v20261129b 统一走 _loadStats，跟随筛选） */
+    try { window.__ordersApi._loadStats({}); } catch(_){}
     // 绑定 detail modal close 按钮
     try {
       var closeBtn = document.getElementById('orderDetailClose');

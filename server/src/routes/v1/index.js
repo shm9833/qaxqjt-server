@@ -12,7 +12,12 @@ const accountsCtrl = require('../../controllers/accounts');
 const rolesCtrl = require('../../controllers/roles');
 const auditCtrl = require('../../controllers/audit');
 const customersCtrl = require('../../controllers/customers');
+const softwareCustomersCtrl = require('../../controllers/software-customers');
 const appointmentsCtrl = require('../../controllers/appointments');
+const appVersionCtrl = require('../../controllers/app-version');
+const realtimeCtrl = require('../../controllers/realtime');
+const wxUsersCtrl = require('../../controllers/wx-users');
+const approvalCtrl = require('../../controllers/approval');
 
 /* ====== 演职人员 performers 路由注册（v1）====== */
 const performersCtrl = require('../../controllers/performers');
@@ -30,6 +35,9 @@ v1.get('/healthz', async ctx => {
     ts: Date.now()
   };
 });
+
+// ========== 版本更新检测（公开，无鉴权，小程序/桌面端启动时调用）==========
+v1.get('/app/version', appVersionCtrl.getVersion);
 
 // ========== auth ==========
 v1.post(
@@ -95,6 +103,135 @@ v1.get(
 );
 v1.get('/cast-sheets/public/:id', publicCtrl.castSheetDetail);
 
+// ========== 客户自助下单（公开；注册码明文只通过邮件发送，任何公开接口不回传）==========
+const selfOrderCtrl = require('../../controllers/self-order');
+const selfOrderCreateBody = Joi.object({
+  machineCode: Joi.string().trim().min(1).max(64).required(),
+  contactEmail: Joi.string().trim().max(120).required(),
+  contactName: Joi.string().allow('').max(100).optional(),
+  contactPhone: Joi.string().allow('').max(30).optional(),
+  edition: Joi.number().integer().valid(1, 2, 3).optional()
+});
+v1.get('/public/self-order/config', selfOrderCtrl.config);
+// 微信支付回调：不走 validate（需保留原始报文给验签），必须注册在 :orderNo 之前
+v1.post('/public/self-order/wxpay/notify', selfOrderCtrl.wxpayNotify);
+v1.post('/public/self-order', validate({ body: selfOrderCreateBody }), selfOrderCtrl.create);
+v1.get(
+  '/public/self-order/:orderNo',
+  validate({ query: Joi.object({ token: Joi.string().allow('').max(128).optional() }) }),
+  selfOrderCtrl.detail
+);
+v1.post(
+  '/public/self-order/:orderNo/claim',
+  validate({ body: Joi.object({ payerNote: Joi.string().allow('').max(200).optional() }) }),
+  selfOrderCtrl.claim
+);
+
+// ========== 演出票务（庙会 / 商业 / 公益性演出）==========
+// 公开段：/v1/ticket/public/**（小程序无需登录）；管理段：/v1/ticket/**（登录 + 角色）
+require('./ticket')(v1);
+
+// ========== 实时同步（公开）==========
+// 版本轮询兜底 + 全量版本快照；WebSocket 推送由独立网关承担
+require('./realtime')(v1);
+
+// 后台实时发布管理：查看各域版本 / 手动重播（super_admin）
+v1.get('/admin/realtime/status', requireRole(['super_admin', 'ops', 'director']), realtimeCtrl.status);
+v1.post('/admin/realtime/rebroadcast', requireRole('super_admin'), realtimeCtrl.rebroadcast);
+
+// ========== 审批流 / 消息模板 / 退款申请（运营后台）==========
+const approvalAdmin = requireRole(['super_admin', 'ops']);
+
+v1.get('/approval/flows', approvalAdmin, approvalCtrl.listFlows);
+v1.get('/approval/flows/:flowCode', approvalAdmin, approvalCtrl.getFlow);
+v1.put(
+  '/approval/flows/:flowCode',
+  validate(
+    {
+      body: Joi.object({
+        name: Joi.string().allow('').max(100).optional(),
+        bizType: Joi.string().allow('').max(40).optional(),
+        status: Joi.string().valid('active', 'disabled').optional(),
+        // 流程定义为自由结构 JSON（引擎侧校验规则语法），保留内部字段不被 strip
+        definition: Joi.object().required()
+      })
+    },
+    { stripUnknown: false }
+  ),
+  approvalAdmin,
+  approvalCtrl.saveFlow
+);
+v1.post(
+  '/approval/flows/:flowCode/publish',
+  validate({ body: Joi.object({ version: Joi.number().integer().min(1).optional() }) }),
+  approvalAdmin,
+  approvalCtrl.publishFlow
+);
+v1.get(
+  '/approval/instances',
+  validate({
+    paginate: true,
+    query: Joi.object({
+      status: Joi.string().allow('').max(20).optional(),
+      bizType: Joi.string().allow('').max(40).optional(),
+      flowCode: Joi.string().allow('').max(60).optional()
+    })
+  }),
+  approvalAdmin,
+  approvalCtrl.listInstances
+);
+v1.get('/approval/instances/:id', approvalAdmin, approvalCtrl.getInstance);
+v1.get(
+  '/approval/shadow-stats',
+  validate({
+    query: Joi.object({
+      flowCode: Joi.string().allow('').max(60).optional(),
+      from: Joi.string().allow('').max(40).optional(),
+      to: Joi.string().allow('').max(40).optional(),
+      page: Joi.number().integer().min(1).default(1),
+      pageSize: Joi.number().integer().min(1).max(100).default(20)
+    })
+  }),
+  approvalAdmin,
+  approvalCtrl.shadowStats
+);
+
+v1.get(
+  '/message-deliveries',
+  validate({
+    query: Joi.object({
+      page: Joi.number().integer().min(1).default(1),
+      pageSize: Joi.number().integer().min(1).max(100).default(20),
+      status: Joi.string().valid('pending', 'sent', 'failed', 'dead', 'skipped').allow('').optional(),
+      channel: Joi.string().valid('inapp', 'wx').allow('').optional(),
+      from: Joi.string().allow('').max(40).optional(),
+      to: Joi.string().allow('').max(40).optional()
+    })
+  }),
+  approvalAdmin,
+  approvalCtrl.listDeliveries
+);
+v1.post('/message-deliveries/:id/retry', approvalAdmin, approvalCtrl.retryDelivery);
+
+v1.get('/message-templates', approvalAdmin, approvalCtrl.listTemplates);
+v1.put(
+  '/message-templates/:code',
+  validate({
+    body: Joi.object({
+      category: Joi.string().allow('').max(40).optional(),
+      titleTpl: Joi.string().max(200).required(),
+      bodyTpl: Joi.string().allow('').max(2000).optional(),
+      channels: Joi.alternatives()
+        .try(Joi.array().items(Joi.string().valid('inapp', 'wx')), Joi.string().allow('').max(40))
+        .optional(),
+      pagePath: Joi.string().allow('').max(200).optional(),
+      enabled: Joi.boolean().optional()
+    })
+  }),
+  approvalAdmin,
+  approvalCtrl.updateTemplate
+);
+
 // ========== accounts（IAM）==========
 v1.get(
   '/accounts',
@@ -109,7 +246,7 @@ v1.post(
       username: Joi.string().min(3).max(64).required(),
       password: Joi.string().min(8).max(128).required(),
       realName: Joi.string().min(2).max(50).required(),
-      role: Joi.string().max(32).default('staff'),
+      role: Joi.string().valid('super_admin', 'admin', 'ops', 'director', 'finance_admin', 'finance_maker', 'finance_checker', 'finance_cashier', 'finance_view', 'staff').default('staff'),
       phone: Joi.string().allow('').optional(),
       email: Joi.string().email().allow('').optional(),
       status: Joi.string().default('active'),
@@ -125,7 +262,7 @@ v1.patch(
   validate({
     body: Joi.object({
       realName: Joi.string().optional(),
-      role: Joi.string().optional(),
+      role: Joi.string().valid('super_admin', 'admin', 'ops', 'director', 'finance_admin', 'finance_maker', 'finance_checker', 'finance_cashier', 'finance_view', 'staff').optional(),
       phone: Joi.string().allow('').optional(),
       email: Joi.string().email().allow('').optional(),
       password: Joi.string().min(8).max(128).optional(),
@@ -362,6 +499,8 @@ v1.post(
       preferredStartDate: Joi.string().required(),
       preferredEndDate: Joi.string().allow('').optional(),
       performanceCount: Joi.number().integer().min(1).max(180).required(),
+      scheduleId: Joi.string().allow('', null).optional(),
+      ticketCount: Joi.number().integer().min(1).max(999).optional(),
       packageType: Joi.string().valid('temple_fair', 'cultural_tourism', 'campus_tour', 'custom').optional(),
       venueProvince: Joi.string().allow('').optional(),
       venueCity: Joi.string().allow('').optional(),
@@ -374,6 +513,9 @@ v1.post(
       specialRequirements: Joi.string().allow('').optional(),
       remarkInternal: Joi.string().allow('').optional(),
       smsVerifiedFlag: Joi.boolean().default(false),
+      // 幂等键：客户端为每次提交生成唯一值，超时重试/重复点击复用同一值
+      requestId: Joi.string().trim().max(64).optional(),
+      idempotencyKey: Joi.string().trim().max(64).optional(),
       plays: Joi.array()
         .items(
           Joi.object({
@@ -388,6 +530,35 @@ v1.post(
     })
   }),
   appointmentsCtrl.create
+);
+// 小程序匿名自助：按手机号查询本人预约状态 / 取消预约（释放票池）
+v1.get(
+  '/appointments/public/mine',
+  validate({
+    query: Joi.object({
+      phone: Joi.string().min(7).max(20).required()
+    })
+  }),
+  appointmentsCtrl.publicMine
+);
+v1.post(
+  '/appointments/public/:no/cancel',
+  validate({
+    body: Joi.object({
+      phone: Joi.string().min(7).max(20).required()
+    })
+  }),
+  appointmentsCtrl.publicCancel
+);
+// 预约状态查询（预约编号 + 手机号双重校验）
+v1.get(
+  '/appointments/public/:no',
+  validate({
+    query: Joi.object({
+      phone: Joi.string().min(7).max(20).required()
+    })
+  }),
+  appointmentsCtrl.publicDetail
 );
 v1.get(
   '/appointments/:id',
@@ -421,6 +592,7 @@ v1.patch(
       sourceChannel: Joi.string().optional(),
       status: Joi.string().valid('pending', 'confirmed', 'rejected', 'cancelled', 'converted').optional(),
       rejectReason: Joi.string().allow('').optional(),
+      rejectCategory: Joi.string().valid('档期冲突', '人数超限', '预算不符', '资质缺失', '重复提交', '支付异常', '其他').allow('').optional(),
       convertedOrderId: Joi.string().allow('').optional(),
       plays: Joi.array()
         .items(
@@ -448,7 +620,8 @@ v1.post(
   validate({
     body: Joi.object({
       to: Joi.string().valid('confirmed', 'rejected', 'cancelled', 'converted', 'pending').required(),
-      reason: Joi.string().allow('').optional()
+      reason: Joi.string().allow('').optional(),
+      rejectCategory: Joi.string().valid('档期冲突', '人数超限', '预算不符', '资质缺失', '重复提交', '支付异常', '其他').allow('').optional()
     })
   }),
   requireRole(['super_admin', 'ops', 'director']),
@@ -1344,16 +1517,16 @@ const wagesCtrl = require('../../controllers/wages');
 v1.get(
   '/wages',
   validate({ paginate: true, query: Joi.object({ keyword: Joi.string().optional(), month: Joi.string().optional(), batchId: Joi.string().optional(), performerId: Joi.string().optional(), staffNo: Joi.string().optional() }).unknown(true) }),
-  requireRole(['super_admin', 'ops', 'director', 'finance_view']),
+  requireRole(['super_admin', 'ops', 'director', 'finance_view', 'finance_admin', 'finance_maker', 'finance_checker', 'finance_cashier']),
   wagesCtrl.list
 );
-v1.get('/wages/:id', requireRole(['super_admin', 'ops', 'director', 'finance_view']), wagesCtrl.detail);
+v1.get('/wages/:id', requireRole(['super_admin', 'ops', 'director', 'finance_view', 'finance_admin', 'finance_maker', 'finance_checker', 'finance_cashier']), wagesCtrl.detail);
 v1.post('/wages', requireRole(['super_admin', 'ops', 'director']), wagesCtrl.create);
 v1.post('/wages/generate', requireRole(['super_admin', 'ops', 'director']), wagesCtrl.generate);
 v1.patch('/wages/:id', requireRole(['super_admin', 'ops', 'director']), wagesCtrl.update);
 v1.post('/wages/:id/review', requireRole(['super_admin', 'ops', 'director']), wagesCtrl.review);
 v1.delete('/wages/:id', requireRole('super_admin'), wagesCtrl.remove);
-v1.get('/wage-batches', requireRole(['super_admin', 'ops', 'director', 'finance_view']), wagesCtrl.batchList);
+v1.get('/wage-batches', requireRole(['super_admin', 'ops', 'director', 'finance_view', 'finance_admin', 'finance_maker', 'finance_checker', 'finance_cashier']), wagesCtrl.batchList);
 v1.post('/wage-batches', requireRole(['super_admin', 'ops', 'director']), wagesCtrl.batchCreate);
 v1.post('/wage-batches/:id/confirm', requireRole(['super_admin', 'ops', 'director']), wagesCtrl.batchConfirm);
 v1.post('/wage-batches/:id/post', requireRole(['super_admin', 'ops', 'director']), wagesCtrl.batchPost);
@@ -1477,6 +1650,8 @@ v1.get(
   requireRole(CAST_SHEET_ROLES),
   castSheetsCtrl.list
 );
+// 历史花名册（只读）：角色对照派单复用历史已登记人员，必须放在 /:id 之前
+v1.get('/cast-sheets/historical-roster', requireRole(CAST_SHEET_ROLES), castSheetsCtrl.historicalRoster);
 // 注意：/cast-sheets/public 已在公开路由区注册，此处 /:id 系列不与其冲突
 v1.get('/cast-sheets/:id/versions', requireRole(CAST_SHEET_ROLES), castSheetsCtrl.listVersions);
 v1.get('/cast-sheets/:id/versions/:vid', requireRole(CAST_SHEET_ROLES), castSheetsCtrl.getVersion);
@@ -1515,6 +1690,16 @@ v1.post(
 );
 v1.delete('/system/settings/:id', requireRole('super_admin'), settCtrl.remove);
 
+/* ====== 配置中心 admin-config 路由注册（仅系统管理员，保存即热生效）====== */
+const adminConfigCtrl = require('../../controllers/admin-config');
+v1.get('/admin/config', requireRole('super_admin'), adminConfigCtrl.schema);
+v1.put('/admin/config', requireRole('super_admin'), adminConfigCtrl.save);
+v1.get('/admin/config/logs', validate({ paginate: true }), requireRole('super_admin'), adminConfigCtrl.logs);
+
+/* ====== 小程序 URL Link 公开接口（v20261127）：微信内置浏览器点击直达小程序 ====== */
+const miniprogramLinkCtrl = require('../../controllers/miniprogram-link');
+v1.get('/public/miniprogram-link', miniprogramLinkCtrl.getLink);
+
 /* ====== 站点图片位投放 site-assets 路由注册（v20260930 补注册）====== */
 const siteAssetsCtrl = require('../../controllers/site-assets');
 // 公开映射（无鉴权，前台各页面 js/site-assets.js 调用，仅返回已投放非空值）
@@ -1526,7 +1711,7 @@ v1.put(
   validate({
     params: Joi.object({ key: Joi.string().max(100).required() }),
     body: Joi.object({
-      value: Joi.string().allow('').max(2000).required(),
+      value: Joi.string().allow('').max(10000).required(),
       description: Joi.string().allow('').max(200).optional()
     })
   }),
@@ -1681,6 +1866,33 @@ v1.post('/qrcode-invites/:id/disable', requireRole(['super_admin', 'ops', 'direc
 v1.delete('/qrcode-invites/:id', requireRole(['super_admin', 'ops', 'director']), qrcodeManageCtrl.deleteQr);
 v1.post('/qrcode-invites/cleanup-expired', requireRole(['super_admin']), qrcodeManageCtrl.cleanupExpired);
 
+// ========== 小程序用户管理（后台只读为主，写操作限超管/运营）==========
+const WX_USER_READ_ROLES = ['super_admin', 'ops', 'director'];
+const WX_USER_WRITE_ROLES = ['super_admin', 'ops'];
+const wxUserQuery = Joi.object({
+  keyword: Joi.string().allow('').max(80).optional(),
+  status: Joi.string().valid('active', 'disabled', 'all').allow('').optional(),
+  platform: Joi.string().valid('miniapp', 'h5', 'app').allow('').optional(),
+  fromDate: Joi.string().allow('').max(30).optional(),
+  toDate: Joi.string().allow('').max(30).optional()
+});
+
+v1.get('/wx-users', validate({ paginate: true, query: wxUserQuery }), requireRole(WX_USER_READ_ROLES), wxUsersCtrl.list);
+// 导出需先于 /:id 注册，避免被动态路由吞掉
+v1.get('/wx-users/export', validate({ query: wxUserQuery }), requireRole(WX_USER_WRITE_ROLES), wxUsersCtrl.exportCsv);
+v1.get('/wx-users/:id', requireRole(WX_USER_READ_ROLES), wxUsersCtrl.detail);
+v1.patch(
+  '/wx-users/:id',
+  validate({
+    body: Joi.object({
+      status: Joi.string().valid('active', 'disabled').optional(),
+      remark: Joi.string().allow('').max(200).optional()
+    }).min(1)
+  }),
+  requireRole(WX_USER_WRITE_ROLES),
+  wxUsersCtrl.update
+);
+
 /* ====== 前端埋点统计 analytics 路由（无鉴权，仅收集数据）====== */
 v1.post('/analytics/events', async ctx => {
   try {
@@ -1708,5 +1920,274 @@ v1.post('/analytics/events', async ctx => {
     ctx.body = { ok: false, error: { code: 'INTERNAL', message: err.message } };
   }
 });
+
+// ========== software-customers（软件购买客户，与演出客户 customers 完全独立）==========
+// 权限：读 = 超管/运营/团长/财务查看/财务管理员/财务出纳；写 = 超管/运营；删除 = 超管
+const swRead = requireRole(softwareCustomersCtrl.READ_ROLES);
+const swWrite = requireRole(softwareCustomersCtrl.WRITE_ROLES);
+const swFinance = requireRole(softwareCustomersCtrl.FINANCE_ROLES);
+
+const swListQuery = Joi.object({
+  keyword: Joi.string().allow('').optional(),
+  status: Joi.string().valid('active', 'archived', 'deleted', 'all').optional(),
+  paymentStatus: Joi.string().valid('unpaid', 'submitted', 'confirmed').optional(),
+  machineCodeStatus: Joi.string().valid('pending', 'received', 'linked', 'mismatch').optional(),
+  deliveryStatus: Joi.string().valid('pending', 'delivered').optional(),
+  currentStep: Joi.string().optional(),
+  customerType: Joi.string().valid('organization', 'personal').optional(),
+  dateFrom: Joi.string().optional(),
+  dateTo: Joi.string().optional()
+});
+
+const swCreateBody = Joi.object({
+  customerType: Joi.string().valid('organization', 'personal').default('organization'),
+  customerName: Joi.string().min(2).max(100).required(),
+  contactPerson: Joi.string().allow('').max(50).optional(),
+  phone: Joi.string().min(7).max(20).required(),
+  email: Joi.string().email().allow('').max(120).optional(),
+  region: Joi.string().allow('').max(100).optional(),
+  address: Joi.string().allow('').max(200).optional(),
+  licenseEdition: Joi.string().valid('basic', 'standard', 'flagship').allow('').optional(),
+  licenseYears: Joi.number().integer().min(1).max(50).optional(),
+  orderAmount: Joi.number().min(0).precision(2).optional(),
+  receiptAccount: Joi.string().min(2).max(100).required(),
+  receiptQrUrl: Joi.string().min(1).max(500).required(),
+  payerUnit: Joi.string().min(2).max(100).required(),
+  receiptNo: Joi.string().min(2).max(60).required(),
+  serialNo: Joi.string().min(2).max(60).required(),
+  remark: Joi.string().allow('').max(500).optional()
+});
+
+const swUpdateBody = Joi.object({
+  customerType: Joi.string().valid('organization', 'personal').optional(),
+  customerName: Joi.string().min(2).max(100).optional(),
+  contactPerson: Joi.string().allow('').max(50).optional(),
+  phone: Joi.string().min(7).max(20).optional(),
+  email: Joi.string().email().allow('').max(120).optional(),
+  region: Joi.string().allow('').max(100).optional(),
+  address: Joi.string().allow('').max(200).optional(),
+  licenseEdition: Joi.string().valid('basic', 'standard', 'flagship').allow('').optional(),
+  licenseYears: Joi.number().integer().min(1).max(50).optional(),
+  orderAmount: Joi.number().min(0).precision(2).optional(),
+  receiptAccount: Joi.string().min(2).max(100).optional(),
+  receiptQrUrl: Joi.string().min(1).max(500).optional(),
+  payerUnit: Joi.string().min(2).max(100).optional(),
+  receiptNo: Joi.string().min(2).max(60).optional(),
+  serialNo: Joi.string().min(2).max(60).optional(),
+  remark: Joi.string().allow('').max(500).optional()
+}).min(1);
+
+v1.get(
+  '/software-customers',
+  validate({ paginate: true, query: swListQuery }),
+  swRead,
+  softwareCustomersCtrl.list
+);
+v1.get('/software-customers/stats', swRead, softwareCustomersCtrl.stats);
+v1.get(
+  '/software-customers/reminders',
+  validate({ query: Joi.object({ level: Joi.string().valid('info', 'warning', 'danger', 'success').optional() }) }),
+  swRead,
+  softwareCustomersCtrl.reminders
+);
+v1.get('/software-customers/flow-nodes', swRead, softwareCustomersCtrl.flowNodes);
+v1.get(
+  '/software-customers/export',
+  validate({ query: swListQuery }),
+  swRead,
+  softwareCustomersCtrl.exportCsv
+);
+
+// 邮箱账号清单（多邮箱）：不返回明文授权码
+v1.get('/software-customers/machine-code/mailboxes', swRead, softwareCustomersCtrl.mailboxes);
+
+// 机器码收件箱：查看自动接收/解析结果
+v1.get(
+  '/software-customers/machine-code/inbox',
+  validate({
+    paginate: true,
+    query: Joi.object({
+      parseStatus: Joi.string().valid('pending', 'parsed', 'linked', 'unmatched', 'duplicate', 'mismatch', 'failed', 'ignored').optional(),
+      keyword: Joi.string().allow('').optional(),
+      mailbox: Joi.string().allow('').optional(),
+      account: Joi.string().allow('').optional()
+    })
+  }),
+  swRead,
+  softwareCustomersCtrl.machineCodeInbox
+);
+// 邮件入库（邮件转发/机器人推送）：X-Mail-Token 或超级管理员
+v1.post(
+  '/software-customers/machine-code/inbound',
+  validate({
+    body: Joi.object({
+      raw: Joi.string().allow('').optional(),
+      messageId: Joi.string().allow('').optional(),
+      from: Joi.string().allow('').optional(),
+      to: Joi.string().allow('').optional(),
+      subject: Joi.string().allow('').optional(),
+      text: Joi.string().allow('').optional(),
+      date: Joi.string().allow('').optional(),
+      source: Joi.string().valid('imap', 'webhook', 'manual').default('webhook')
+    })
+  }),
+  softwareCustomersCtrl.machineCodeInbound
+);
+// 主动拉取：不带 account 时轮询全部已配置邮箱
+v1.post(
+  '/software-customers/machine-code/poll',
+  validate({
+    query: Joi.object({
+      limit: Joi.number().integer().min(1).max(100).optional(),
+      account: Joi.string().allow('').optional()
+    })
+  }),
+  swWrite,
+  softwareCustomersCtrl.machineCodePoll
+);
+
+v1.post(
+  '/software-customers',
+  validate({ body: swCreateBody }),
+  swWrite,
+  softwareCustomersCtrl.create
+);
+v1.get('/software-customers/:id', swRead, softwareCustomersCtrl.detail);
+v1.patch(
+  '/software-customers/:id',
+  validate({ body: swUpdateBody }),
+  swWrite,
+  softwareCustomersCtrl.update
+);
+v1.delete('/software-customers/:id', requireRole('super_admin'), softwareCustomersCtrl.remove);
+v1.post(
+  '/software-customers/:id/machine-code',
+  validate({
+    body: Joi.object({
+      machineCode: Joi.string().min(8).max(64).required(),
+      note: Joi.string().allow('').max(500).optional()
+    })
+  }),
+  swWrite,
+  softwareCustomersCtrl.manualMachineCode
+);
+v1.post(
+  '/software-customers/:id/payment',
+  validate({
+    body: Joi.object({
+      action: Joi.string().valid('submit', 'confirm', 'reject').default('submit'),
+      receiptAccount: Joi.string().allow('').max(100).optional(),
+      receiptQrUrl: Joi.string().allow('').max(500).optional(),
+      payerUnit: Joi.string().allow('').max(100).optional(),
+      receiptNo: Joi.string().allow('').max(60).optional(),
+      serialNo: Joi.string().allow('').max(60).optional(),
+      orderAmount: Joi.number().min(0).precision(2).optional(),
+      remark: Joi.string().allow('').max(500).optional()
+    })
+  }),
+  swFinance,
+  softwareCustomersCtrl.payment
+);
+v1.post(
+  '/software-customers/:id/deliver',
+  validate({ body: Joi.object({ deliveryNote: Joi.string().allow('').max(500).optional() }) }),
+  swWrite,
+  softwareCustomersCtrl.deliver
+);
+
+// ========== license-codes（注册码手动生成与发放，供应商侧）==========
+// 权限：读 = 超管/运营/团长/财务查看/财务管理员/财务出纳；写 = 超管/运营
+const licenseCodesCtrl = require('../../controllers/license-codes');
+const lcRead = requireRole(licenseCodesCtrl.READ_ROLES);
+const lcWrite = requireRole(licenseCodesCtrl.WRITE_ROLES);
+
+const lcListQuery = Joi.object({
+  keyword: Joi.string().allow('').max(120).optional(),
+  status: Joi.string().valid('issued', 'sent', 'activated', 'void').optional(),
+  edition: Joi.number().integer().valid(1, 2, 3).optional(),
+  customerId: Joi.string().allow('').max(64).optional(),
+  dateFrom: Joi.string().allow('').max(10).optional(),
+  dateTo: Joi.string().allow('').max(10).optional()
+});
+
+const lcCreateBody = Joi.object({
+  customerId: Joi.string().allow('').max(64).optional(), // 关联软件客户（可选；提供后自动带出机器码/客户名）
+  machineCode: Joi.string().allow('').max(64).optional(), // 绑定机器码（32 位，可带 4 位分组）
+  customerName: Joi.string().allow('').max(100).optional(),
+  licenseCustomerId: Joi.number().integer().min(1).max(4294967295).optional(), // 写入注册码的数字客户编号（缺省自动递增）
+  edition: Joi.number().integer().valid(1, 2, 3).required(),
+  days: Joi.number().integer().min(0).max(36500).optional(), // 有效天数，0=永久
+  expiryDate: Joi.string().allow('').max(10).optional(), // 或指定到期日 YYYY-MM-DD（优先于 days）
+  remark: Joi.string().allow('').max(500).optional()
+});
+
+v1.get('/license-codes/config', lcRead, licenseCodesCtrl.config);
+v1.get('/license-codes', validate({ paginate: true, query: lcListQuery }), lcRead, licenseCodesCtrl.list);
+v1.post('/license-codes', validate({ body: lcCreateBody }), lcWrite, licenseCodesCtrl.create);
+v1.get('/license-codes/:id', lcRead, licenseCodesCtrl.detail);
+v1.post(
+  '/license-codes/:id/send',
+  validate({
+    body: Joi.object({
+      channel: Joi.string().valid('email', 'wechat', 'qq', 'copy').required(),
+      target: Joi.string().allow('').max(120).optional() // 接收方（邮箱/QQ号/微信号），缺省取客户资料
+    })
+  }),
+  lcWrite,
+  licenseCodesCtrl.send
+);
+v1.post('/license-codes/:id/mark-activated', lcWrite, licenseCodesCtrl.markActivated);
+v1.post(
+  '/license-codes/:id/void',
+  validate({ body: Joi.object({ reason: Joi.string().allow('').max(200).optional() }) }),
+  lcWrite,
+  licenseCodesCtrl.void
+);
+
+// ========== self-orders（客户自助下单后台运维）==========
+// 权限：读 = 超管/运营/团长/财务查看/财务管理员/财务出纳；写 = 超管/运营；确认收款 = 财务/管理员
+const selfOrdersCtrl = selfOrderCtrl;
+const soRead = requireRole(selfOrdersCtrl.READ_ROLES);
+const soWrite = requireRole(selfOrdersCtrl.WRITE_ROLES);
+const soFinance = requireRole(selfOrdersCtrl.FINANCE_ROLES);
+
+const soListQuery = Joi.object({
+  payStatus: Joi.string().valid('pending', 'paid', 'closed').optional(),
+  issueStatus: Joi.string().valid('pending', 'issued', 'failed').optional(),
+  mailStatus: Joi.string().valid('pending', 'sent', 'failed', 'skipped').optional(),
+  alertStatus: Joi.string().valid('none', 'raised', 'acknowledged').optional(),
+  dateFrom: Joi.string().allow('').max(10).optional(),
+  dateTo: Joi.string().allow('').max(10).optional()
+});
+
+v1.get('/self-orders', validate({ paginate: true, query: soListQuery }), soRead, selfOrdersCtrl.list);
+// 注意：/self-orders/:id/logs 必须注册在 /self-orders/:id 之前
+v1.get('/self-orders/:id/logs', soRead, selfOrdersCtrl.logs);
+v1.get('/self-orders/:id', soRead, selfOrdersCtrl.orderDetail);
+v1.post(
+  '/self-orders/:id/confirm-paid',
+  validate({ body: Joi.object({ payRef: Joi.string().allow('').max(128).optional() }) }),
+  soFinance,
+  selfOrdersCtrl.confirmPaid
+);
+v1.post('/self-orders/:id/retry', soWrite, selfOrdersCtrl.retry);
+v1.post('/self-orders/:id/ack-alert', soWrite, selfOrdersCtrl.ackAlert);
+v1.post('/self-orders/:id/close', soWrite, selfOrdersCtrl.close);
+
+/* ====== 后台全局搜索（跨模块）====== */
+const globalSearchCtrl = require('../../controllers/global-search');
+v1.get(
+  '/admin/search',
+  validate({
+    query: Joi.object({
+      q: Joi.string().trim().min(1).max(120).required(),
+      mode: Joi.string().valid('keyword', 'regex', 'fuzzy').default('keyword'),
+      scope: Joi.string().allow('').max(200).optional(),
+      limit: Joi.number().integer().min(1).max(20).default(6)
+    })
+  }),
+  requireRole(['super_admin', 'ops', 'director', 'finance_admin', 'finance_view']),
+  globalSearchCtrl.search
+);
 
 module.exports = v1;
