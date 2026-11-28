@@ -46,7 +46,7 @@ try{
     if($LASTEXITCODE -ne 0){ throw "SYNTAX_FAIL $j" }
   }
   "SYNTAX_ALL_OK" | Out-File $log -Append -Encoding ascii
-  & 'C:\nodejs\pm2.cmd' restart qaxqjt-api 2>&1 | Out-File $log -Append -Encoding ascii
+  & 'C:\nodejs24\node.exe' 'C:\nodejs\node_modules\pm2\bin\pm2' restart qaxqjt-api 2>&1 | Out-File $log -Append -Encoding ascii
   Start-Sleep -Seconds 4
   $h=Invoke-WebRequest 'http://127.0.0.1:3001/v1/healthz' -UseBasicParsing -TimeoutSec 15
   "HEALTH $($h.StatusCode)" | Out-File $log -Append -Encoding ascii

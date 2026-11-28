@@ -1,0 +1,777 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta http-equiv="X-UA-Compatible" content="IE=edge,chrome=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="referrer" content="never">
+  <meta name="format-detection" content="telephone=no,email=no,address=no">
+  <title>帮助中心 - 秦安县秦剧团文化演出有限公司</title>
+  <meta name="description" content="秦安县秦剧团云端预约系统帮助中心 v1.0：在线预约、订单查询、剧目介绍、常见问题与故障排查。">
+  <link rel="icon" type="image/svg+xml" href="favicon.svg">
+  <script src="js/favicon-inject.js?v=20261126a" defer></script>
+  <script src="js/site-assets.js?v=20261126a" defer></script>
+  <script src="js/year-lite.js?v=20261126a" defer></script>
+  <link rel="stylesheet" href="css/style.css?v=20261126a">
+  <style>
+    /* ========= 帮助中心自定义样式 ========= */
+    .help-page { padding-bottom: 0; min-height: calc(100vh - 200px); }
+    .help-hero {
+      background: linear-gradient(135deg, var(--primary, #0F4C81) 0%, var(--primary-dark, #0A3A66) 100%);
+      color: var(--cream, #FFFAF0);
+      padding: 48px 24px 40px;
+      text-align: center;
+    }
+    .help-hero h1 { font-size: 2rem; margin: 0 0 8px; font-weight: 700; }
+    .help-hero p { opacity: 0.9; margin: 0; font-size: 1rem; }
+    .help-search-wrap { max-width: 640px; margin: 20px auto 0; position: relative; }
+    .help-search-wrap input {
+      width: 100%; padding: 14px 48px 14px 18px;
+      border-radius: 12px; border: 2px solid rgba(255,250,240,0.2);
+      background: rgba(255,255,255,0.12); color: var(--cream, #FFFAF0);
+      font-size: 1rem; outline: none;
+    }
+    .help-search-wrap input::placeholder { color: rgba(255,250,240,0.7); }
+    .help-search-wrap input:focus { border-color: var(--gold, #C9A962); }
+    .help-search-wrap .search-icon {
+      position: absolute; right: 18px; top: 50%; transform: translateY(-50%);
+      font-size: 1.2rem; opacity: 0.7;
+    }
+
+    .help-body {
+      max-width: 1200px; margin: 0 auto; padding: 32px 20px 60px;
+      display: grid; grid-template-columns: 260px 1fr; gap: 36px;
+    }
+    .help-toc {
+      position: sticky; top: 90px; align-self: start; max-height: calc(100vh - 110px);
+      overflow-y: auto; padding: 16px; border-radius: 12px;
+      background: #fff; border: 1px solid var(--border-light, #E8E2D4);
+      box-shadow: 0 4px 16px rgba(15,76,129,0.05);
+    }
+    .help-toc::-webkit-scrollbar { width: 6px; }
+    .help-toc::-webkit-scrollbar-thumb { background: var(--gold, #C9A962); border-radius: 3px; }
+    .help-toc-section { margin-bottom: 14px; }
+    .help-toc-section-title {
+      font-size: 0.85rem; font-weight: 700; color: var(--primary, #0F4C81);
+      padding: 6px 10px; cursor: pointer; user-select: none;
+      background: linear-gradient(90deg, rgba(15,76,129,0.08), transparent);
+      border-radius: 6px;
+      display: flex; justify-content: space-between; align-items: center;
+    }
+    .help-toc-section-title .caret { transition: transform .2s; font-size: 0.7rem; color: var(--gold-dark, #A9883F); }
+    .help-toc-section.collapsed .help-toc-section-title .caret { transform: rotate(-90deg); }
+    .help-toc-list { padding: 4px 6px 0; list-style: none; }
+    .help-toc-section.collapsed .help-toc-list { display: none; }
+    .help-toc-list li { margin: 2px 0; }
+    .help-toc-list a {
+      display: block; padding: 7px 10px; border-radius: 6px;
+      color: var(--text-dark, #1F2937); text-decoration: none; font-size: 0.88rem;
+      transition: all .15s; border-left: 2px solid transparent;
+    }
+    .help-toc-list a:hover { background: rgba(201,169,98,0.12); color: var(--primary, #0F4C81); }
+    .help-toc-list a.active {
+      background: rgba(15,76,129,0.08); color: var(--primary, #0F4C81); font-weight: 600;
+      border-left-color: var(--gold, #C9A962);
+    }
+
+    .help-content { min-width: 0; }
+    .help-result-count {
+      padding: 10px 14px; margin-bottom: 20px;
+      background: rgba(201,169,98,0.1); border-radius: 8px;
+      font-size: 0.88rem; color: var(--text-dark);
+      display: none;
+    }
+    .help-result-count.show { display: block; }
+    .help-article {
+      background: #fff; border-radius: 14px; padding: 32px 36px;
+      border: 1px solid var(--border-light, #E8E2D4);
+      box-shadow: 0 2px 12px rgba(15,76,129,0.04);
+      margin-bottom: 24px; scroll-margin-top: 90px;
+    }
+    .help-article h2 {
+      margin: 0 0 20px; padding-bottom: 12px;
+      font-size: 1.5rem; color: var(--primary-dark, #0A3A66);
+      border-bottom: 2px solid var(--gold, #C9A962);
+      display: flex; align-items: center; gap: 10px;
+    }
+    .help-article h2 .help-anchor {
+      font-size: 0.7rem; color: var(--gold-dark, #A9883F); font-weight: 400;
+    }
+    .help-article h3 { font-size: 1.1rem; color: var(--primary, #0F4C81); margin: 22px 0 10px; }
+    .help-article p { line-height: 1.8; color: #374151; margin: 8px 0; }
+    .help-article ul, .help-article ol { line-height: 1.9; color: #374151; padding-left: 24px; margin: 8px 0; }
+    .help-article li { margin: 4px 0; }
+    .help-article table {
+      width: 100%; border-collapse: collapse; margin: 12px 0; font-size: 0.92rem;
+    }
+    .help-article th, .help-article td {
+      border: 1px solid #E8E2D4; padding: 10px 14px; text-align: left;
+    }
+    .help-article th {
+      background: linear-gradient(135deg, var(--primary, #0F4C81), var(--primary-dark, #0A3A66));
+      color: #FFFAF0; font-weight: 600;
+    }
+    .help-article tr:nth-child(even) td { background: #FFFAF0; }
+    .help-article code {
+      background: #FFF1E6; color: #8B0000; padding: 2px 7px; border-radius: 4px; font-size: 0.88rem;
+    }
+    .help-article pre {
+      background: #0F4C81; color: #FFFAF0; padding: 16px; border-radius: 8px;
+      overflow-x: auto; font-size: 0.88rem; line-height: 1.6; margin: 12px 0;
+    }
+    .help-article .tip {
+      background: linear-gradient(135deg, #FFF8E7, #FFFAF0);
+      border-left: 4px solid var(--gold, #C9A962);
+      padding: 14px 18px; border-radius: 0 8px 8px 0; margin: 14px 0;
+      font-size: 0.92rem; color: #5A4A1F;
+    }
+    .help-article .warn {
+      background: #FFF0F0; border-left: 4px solid #8B0000;
+      padding: 14px 18px; border-radius: 0 8px 8px 0; margin: 14px 0;
+      font-size: 0.92rem; color: #5C0000;
+    }
+    .help-article .step-list {
+      list-style: none; counter-reset: step; padding: 0; margin: 12px 0;
+    }
+    .help-article .step-list li {
+      counter-increment: step; position: relative; padding: 12px 16px 12px 48px;
+      background: #FFFAF0; border-radius: 10px; margin: 8px 0; line-height: 1.7;
+    }
+    .help-article .step-list li::before {
+      content: counter(step);
+      position: absolute; left: 14px; top: 50%; transform: translateY(-50%);
+      width: 24px; height: 24px; border-radius: 50%;
+      background: linear-gradient(135deg, var(--primary, #0F4C81), var(--primary-dark, #0A3A66));
+      color: #FFFAF0; font-size: 0.8rem; font-weight: 700;
+      display: flex; align-items: center; justify-content: center;
+    }
+    .help-article .highlight {
+      background: linear-gradient(120deg, rgba(201,169,98,0.35), rgba(201,169,98,0.15));
+      padding: 0 3px; border-radius: 2px;
+    }
+    .help-meta {
+      display: flex; justify-content: space-between; align-items: center;
+      max-width: 1200px; margin: 0 auto; padding: 16px 20px 0;
+      font-size: 0.82rem; color: var(--text-light, #6B7280);
+    }
+    .help-meta .version-tag {
+      background: linear-gradient(135deg, var(--primary, #0F4C81), var(--primary-dark, #0A3A66));
+      color: #FFFAF0; padding: 3px 12px; border-radius: 20px;
+      font-weight: 600; letter-spacing: 0.02em;
+    }
+
+    /* 移动端 TOC 折叠动画增强 */
+    .help-toc-section-title { position: relative; }
+    .help-toc-section-title:hover { background: linear-gradient(90deg, rgba(15,76,129,0.12), rgba(201,169,98,0.08)); }
+
+    /* 移动端目录总开关（桌面端隐藏） */
+    .help-toc-toggle {
+      display: none;
+      width: 100%;
+      box-sizing: border-box;
+      padding: 13px 16px;
+      margin: 0 0 14px;
+      background: #fff;
+      border: 1px solid rgba(15,76,129,0.15);
+      border-radius: 10px;
+      font-size: 0.95rem;
+      font-weight: 600;
+      color: var(--primary, #0F4C81);
+      text-align: left;
+      cursor: pointer;
+      box-shadow: 0 2px 8px rgba(15,76,129,0.06);
+    }
+    .help-toc-toggle .toc-caret {
+      float: right; transition: transform .2s;
+      font-size: 0.7rem; color: var(--gold-dark, #A9883F); line-height: 1.6;
+    }
+    .help-toc-toggle[aria-expanded="true"] .toc-caret { transform: rotate(180deg); }
+
+    .help-no-result {
+      text-align: center; padding: 80px 20px; color: #9CA3AF;
+    }
+    .help-no-result .icon { font-size: 3rem; margin-bottom: 16px; }
+    .help-no-result p { font-size: 1rem; }
+
+    @media (max-width: 900px) {
+      .help-body { grid-template-columns: 1fr; gap: 24px; padding: 20px 14px 40px; }
+      .help-toc { position: static; max-height: none; display: none; }
+      .help-toc.open { display: block; }
+      .help-toc-toggle { display: block; }
+      .help-article { padding: 24px 20px; }
+      .help-hero h1 { font-size: 1.5rem; }
+      .help-meta { flex-direction: column; gap: 8px; text-align: center; }
+    }
+  </style>
+</head>
+<body class="help-page">
+
+  <!-- ========== 官网统一 Header（与 index.html 同步） ========== -->
+  <header data-header>
+    <div class="container">
+      <div class="header-content">
+        <div class="logo">
+          <div class="logo-icon"><svg viewBox="0 0 100 100" xmlns="http://www.w3.org/2000/svg" width="100%" height="100%" aria-label="秦安县秦剧团文化演出有限公司Logo">
+  <defs>
+    <radialGradient id="logoBgGrad2" cx="50%" cy="40%" r="60%">
+      <stop offset="0%" stop-color="#1869AD"/>
+      <stop offset="100%" stop-color="#0F4C81"/>
+    </radialGradient>
+    <linearGradient id="goldGrad2" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#E8C989"/>
+      <stop offset="50%" stop-color="#C9A962"/>
+      <stop offset="100%" stop-color="#A9883F"/>
+    </linearGradient>
+  </defs>
+  <circle cx="50" cy="50" r="48" fill="url(#logoBgGrad2)" stroke="url(#goldGrad2)" stroke-width="2.5"/>
+  <circle cx="50" cy="50" r="42" fill="none" stroke="rgba(201,169,98,0.4)" stroke-width="1"/>
+  <path d="M18,20 Q22,14 28,16 Q24,20 22,26 Q16,26 18,20 Z" fill="url(#goldGrad2)" opacity="0.85"/>
+  <path d="M82,20 Q78,14 72,16 Q76,20 78,26 Q84,26 82,20 Z" fill="url(#goldGrad2)" opacity="0.85"/>
+  <path d="M18,80 Q22,86 28,84 Q24,80 22,74 Q16,74 18,80 Z" fill="url(#goldGrad2)" opacity="0.85"/>
+  <path d="M82,80 Q78,86 72,84 Q76,80 78,74 Q84,74 82,80 Z" fill="url(#goldGrad2)" opacity="0.85"/>
+  <path d="M16,50 Q10,44 8,36 Q14,42 16,48 Q14,54 8,64 Q12,58 16,52 Q18,56 22,54 Q20,52 16,50 Z" fill="url(#goldGrad2)" opacity="0.75"/>
+  <path d="M84,50 Q90,44 92,36 Q86,42 84,48 Q86,54 92,64 Q88,58 84,52 Q82,56 78,54 Q80,52 84,50 Z" fill="url(#goldGrad2)" opacity="0.75"/>
+  <g transform="translate(50,52)" font-family="'STXingkai','华文行楷','KaiTi','STKaiti',serif;" font-weight="900" text-anchor="middle" fill="url(#goldGrad2)">
+    <rect x="-20" y="-22" width="40" height="3.2" rx="1.5" fill="url(#goldGrad2)"/>
+    <rect x="-24" y="-13" width="48" height="3.2" rx="1.5" fill="url(#goldGrad2)"/>
+    <rect x="-20" y="-4" width="40" height="3.2" rx="1.5" fill="url(#goldGrad2)"/>
+    <rect x="-1.8" y="-22" width="3.6" height="26" rx="1.5" fill="url(#goldGrad2)"/>
+    <path d="M-1.8,-12 Q-14,-6 -22,4 Q-16,0 -10,-2 Q-6,-6 -1.8,-12 Z" fill="url(#goldGrad2)"/>
+    <path d="M1.8,-12 Q14,-6 22,4 Q16,0 10,-2 Q6,-6 1.8,-12 Z" fill="url(#goldGrad2)"/>
+    <rect x="-1.8" y="6" width="3.6" height="22" rx="1.5" fill="url(#goldGrad2)"/>
+    <path d="M-1.8,10 Q-14,14 -20,22 Q-14,18 -10,16 Q-6,13 -1.8,10 Z" fill="url(#goldGrad2)"/>
+    <path d="M1.8,10 Q14,14 20,22 Q14,18 10,16 Q6,13 1.8,10 Z" fill="url(#goldGrad2)"/>
+    <rect x="-16" y="26" width="32" height="3.2" rx="1.5" fill="url(#goldGrad2)"/>
+  </g>
+</svg></div>
+          <div class="logo-text">
+            <h1>秦安县秦剧团文化演出有限公司</h1>
+            <p>文化演出有限公司 · 始于2014</p>
+          </div>
+        </div>
+        <button class="menu-toggle" data-nav-toggle aria-label="菜单" aria-expanded="false">
+          <span>☰</span>
+        </button>
+        <nav data-nav-menu>
+          <ul>
+            <li><a href="index.html">首页</a></li>
+            <li><a href="about.html">剧团简介</a></li>
+            <li><a href="operas.html">剧目中心</a></li>
+            <li><a href="services.html">演出业务</a></li>
+            <li><a href="news.html">新闻动态</a></li>
+            <li><a href="booking.html">在线预约</a></li>
+            <li><a href="live-api.html" style="color:var(--gold-dark);font-weight:600;">📡 直播观看</a></li>
+            <li><a href="contact.html">联系我们</a></li>
+            <li><a href="download.html">软件下载</a></li>
+            <li><a href="help.html" class="active">🆘 帮助中心</a></li>
+            <li><a href="admin/login.html" class="admin-link">后台管理</a></li>
+          </ul>
+        </nav>
+      </div>
+    </div>
+  </header>
+
+  <!-- ========== 帮助中心 Hero + 搜索 ========== -->
+  <section class="help-hero">
+    <h1>🆘 帮助中心</h1>
+    <p>秦安县秦剧团 · 云端预约系统使用说明 &nbsp;|&nbsp; <span class="help-meta-inline" style="font-size:0.85rem;opacity:0.85;">v2.0 · 2026-11-10</span></p>
+    <div class="help-search-wrap">
+      <input type="text" id="helpSearch" placeholder="🔍 搜索帮助内容，例如：预约流程、开票、改时间、联系电话…" autocomplete="off">
+      <span class="search-icon">🔍</span>
+    </div>
+  </section>
+
+  <section class="help-body">
+    <!-- 移动端目录总开关（桌面端隐藏，CSS 控制） -->
+    <button class="help-toc-toggle" id="helpTocToggle" type="button" aria-expanded="false" aria-controls="helpToc">
+      <span id="helpTocToggleLabel">📖 显示目录</span><span class="toc-caret">▼</span>
+    </button>
+    <!-- 左侧目录树 -->
+    <aside class="help-toc" id="helpToc"></aside>
+
+    <!-- 右侧正文 -->
+    <main class="help-content" id="helpContent">
+      <div class="help-result-count" id="helpResultCount"></div>
+    </main>
+  </section>
+
+  <!-- ========== 官网统一 Footer（与 index.html 同步） ========== -->
+  <footer>
+    <div class="container">
+      <div class="footer-grid">
+        <div class="footer-brand">
+          <h3>🎭 秦安县秦剧团文化演出有限公司</h3>
+          <p>传承陇原秦韵，唱响乡土华章。扎根秦安、服务乡村的专业秦腔演出团体，{year}年初心不改，致力传承西北非遗戏曲文化。</p>
+          <p>电话：13993839833<br>地址：甘肃省天水市秦安县陇城镇张沟村</p>
+        </div>
+        <div class="footer-col">
+          <h4>快速导航</h4>
+          <ul>
+            <li><a href="index.html">网站首页</a></li>
+            <li><a href="about.html">剧团简介</a></li>
+            <li><a href="operas.html">剧目中心</a></li>
+            <li><a href="services.html">演出业务</a></li>
+            <li><a href="news.html">新闻动态</a></li>
+            <li><a href="booking.html">在线预约</a></li>
+            <li><a href="live-api.html" style="color:var(--gold-dark);font-weight:600;">📡 直播观看</a></li>
+            <li><a href="contact.html">联系我们</a></li>
+            <li><a href="download.html">软件下载</a></li>
+            <li><a href="help.html" style="color:var(--primary);font-weight:600;">🆘 帮助中心</a></li>
+          </ul>
+        </div>
+        <div class="footer-col">
+          <h4>演出服务</h4>
+          <ul>
+            <li><a href="services.html#miaohui">乡村庙会演出</a></li>
+            <li><a href="services.html#huimin">惠民下乡巡演</a></li>
+            <li><a href="services.html#jieqing">节庆专场演出</a></li>
+            <li><a href="services.html#qiye">企业庆典定制</a></li>
+            <li><a href="cast-public.html" style="color:#7f1d1d;font-weight:600;">🎭 演出阵容查询</a></li>
+            <li style="margin-top:8px;padding-top:8px;border-top:1px dashed rgba(15,76,129,0.2);"><a href="services.html" style="color:var(--gold-dark);font-weight:600;">🔍 查看全部 8 大业务 →</a></li>
+          </ul>
+        </div>
+        <div class="footer-col">
+          <h4>联系我们</h4>
+          <ul>
+            <li><a href="tel:13993839833">📞 13993839833</a></li>
+            <li><a href="tel:13993839833">📞 139 9383 9833</a></li>
+            <li><a href="booking.html">🎫 在线预约</a></li>
+            <li><a href="contact.html">📍 联系我们</a></li>
+            <li><a href="javascript:void(0)" data-footer-action="wechat">💬 微信客服</a></li>
+            <li><a href="javascript:void(0)" data-footer-action="mp">📱 官方公众号</a></li>
+            <li><a href="admin/login.html">🔐 后台管理</a></li>
+          </ul>
+        </div>
+        <div class="footer-col">
+          <h4>关注我们</h4>
+          <div class="footer-social">
+            <a href="https://live.douyin.com/qaxqjt" target="_blank" rel="noopener noreferrer" class="social-btn social-douyin" aria-label="抖音官方账号">
+              <span class="social-icon">🎵</span>
+              <span class="social-name">抖音@秦安县秦剧团文化演出有限公司</span>
+            </a>
+            <a href="https://live.kuaishou.com/u/qaxqjt" target="_blank" rel="noopener noreferrer" class="social-btn social-kuaishou" aria-label="快手官方账号">
+              <span class="social-icon">🎥</span>
+              <span class="social-name">快手@qaxqjt</span>
+            </a>
+            <a href="javascript:void(0)" data-footer-action="wechat-qr" class="social-btn social-wechat" aria-label="微信公众号二维码">
+              <span class="social-icon">💚</span>
+              <span class="social-name">微信公众号 · 扫码关注</span>
+            </a>
+            <a href="javascript:void(0)" data-footer-action="shipinhao" class="social-btn social-shipinhao" aria-label="微信视频号">
+              <span class="social-icon">📺</span>
+              <span class="social-name">视频号 · 秦安县秦剧团文化演出有限公司</span>
+            </a>
+          </div>
+          <p style="margin-top:14px;font-size:0.85rem;color:var(--text-light);line-height:1.7;">
+            关注官方账号<br>获取剧目排期 · 惠民演出 · 幕后花絮
+          </p>
+        </div>
+      </div>
+      <div class="footer-bottom">
+        <p>© {year} 秦安县秦剧团文化演出有限公司 版权所有 | <a href="https://beian.miit.gov.cn/" target="_blank" rel="noopener noreferrer">陇ICP备2026010386号-1</a></p>
+        <p style="font-size:0.82rem;opacity:.85;margin-top:4px;"><a href="https://beian.mps.gov.cn/#/query/webSearch?code=62052202000183" target="_blank" rel="noopener noreferrer" title="公安联网备案号：62052202000183" style="color:inherit;text-decoration:none;display:inline-flex;align-items:center;gap:5px;vertical-align:middle;"><svg width="13" height="13" viewBox="0 0 24 24" aria-hidden="true" focusable="false" style="flex:none;"><circle cx="12" cy="12" r="11" fill="#c8102e" stroke="#ffcf40" stroke-width="1.2"/><circle cx="12" cy="12" r="8" fill="none" stroke="#ffcf40" stroke-width="0.8" opacity="0.7"/><path fill="#ffcf40" d="M12 5.6l1.86 3.77 4.16.6-3.01 2.94.71 4.15L12 15.1l-3.72 1.96.71-4.15-3.01-2.94 4.16-.6z"/></svg><span>甘公网安备62052202000183号</span></a></p>
+        <div class="footer-bottom-links">
+          <a href="qualifications.html">企业资质</a>
+          <span>|</span>
+          <a href="copyright.html">版权声明</a>
+          <span>|</span>
+          <a href="minor-policy.html">未成年预约</a>
+          <span>|</span>
+          <a href="breach-liability.html">违约民事责任</a>
+          <span>|</span>
+          <a href="qr-booking.html">二维码预约</a>
+          <span>|</span>
+          <a href="live-api.html">直播接口</a>
+          <span>|</span>
+          <a href="help.html">帮助中心</a><span>|</span>
+          <a href="admin/login.html">管理入口</a>
+        </div>
+      </div>
+    </div>
+  </footer>
+
+  <!-- 移动端导航切换（与 app.js 行为同步） -->
+  <script>
+  (function(){
+    var btn = document.querySelector('[data-nav-toggle]');
+    var menu = document.querySelector('[data-nav-menu]');
+    if(btn && menu){
+      btn.addEventListener('click', function(){
+        var open = menu.classList.toggle('open');
+        btn.setAttribute('aria-expanded', open ? 'true' : 'false');
+      });
+    }
+  })();
+  </script>
+
+<script>
+/* ========= 帮助中心内容数据 v1.0 ========= */
+/* 每个条目：{ id, section, title, keywords, body: HTML } */
+const helpVersion = { ver: 'v1.0', date: '2026-11-10', scope: '官网用户端 · 20 篇条目' };
+
+const helpSections = [
+  { key: 'feat',  label: '📖 功能说明' },
+  { key: 'guide', label: '📝 操作指南' },
+  { key: 'faq',   label: '❓ 常见问题 FAQ' },
+  { key: 'troub', label: '🛠 故障排查' },
+];
+
+const helpData = [
+/* ======= 功能说明 ======= */
+{ id:'feat-overview', section:'feat', title:'系统概览：官网能做什么', keywords:'官网,功能,预约,查询,剧目,联系', body:`
+  <p>秦安县秦剧团文化演出有限公司 <strong>官方云端预约平台</strong>（甘肃省全域 · 全省各市州均可预约），为您提供：</p>
+  <ul>
+    <li><strong>在线预约演出</strong> — 庙会、惠民下乡、节庆专场、企业庆典等 8 大业务板块</li>
+    <li><strong>剧目浏览</strong> — 传统本戏、折子戏、现代戏全部剧目海报 + 剧情 + 演员表</li>
+    <li><strong>扫码预约</strong> — 微信 / 支付宝扫码一键下单</li>
+    <li><strong>订单查询</strong> — 凭手机号查询自己提交的预约 / 订单状态</li>
+    <li><strong>联系剧团</strong> — 电话、微信、地址、地图定位</li>
+  </ul>
+  <div class="tip">💡 若需取消或修改已确认的订单，请<strong>联系剧团客服</strong>处理。</div>` },
+
+{ id:'feat-booking', section:'feat', title:'在线预约与订单', keywords:'预约,订单,提交,申请,审核', body:`
+  <p>官网「演出业务」页选择板块（如乡村庙会 / 文化惠民下乡），填写预约表单 → 提交后进入剧团后台审核：</p>
+  <table>
+    <tr><th>状态</th><th>说明</th><th>你会收到</th></tr>
+    <tr><td><code>pending</code></td><td>待审核（24小时内响应）</td><td>提交确认短信</td></tr>
+    <tr><td><code>approved</code></td><td>审核通过 · 自动生成正式订单</td><td>含订单号 QX-YYYYMMDD-XXX 的短信</td></tr>
+    <tr><td><code>rejected</code></td><td>审核拒绝（如档期已满）</td><td>拒绝原因短信</td></tr>
+  </table>` },
+
+{ id:'feat-opera', section:'feat', title:'剧目资源库', keywords:'剧目,秦腔,眉户,折子戏,传统本戏,现代戏', body:`
+  <p>点击官网「剧目中心」进入全部剧目列表，每个剧目包含：</p>
+  <ul>
+    <li>剧目海报 / 剧名 / 类别（传统本戏 / 折子戏 / 现代戏 / 清唱）</li>
+    <li>剧情简介 + 主要角色行当</li>
+    <li>剧目主演出阵容（A 角 / B 角）</li>
+  </ul>
+  <p>顶部可按「行当 / 剧目类别 / 关键字」筛选。</p>` },
+
+{ id:'feat-biz', section:'feat', title:'演出业务八大板块', keywords:'业务,庙会,惠民,节庆,企业,政府,校园,直播,文旅', body:`
+  <table>
+    <tr><th>板块</th><th>适用场景</th></tr>
+    <tr><td>🏮 乡村庙会</td><td>镇村庙会、社火、迎神赛会</td></tr>
+    <tr><td>🎋 文化惠民下乡</td><td>政府「戏曲进乡村」公益项目</td></tr>
+    <tr><td>🎎 节庆专场</td><td>春节、元宵、清明、端午、中秋、重阳</td></tr>
+    <tr><td>🏢 企业商户庆典</td><td>企业年会、门店开业、楼盘开售</td></tr>
+    <tr><td>🏛 政府文旅合作</td><td>文博会、文化节、非遗展演</td></tr>
+    <tr><td>🎓 校园戏曲研学</td><td>中小学戏曲进校园、研学活动</td></tr>
+    <tr><td>📱 网络直播</td><td>快手 / 抖音实时直播</td></tr>
+    <tr><td>✍ 定制剧创作</td><td>量身定制剧本、排演、演出</td></tr>
+  </table>` },
+
+/* ======= 操作指南 ======= */
+{ id:'guide-submit', section:'guide', title:'1. 在线预约四步流程', keywords:'预约,流程,填写,提交,表单,订单号', body:`
+  <ol class="step-list">
+    <li>进入官网 → 顶部导航「演出业务」→ 选择合适的板块（如「乡村庙会」）</li>
+    <li>填写预约表单：
+      <ul>
+        <li><strong>客户姓名 + 手机号</strong>（必填，用于接收订单短信）</li>
+        <li><strong>演出地点</strong>（省市区 + 详细地址）</li>
+        <li><strong>期望首演日期 + 连演场数</strong></li>
+        <li><strong>剧目偏好</strong>（可多选，剧团也会根据阵容推荐）</li>
+      </ul></li>
+    <li>勾选「我已阅读并同意服务条款」→ 点击「<strong>立即预约</strong>」</li>
+    <li>提交成功 → 页面显示「✅ 预约已提交，订单号 QX-...，请留意短信」</li>
+  </ol>
+  <div class="tip">💡 提交后 24 小时内剧团后台会审核并发送结果短信，请保持手机畅通。</div>` },
+
+{ id:'guide-query', section:'guide', title:'2. 查询自己的预约 / 订单', keywords:'查询,订单,订单号,手机号,查订单', body:`
+  <p>两种查询方式二选一：</p>
+  <ul>
+    <li>🧾 <strong>凭订单号 + 手机号</strong>：收到审核通过短信后，短信中含订单号 QX-YYYYMMDD-XXX，到官网「自助订单查询」页输入即可查看详情</li>
+    <li>📱 <strong>仅凭手机号</strong>：在查询页只输手机号 → 系统列出该手机号所有历史预约/订单</li>
+  </ul>
+  <p>每个订单详情包含：当前状态、合同总额、收款计划（定金30% / 中期40% / 尾款30%）、节目单、剧团对接人电话。</p>` },
+
+{ id:'guide-cancel', section:'guide', title:'3. 取消 / 改期 / 加场', keywords:'取消,改期,加场,变更,退订', body:`
+  <div class="warn">⚠️ 订单一旦审核通过并进入排期，<strong>不支持自助取消</strong>。请按以下方式联系剧团：</div>
+  <ul>
+    <li>📞 客服电话：<strong>139-9383-9833</strong>（工作日 08:00 - 20:00）</li>
+    <li>💬 微信：官网底部「官方微信」扫码</li>
+    <li>📍 地址：甘肃省天水市秦安县陇城镇张沟村</li>
+  </ul>
+  <p>取消规则（以合同条款为准）：</p>
+  <table>
+    <tr><th>取消时间</th><th>处理方式</th></tr>
+    <tr><td>演出前 ≥ 30 天</td><td>定金全额退还</td></tr>
+    <tr><td>演出前 15-29 天</td><td>定金退还 50%</td></tr>
+    <tr><td>演出前 ≤ 14 天</td><td>定金不予退还</td></tr>
+    <tr><td>演出当日</td><td>按合同全额结算</td></tr>
+  </table>` },
+
+{ id:'guide-invoice', section:'guide', title:'4. 如何开具发票', keywords:'发票,开票,抬头,税号,收据', body:`
+  <p>演出结束、款项全部结清后：</p>
+  <ol class="step-list">
+    <li>拨打客服电话 <strong>139-9383-9833</strong> 或微信联系</li>
+    <li>提供：<strong>订单号 + 发票抬头 + 税号 + 开票金额 + 邮寄地址</strong></li>
+    <li>剧团财务开具后，电子发票即时发送到您的邮箱；纸质发票顺丰到付寄出</li>
+  </ol>
+  <div class="tip">💡 如需开增值税专用发票，请提前告知并提供一般纳税人证明。</div>` },
+
+{ id:'guide-scan', section:'guide', title:'5. 微信 / 支付宝扫码预约', keywords:'扫码,二维码,微信,支付宝,小程序', body:`
+  <p>官网底部「扫码预约」区域展示的二维码：</p>
+  <ul>
+    <li>📱 <strong>微信</strong>：打开微信 → 右上角「+」→ 扫一扫 → 对准二维码 → 按小程序引导填写</li>
+    <li>💳 <strong>支付宝</strong>：打开支付宝 → 首页扫一扫 → 对准二维码 → 按引导填写</li>
+  </ul>
+  <div class="warn">⚠️ 二维码图片更换频率低，若扫码无法打开页面，请告知剧团刷新二维码。</div>` },
+
+/* ======= FAQ ======= */
+{ id:'faq-fee', section:'faq', title:'预约是否收费？提交预约要先付定金吗？', keywords:'收费,定金,费用,免费,预约是否收费', body:`
+  <p><strong>在线预约本身免费</strong>，提交申请不会扣钱。定金在剧团审核通过、正式签订合同时收取。标准付款节奏：</p>
+  <ol>
+    <li>合同签订 → 付定金 <strong>30%</strong></li>
+    <li>首演前 3 天 → 中期款 <strong>40%</strong></li>
+    <li>末演次日 → 尾款 <strong>30%</strong></li>
+  </ol>
+  <p>特殊场景（如政府采购 / 惠民项目）可走对公转账 / 挂账流程，签订合同时协商确定。</p>` },
+
+{ id:'faq-reply', section:'faq', title:'提交预约后多久能收到回复？', keywords:'回复,审核,多久,响应,等待', body:`
+  <ul>
+    <li>✅ 工作日 <strong>24 小时内</strong>必给答复（电话 + 短信同步）</li>
+    <li>⏳ 节假日最晚 <strong>节后第一个工作日</strong>上午处理</li>
+    <li>📞 超过 24 小时没收到？请直接拨 <strong>139-9383-9833</strong> 催问</li>
+  </ul>` },
+
+{ id:'faq-date', section:'faq', title:'我想改首演日期怎么办？', keywords:'改日期,改时间,改期,换时间', body:`
+  <p>已审核通过的订单：</p>
+  <ul>
+    <li>距离首演 ≥ 15 天 → 免费改期 1 次</li>
+    <li>距离首演 7-14 天 → 收取合同额 10% 改期费</li>
+    <li>距离首演 ≤ 6 天 → 不支持改期，按取消规则处理</li>
+  </ul>
+  <p>请<strong>务必电话联系</strong>剧团说明情况，由运营岗判断是否能协调排期。</p>` },
+
+{ id:'faq-opera', section:'faq', title:'剧目能不能加演 / 换剧目？', keywords:'加演,换剧目,改剧目,临时变更', body:`
+  <ul>
+    <li><strong>加折子戏</strong>：每场演出可在合同约定外追加 1 折，提前 7 天告知即可，费用按单折报价叠加</li>
+    <li><strong>整本换戏</strong>：距离首演 ≥ 15 天可免费换 1 次；15 天内换戏需加排演成本</li>
+    <li>💡 最稳的做法：签订合同时就把可能加演的剧目写进合同「备选剧目」条款</li>
+  </ul>` },
+
+{ id:'faq-area', section:'faq', title:'你们只接天水本地的演出吗？', keywords:'范围,天水,甘肃,全域,全省,外省', body:`
+  <p><strong>不是！</strong>秦安县秦剧团的服务范围已升级为「<strong>甘肃省全域 · 全省各市州均可预约</strong>」，覆盖兰州、天水、白银、平凉、酒泉、张掖、武威、定西、陇南、庆阳、临夏、甘南等全部 14 个市州。</p>
+  <p>甘肃省外演出请额外加 2 项成本：</p>
+  <ul>
+    <li>🚗 交通差旅：按实际往返火车/机票 + 当地住宿 3-5 天</li>
+    <li>👥 异地演职加班：按合同额 15% 加收</li>
+  </ul>` },
+
+{ id:'faq-group', section:'faq', title:'演出场地我们自己有，只借剧团演员可以吗？', keywords:'只借演员,场地自备,人员租赁,演员,场地', body:`
+  <p>可以！剧团支持多种合作模式：</p>
+  <table>
+    <tr><th>模式</th><th>内容</th><th>计价</th></tr>
+    <tr><td>整套巡演</td><td>剧团带全套人、戏服、灯光、音响</td><td>合同总额 = 场数 × 单场报价</td></tr>
+    <tr><td>人员租赁</td><td>仅演员（带自带戏服）到现场</td><td>按人天计价，A+ 演员 ¥260-300 / 人天</td></tr>
+    <tr><td>定制排演</td><td>新编剧本 + 排演 + 带彩排</td><td>按项目报价，合同另签</td></tr>
+  </table>
+  <p>提交预约表单时在「备注」里写清楚您期望的合作模式。</p>` },
+
+/* ======= 故障排查 ======= */
+{ id:'troub-submitfail', section:'troub', title:'预约提交不上 / 页面没反应', keywords:'提交失败,没反应,点不动,卡顿,提交不了', body:`
+  <ol>
+    <li>🖥️ <strong>换浏览器试试</strong>：推荐 Chrome 110+ / Edge 110+，旧版 IE 不支持</li>
+    <li>📱 若在手机上：清理浏览器缓存或直接换微信内置浏览器打开 <code>www.qaxqjt.cn</code></li>
+    <li>⚠️ <strong>必填项有红色星号</strong>：姓名、手机号、首演日期、连演场数、地点 缺一不可</li>
+    <li>🔄 强制刷新：按 <code>Ctrl + F5</code>（Mac：<code>Cmd + Shift + R</code>）</li>
+    <li>📞 仍不行？直接拨 <strong>139-9383-9833</strong> 让剧团人工登记</li>
+  </ol>` },
+
+{ id:'troub-sms', section:'troub', title:'提交后没收到短信验证码 / 确认短信', keywords:'短信,验证码,收不到,没短信,手机号错', body:`
+  <ul>
+    <li>📴 检查手机是否开启了「拦截未知号码 / 垃圾短信」功能</li>
+    <li>🅰️ 三大运营商短信通道高峰期可能延迟，最多等 <strong>5 分钟</strong></li>
+    <li>❌ 手机号填错了？请<strong>重新提交一份正确的</strong>（错误那份剧团后台会自动跳过）</li>
+    <li>📞 5 分钟仍没收到 → 直接拨客服电话查单</li>
+  </ul>` },
+
+{ id:'troub-qrcode', section:'troub', title:'扫码预约二维码扫不开', keywords:'二维码,扫不开,打不开,微信,支付宝', body:`
+  <ol>
+    <li>🔦 手机亮度调最高，对准二维码 <strong>15-30cm</strong> 距离</li>
+    <li>🧹 擦干净二维码图片（官网右下角 / 联系页），不要有反光或遮挡</li>
+    <li>📱 微信不行就换支付宝，反之亦然</li>
+    <li>⚠️ 二维码是网页长截图的可能边界被裁，直接联系剧团「请刷新扫码二维码」</li>
+    <li>🔗 实在扫不开 → 把官网地址 <code>www.qaxqjt.cn</code> 发微信里直接点进预约页面</li>
+  </ol>` },
+
+{ id:'troub-open', section:'troub', title:'官网打不开 / 页面空白', keywords:'打不开,空白,404,500,网站挂了', body:`
+  <ol>
+    <li>🌐 确认网址：<code>https://www.qaxqjt.cn</code>（多打 / 少打一个字母都不行）</li>
+    <li>🖥️ 换浏览器（Chrome → Edge → 手机 Safari）</li>
+    <li>🔄 <code>Ctrl + Shift + Delete</code> 清缓存，再试</li>
+    <li>📶 切网络：WiFi → 4G / 5G</li>
+    <li>🔧 还是不行？说明是服务器端故障。请拨技术支持紧急联系</li>
+  </ol>` },
+
+{ id:'troub-contract', section:'troub', title:'合同签了但剧团没来？', keywords:'没来,爽约,迟到,没来演,失约', body:`
+  <div class="warn">⚠️ 正常情况下剧团绝不会爽约。若真出现此情况：</div>
+  <ol>
+    <li>📞 先拨您的 <strong>剧团对接人电话</strong>（短信 / 合同上都有）</li>
+    <li>🔁 若打不通，拨剧团总机 <strong>139-9383-9833</strong></li>
+    <li>📝 情况属实 → 按合同违约条款赔付（剧团会主动联系）</li>
+    <li>🏛 协商无果 → 可向秦安县文化旅游局 / 天水市文旅局投诉</li>
+  </ol>` },
+];
+/* 为每个条目自动补 sectionLabel */
+helpData.forEach(it => {
+  it.sectionLabel = (helpSections.find(s => s.key === it.section) || {}).label || '';
+});
+/* ========= 搜索 + 渲染 ========= */
+const tocEl = document.getElementById('helpToc');
+const contentEl = document.getElementById('helpContent');
+const searchEl = document.getElementById('helpSearch');
+const resultCountEl = document.getElementById('helpResultCount');
+let activeId = null;
+
+/* 移动端目录总开关（桌面端按钮被 CSS 隐藏，不影响桌面展示） */
+const tocToggleEl = document.getElementById('helpTocToggle');
+const tocToggleLabelEl = document.getElementById('helpTocToggleLabel');
+if (tocToggleEl) {
+  tocToggleEl.addEventListener('click', () => {
+    const open = tocEl.classList.toggle('open');
+    tocToggleEl.setAttribute('aria-expanded', open ? 'true' : 'false');
+    if (tocToggleLabelEl) tocToggleLabelEl.textContent = open ? '📖 收起目录' : '📖 显示目录';
+  });
+}
+
+function renderToc(filter='') {
+  tocEl.innerHTML = '';
+  const kw = filter.trim().toLowerCase();
+  helpSections.forEach(sec => {
+    const items = helpData.filter(d => d.section === sec.key);
+    const match = kw ? items.filter(d =>
+      d.title.toLowerCase().includes(kw) ||
+      d.keywords.toLowerCase().includes(kw) ||
+      d.body.toLowerCase().includes(kw)
+    ) : items;
+    if (kw && match.length === 0) return;
+    const collapsed = false;
+    const secEl = document.createElement('div');
+    secEl.className = 'help-toc-section' + (collapsed ? ' collapsed' : '');
+    secEl.innerHTML = `
+      <div class="help-toc-section-title" data-section="${sec.key}">
+        <span>${sec.label}</span><span class="caret">▼</span>
+      </div>
+      <ul class="help-toc-list">
+        ${match.map(it => `<li><a href="#${it.id}" data-id="${it.id}">${it.title}</a></li>`).join('')}
+      </ul>
+    `;
+    tocEl.appendChild(secEl);
+  });
+  tocEl.querySelectorAll('.help-toc-section-title').forEach(t => {
+    t.addEventListener('click', () => {
+      t.parentElement.classList.toggle('collapsed');
+    });
+  });
+  tocEl.querySelectorAll('a[data-id]').forEach(a => {
+    a.addEventListener('click', e => {
+      e.preventDefault();
+      const id = a.dataset.id;
+      const el = document.getElementById(id);
+      if (el) {
+        el.scrollIntoView({ behavior:'smooth', block:'start' });
+        setActive(id);
+        history.replaceState(null,'','#'+id);
+      }
+    });
+  });
+}
+
+function escapeHtml(s) {
+  const d = document.createElement('div'); d.textContent = s; return d.innerHTML;
+}
+
+function renderArticles(filter='') {
+  const kw = filter.trim().toLowerCase();
+  contentEl.innerHTML = '';
+  /* 结果计数节点位于 contentEl 内部，清空后需重新挂回，否则计数永远不显示 */
+  contentEl.appendChild(resultCountEl);
+  if (kw) {
+    const matched = helpData.filter(d =>
+      d.title.toLowerCase().includes(kw) ||
+      d.keywords.toLowerCase().includes(kw) ||
+      d.body.toLowerCase().includes(kw)
+    );
+    if (matched.length === 0) {
+      contentEl.innerHTML = `<div class="help-no-result"><div class="icon">🔎</div><p>没有找到与「<strong>${escapeHtml(kw)}</strong>」相关的帮助内容</p><p style="margin-top:10px;font-size:0.88rem;">试试简化关键词，或从左侧目录树浏览</p></div>`;
+      contentEl.insertBefore(resultCountEl, contentEl.firstChild);
+      return;
+    }
+    resultCountEl.classList.add('show');
+    resultCountEl.textContent = `🔎 找到 ${matched.length} 条与「${kw}」相关的帮助内容`;
+    matched.forEach(it => contentEl.appendChild(buildArticle(it, kw)));
+  } else {
+    resultCountEl.classList.remove('show');
+    helpData.forEach(it => contentEl.appendChild(buildArticle(it, '')));
+  }
+}
+
+function buildArticle(item, kw) {
+  const art = document.createElement('article');
+  art.className = 'help-article';
+  art.id = item.id;
+  art.dataset.section = item.section;
+  art.innerHTML = `
+    <h2>
+      ${item.title}
+      <span class="help-anchor">#${item.id}</span>
+    </h2>
+    <div>${item.body}</div>
+  `;
+  if (kw) highlightIn(art, kw);
+  return art;
+}
+
+function highlightIn(el, kw) {
+  const escaped = escapeHtml(kw);
+  const regex = new RegExp(escaped, 'gi');
+  el.querySelectorAll('p,li,th,td,span,h3,h4,ul,ol').forEach(node => {
+    if (node.children.length > 0) return;
+    const orig = node.innerHTML;
+    if (regex.test(orig)) {
+      node.innerHTML = orig.replace(regex, m => `<span class="highlight">${m}</span>`);
+    }
+  });
+}
+
+function setActive(id) {
+  activeId = id;
+  tocEl.querySelectorAll('a[data-id]').forEach(a => {
+    a.classList.toggle('active', a.dataset.id === id);
+  });
+}
+
+let searchTimer;
+searchEl.addEventListener('input', () => {
+  clearTimeout(searchTimer);
+  searchTimer = setTimeout(() => {
+    const kw = searchEl.value;
+    renderToc(kw);
+    renderArticles(kw);
+    if (kw && contentEl.querySelectorAll('.help-article').length === 1) {
+      const first = contentEl.querySelector('.help-article');
+      if (first) setActive(first.id);
+    }
+  }, 150);
+});
+
+renderToc();
+renderArticles();
+const io = new IntersectionObserver(entries => {
+  entries.forEach(e => {
+    if (e.isIntersecting) setActive(e.target.id);
+  });
+}, { rootMargin: '-100px 0px -70% 0px', threshold: 0.01 });
+helpData.forEach(it => { const el = document.getElementById(it.id); if (el) io.observe(el); });
+if (location.hash && document.getElementById(location.hash.slice(1))) {
+  setTimeout(() => {
+    const el = document.getElementById(location.hash.slice(1));
+    if (el) { el.scrollIntoView({ behavior:'smooth', block:'start' }); setActive(el.id); }
+  }, 300);
+}
+</script>
+
+  <script src="js/realtime.js" defer></script>
+</body>
+</html>

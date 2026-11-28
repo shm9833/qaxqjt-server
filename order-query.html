@@ -1,0 +1,545 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+    <meta http-equiv="X-UA-Compatible" content="IE=edge,chrome=1">
+    <meta name="renderer" content="webkit">
+    <meta name="force-rendering" content="webkit">
+    <meta name="referrer" content="never">
+    <meta name="format-detection" content="telephone=no,email=no,address=no">
+    <meta name="applicable-device" content="pc,mobile">
+    <meta property="og:type" content="website">
+    <meta property="og:site_name" content="秦安县秦剧团文化演出有限公司云端预约系统">
+    <meta property="og:title" content="订单查询 - 秦安县秦剧团文化演出有限公司">
+    <meta property="og:description" content="凭下单手机号（可加订单号）查询演出票订单状态、电子票与座位信息。">
+    <meta property="og:image" content="favicon.svg">
+
+  <link rel="icon" type="image/svg+xml" href="favicon.svg">
+    <script src="js/favicon-inject.js?v=20261126a" defer></script>
+    <script src="js/wechat-fallback.js?v=20261126a" defer></script>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="description" content="秦安县秦剧团演出票订单自助查询：输入下单手机号即可查看全部订单，或输入订单号查看单笔订单详情与电子票。">
+  <meta name="keywords" content="秦安秦剧团,订单查询,电子票,演出票,查订单">
+  <title>订单查询 - 秦安县秦剧团文化演出有限公司 | {year}</title>
+  <link rel="stylesheet" href="css/style.css?v=20261126a">
+  <style>
+    /* ===== 订单查询页（移动端优先） ===== */
+    [hidden] { display: none !important; }
+    .oq-hero {
+      background: linear-gradient(135deg, rgba(15,76,129,.96), rgba(30,111,181,.88));
+      border-bottom: 3px solid var(--gold);
+      padding: 34px 16px 46px;
+      text-align: center;
+      color: #fff;
+    }
+    .oq-hero h1 { color: #fff; font-size: 1.45rem; margin-bottom: 8px; letter-spacing: 2px; }
+    .oq-hero p { color: rgba(255,255,255,.85); font-size: .88rem; line-height: 1.7; }
+    .oq-hero .oq-hero-badge {
+      display: inline-block; margin-bottom: 10px; padding: 3px 12px; border-radius: 20px;
+      border: 1px solid rgba(201,169,98,.65); color: var(--gold-light); font-size: .78rem; letter-spacing: 1px;
+    }
+    .oq-wrap { max-width: 880px; margin: -28px auto 42px; padding: 0 14px; }
+    .oq-card {
+      background: #fff; border: 1px solid var(--gold-light); border-radius: 16px;
+      box-shadow: 0 12px 34px rgba(15,76,129,.13); padding: 20px 16px 24px;
+    }
+    .oq-card + .oq-card { margin-top: 16px; }
+    .oq-card h2 { font-size: 1.1rem; margin-bottom: 4px; }
+    .oq-sub { color: #7b8794; font-size: .82rem; margin-bottom: 16px; line-height: 1.7; }
+    .oq-tip {
+      background: #f0f7fd; border: 1px solid #cfe4f7; color: #1e4e79;
+      border-radius: 10px; padding: 10px 12px; font-size: .82rem; line-height: 1.7; margin-bottom: 16px;
+    }
+    .oq-tip.error { background: #fef2f2; border-color: #fecaca; color: #b91c1c; }
+    .oq-tip.warn { background: #fff7ed; border-color: #fed7aa; color: #9a3412; }
+    .oq-field-err { display: none; color: #dc2626; font-size: .78rem; margin-top: 4px; }
+    .oq-field-err.show { display: block; }
+    .oq-btn {
+      width: 100%; padding: 14px; border: 2px solid var(--gold); border-radius: 10px;
+      background: linear-gradient(135deg, var(--primary) 0%, var(--primary-light) 100%);
+      color: #fff; font-size: 1.02rem; font-weight: 600; cursor: pointer; font-family: inherit;
+      transition: all .2s ease;
+    }
+    .oq-btn:hover:not(:disabled) { transform: translateY(-1px); box-shadow: 0 8px 22px rgba(15,76,129,.22); }
+    .oq-btn:disabled { opacity: .6; cursor: not-allowed; }
+    .oq-btn-sm {
+      padding: 8px 16px; border: 1.5px solid var(--primary); border-radius: 8px;
+      background: #fff; color: var(--primary); font-size: .84rem; font-weight: 600;
+      cursor: pointer; font-family: inherit;
+    }
+    .oq-btn-sm:hover { background: #f0f7fd; }
+    .oq-btn-link {
+      background: none; border: none; color: var(--primary); font-size: .84rem;
+      text-decoration: underline; cursor: pointer; font-family: inherit; padding: 4px 2px;
+    }
+    .oq-loading { text-align: center; color: #64748b; font-size: .88rem; padding: 26px 8px; }
+    .oq-loading-dot {
+      display: inline-block; width: 8px; height: 8px; border-radius: 50%;
+      background: var(--primary); margin-right: 8px; animation: oqBlink .9s infinite;
+    }
+    @keyframes oqBlink { 0%, 100% { opacity: .25; } 50% { opacity: 1; } }
+    /* 订单列表 */
+    .oq-list { display: flex; flex-direction: column; gap: 12px; }
+    .oq-item { border: 1px solid #e2e8f0; border-radius: 12px; padding: 14px; background: #fbfdff; }
+    .oq-item-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 8px; }
+    .oq-order-no {
+      font-family: Consolas, "Courier New", monospace; font-size: .8rem; color: #475569;
+      word-break: break-all;
+    }
+    .oq-badge {
+      flex: none; padding: 2px 10px; border-radius: 20px; font-size: .74rem; font-weight: 600;
+      border: 1px solid transparent;
+    }
+    .oq-badge.ok { background: #ecfdf5; color: #047857; border-color: #a7f3d0; }
+    .oq-badge.info { background: #eff6ff; color: #1d4ed8; border-color: #bfdbfe; }
+    .oq-badge.warn { background: #fff7ed; color: #c2410c; border-color: #fed7aa; }
+    .oq-badge.danger { background: #fef2f2; color: #b91c1c; border-color: #fecaca; }
+    .oq-badge.muted { background: #f1f5f9; color: #64748b; border-color: #e2e8f0; }
+    .oq-item-title { font-size: .98rem; font-weight: 700; color: #1e293b; margin-bottom: 6px; line-height: 1.5; }
+    .oq-item-meta { font-size: .82rem; color: #64748b; line-height: 1.8; }
+    .oq-item-meta b { color: #334155; font-weight: 600; }
+    .oq-item-foot {
+      display: flex; align-items: center; justify-content: space-between; gap: 10px;
+      margin-top: 12px; padding-top: 10px; border-top: 1px dashed #e2e8f0;
+    }
+    .oq-item-price { color: #c0392b; font-weight: 700; font-size: .95rem; }
+    .oq-empty { text-align: center; color: #94a3b8; font-size: .88rem; padding: 30px 8px; line-height: 1.9; }
+    /* 订单详情 */
+    .oq-detail-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 14px; }
+    .oq-detail-head h2 { margin: 0; }
+    .oq-block { border: 1px solid #e2e8f0; border-radius: 12px; overflow: hidden; margin-bottom: 14px; }
+    .oq-row { display: flex; gap: 10px; padding: 11px 14px; border-bottom: 1px solid #eef2f7; font-size: .86rem; }
+    .oq-row:last-child { border-bottom: none; }
+    .oq-row .k { color: #94a3b8; min-width: 82px; flex: none; }
+    .oq-row .v { color: #1e293b; word-break: break-all; }
+    .oq-row .v code { font-family: Consolas, "Courier New", monospace; }
+    .oq-tickets { display: grid; grid-template-columns: 1fr; gap: 12px; }
+    @media (min-width: 560px) { .oq-tickets { grid-template-columns: repeat(2, 1fr); } }
+    .oq-ticket {
+      border: 1px dashed var(--gold); border-radius: 12px; background: var(--cream);
+      padding: 12px; text-align: center;
+    }
+    .oq-ticket-img { width: 160px; height: 160px; max-width: 100%; margin: 0 auto 8px; background: #fff; border-radius: 6px; }
+    .oq-ticket-no { font-size: .78rem; color: #475569; font-family: Consolas, "Courier New", monospace; word-break: break-all; }
+    .oq-ticket-seat { font-size: .86rem; color: var(--primary); font-weight: 600; margin-bottom: 4px; }
+    .oq-ticket-status { font-size: .74rem; color: #7b8794; margin-top: 4px; }
+    .oq-note { text-align: center; color: #94a3b8; font-size: .76rem; margin-top: 14px; line-height: 1.8; }
+    @media (min-width: 768px) {
+      .oq-hero { padding: 46px 20px 58px; }
+      .oq-hero h1 { font-size: 1.8rem; }
+      .oq-card { padding: 28px 34px 32px; }
+    }
+  </style>
+</head>
+<body>
+  <header data-header>
+    <div class="container">
+      <div class="header-content">
+        <div class="logo">
+          <div class="logo-icon"><svg viewBox="0 0 100 100" xmlns="http://www.w3.org/2000/svg" width="100%" height="100%" aria-label="秦安县秦剧团文化演出有限公司Logo">
+  <defs>
+    <radialGradient id="logoBgGrad" cx="50%" cy="40%" r="60%">
+      <stop offset="0%" stop-color="#1869AD"/>
+      <stop offset="100%" stop-color="#0F4C81"/>
+    </radialGradient>
+    <linearGradient id="goldGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#E8C989"/>
+      <stop offset="50%" stop-color="#C9A962"/>
+      <stop offset="100%" stop-color="#A9883F"/>
+    </linearGradient>
+  </defs>
+  <circle cx="50" cy="50" r="48" fill="url(#logoBgGrad)" stroke="url(#goldGrad)" stroke-width="2.5"/>
+  <circle cx="50" cy="50" r="42" fill="none" stroke="rgba(201,169,98,0.4)" stroke-width="1"/>
+  <path d="M18,20 Q22,14 28,16 Q24,20 22,26 Q16,26 18,20 Z" fill="url(#goldGrad)" opacity="0.85"/>
+  <path d="M82,20 Q78,14 72,16 Q76,20 78,26 Q84,26 82,20 Z" fill="url(#goldGrad)" opacity="0.85"/>
+  <path d="M18,80 Q22,86 28,84 Q24,80 22,74 Q16,74 18,80 Z" fill="url(#goldGrad)" opacity="0.85"/>
+  <path d="M82,80 Q78,86 72,84 Q76,80 78,74 Q84,74 82,80 Z" fill="url(#goldGrad)" opacity="0.85"/>
+  <path d="M16,50 Q10,44 8,36 Q14,42 16,48 Q14,54 8,64 Q12,58 16,52 Q18,56 22,54 Q20,52 16,50 Z" fill="url(#goldGrad)" opacity="0.75"/>
+  <path d="M84,50 Q90,44 92,36 Q86,42 84,48 Q86,54 92,64 Q88,58 84,52 Q82,56 78,54 Q80,52 84,50 Z" fill="url(#goldGrad)" opacity="0.75"/>
+  <g transform="translate(50,52)" font-family="'STXingkai','华文行楷','KaiTi','STKaiti',serif;" font-weight="900" text-anchor="middle" fill="url(#goldGrad)">
+    <rect x="-20" y="-22" width="40" height="3.2" rx="1.5" fill="url(#goldGrad)"/>
+    <rect x="-24" y="-13" width="48" height="3.2" rx="1.5" fill="url(#goldGrad)"/>
+    <rect x="-20" y="-4" width="40" height="3.2" rx="1.5" fill="url(#goldGrad)"/>
+    <rect x="-1.8" y="-22" width="3.6" height="26" rx="1.5" fill="url(#goldGrad)"/>
+    <path d="M-1.8,-12 Q-14,-6 -22,4 Q-16,0 -10,-2 Q-6,-6 -1.8,-12 Z" fill="url(#goldGrad)"/>
+    <path d="M1.8,-12 Q14,-6 22,4 Q16,0 10,-2 Q6,-6 1.8,-12 Z" fill="url(#goldGrad)"/>
+    <rect x="-1.8" y="6" width="3.6" height="22" rx="1.5" fill="url(#goldGrad)"/>
+    <path d="M-1.8,10 Q-14,14 -20,22 Q-14,18 -10,16 Q-6,13 -1.8,10 Z" fill="url(#goldGrad)"/>
+    <path d="M1.8,10 Q14,14 20,22 Q14,18 10,16 Q6,13 1.8,10 Z" fill="url(#goldGrad)"/>
+    <rect x="-16" y="26" width="32" height="3.2" rx="1.5" fill="url(#goldGrad)"/>
+  </g>
+</svg></div>
+          <div class="logo-text">
+            <h1>秦安县秦剧团文化演出有限公司</h1>
+            <p>文化演出有限公司 · 始于2014</p>
+          </div>
+        </div>
+        <button class="menu-toggle" aria-label="菜单" data-nav-toggle>
+          <span>☰</span>
+        </button>
+        <nav data-nav-menu>
+          <ul>
+            <li><a href="index.html">首页</a></li>
+            <li><a href="about.html">剧团简介</a></li>
+            <li><a href="operas.html">剧目中心</a></li>
+            <li><a href="services.html">演出业务</a></li>
+            <li><a href="news.html">新闻动态</a></li>
+            <li><a href="booking.html">在线预约</a></li>
+            <li><a href="order-query.html" style="color:var(--gold-dark);font-weight:600;">🔍 订单查询</a></li>
+            <li><a href="contact.html">联系我们</a></li>
+            <li><a href="admin/login.html" class="admin-link">后台管理</a></li>
+          </ul>
+        </nav>
+      </div>
+    </div>
+  </header>
+
+  <main>
+    <section class="oq-hero">
+      <div class="oq-hero-badge">手机号查单 · 无需登录</div>
+      <h1>我的演出票订单</h1>
+      <p>输入下单时填写的手机号即可查询全部订单<br>填写订单号可直接查看单笔订单与电子票</p>
+    </section>
+
+    <section class="oq-wrap">
+      <!-- 查询表单 -->
+      <div class="oq-card" id="queryCard">
+        <h2>订单查询</h2>
+        <p class="oq-sub">为保护隐私，查询需同时校验下单手机号与订单号</p>
+
+        <form id="queryForm" novalidate>
+          <div class="oq-tip error" id="formError" hidden></div>
+
+          <div class="form-group">
+            <label for="phone">下单手机号 <span class="required">*</span></label>
+            <input type="tel" id="phone" name="phone" class="form-control" maxlength="11"
+                   placeholder="请输入下单时填写的 11 位手机号" autocomplete="tel" inputmode="numeric" required>
+            <span class="oq-field-err" id="errPhone"></span>
+          </div>
+
+          <div class="form-group">
+            <label for="orderNo">订单号 <span class="required">*</span></label>
+            <input type="text" id="orderNo" name="orderNo" class="form-control" maxlength="64"
+                   placeholder="请输入下单后获得/短信中的订单号" autocomplete="off"
+                   autocapitalize="characters" spellcheck="false" required>
+            <span class="oq-field-err" id="errOrderNo"></span>
+          </div>
+
+          <button type="submit" class="oq-btn" id="btnQuery">开始查询</button>
+          <p class="oq-note">网页端仅支持凭订单号查询单笔订单；如需查看全部订单，请在小程序「我的票夹」中登录后查询。</p>
+        </form>
+      </div>
+
+      <!-- 结果区 -->
+      <div class="oq-card" id="resultCard" hidden>
+        <div class="oq-detail-head">
+          <h2 id="resultTitle">查询结果</h2>
+          <button type="button" class="oq-btn-link" id="btnBack" hidden>← 返回查询</button>
+        </div>
+        <div id="resultBody"></div>
+      </div>
+    </section>
+  </main>
+
+  <footer>
+    <div class="container">
+      <div class="footer-grid">
+        <div class="footer-brand">
+          <h3>🎭 秦安县秦剧团文化演出有限公司</h3>
+          <p>传承陇原秦韵，唱响乡土华章。扎根秦安、服务乡村的专业秦腔演出团体，{year}年初心不改，致力传承西北非遗戏曲文化。</p>
+          <p>电话：13993839833<br>地址：甘肃省天水市秦安县陇城镇张沟村</p>
+        </div>
+        <div class="footer-col">
+          <h4>快速导航</h4>
+          <ul>
+            <li><a href="index.html">网站首页</a></li>
+            <li><a href="about.html">剧团简介</a></li>
+            <li><a href="operas.html">剧目中心</a></li>
+            <li><a href="services.html">演出业务</a></li>
+            <li><a href="news.html">新闻动态</a></li>
+            <li><a href="booking.html">在线预约</a></li>
+            <li><a href="contact.html">联系我们</a></li>
+            <li><a href="download.html">软件下载</a></li>
+          </ul>
+        </div>
+        <div class="footer-col">
+          <h4>票务服务</h4>
+          <ul>
+            <li><a href="order-query.html">订单查询</a></li>
+            <li><a href="booking.html">在线预约</a></li>
+            <li><a href="qr-booking.html">二维码预约</a></li>
+            <li><a href="help.html">帮助中心</a></li>
+          </ul>
+        </div>
+        <div class="footer-col">
+          <h4>联系我们</h4>
+          <ul>
+            <li><a href="tel:13993839833">📞 13993839833</a></li>
+            <li><a href="order-query.html">🎫 订单查询</a></li>
+            <li><a href="contact.html">📍 联系我们</a></li>
+            <li><a href="javascript:void(0)" data-footer-action="wechat">💬 微信客服</a></li>
+            <li><a href="admin/login.html">🔐 后台管理</a></li>
+          </ul>
+        </div>
+      </div>
+      <div class="footer-bottom">
+        <p>© {year} 秦安县秦剧团文化演出有限公司 版权所有 | <a href="https://beian.miit.gov.cn/" target="_blank" rel="noopener noreferrer">陇ICP备2026010386号-1</a></p>
+      </div>
+    </div>
+  </footer>
+
+  <button data-back-to-top class="back-to-top theme-red pg-hidden" aria-label="回到顶部">
+    ↑
+  </button>
+
+  <script src="js/year-lite.js?v=20261126a"></script>
+  <script src="js/api-config.js?v=20261126a"></script>
+  <script src="js/app.js?v=20261127a"></script>
+  <script src="js/qrcode.min.js?v=20261126a"></script>
+  <script>
+    /* order-query.html 专属脚本：手机号（+订单号）查询演出票订单 */
+    (function () {
+      'use strict';
+
+      var STATUS = {
+        pending_payment: { text: '待支付', tone: 'warn' },
+        paid:            { text: '已支付', tone: 'info' },
+        issued:          { text: '已出票', tone: 'ok' },
+        checked_in:      { text: '已核销', tone: 'ok' },
+        cancelled:       { text: '已取消', tone: 'muted' },
+        expired:         { text: '已过期', tone: 'muted' },
+        refunded:        { text: '已退款', tone: 'danger' }
+      };
+
+      var state = { phone: '', list: [], view: null };
+
+      function $(id) { return document.getElementById(id); }
+      function esc(s) {
+        return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
+          return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+        });
+      }
+      function apiUrl(path) {
+        if (window.QAXQJT_API_CONFIG && typeof QAXQJT_API_CONFIG.resolveUrl === 'function') {
+          return QAXQJT_API_CONFIG.resolveUrl(path);
+        }
+        return path;
+      }
+      function money(v) {
+        var n = Number(v);
+        if (!isFinite(n)) n = 0;
+        return n.toFixed(2);
+      }
+      function fmtTime(v) {
+        if (!v) return '—';
+        var d = new Date(v);
+        if (isNaN(d.getTime())) return String(v);
+        function p2(n) { return n < 10 ? '0' + n : String(n); }
+        return d.getFullYear() + '-' + p2(d.getMonth() + 1) + '-' + p2(d.getDate()) +
+          ' ' + p2(d.getHours()) + ':' + p2(d.getMinutes());
+      }
+      function statusBadge(status) {
+        var s = STATUS[status] || { text: status || '未知', tone: 'muted' };
+        return '<span class="oq-badge ' + s.tone + '">' + esc(s.text) + '</span>';
+      }
+
+      /* 统一响应包解析：{ ok:true, data } / { ok:false, error:{code,message} } */
+      function request(path) {
+        return fetch(apiUrl(path), { method: 'GET' }).then(function (r) {
+          return r.text().then(function (txt) {
+            var j = {};
+            try { j = txt ? JSON.parse(txt) : {}; } catch (e) { j = {}; }
+            if (j.ok === false || r.status >= 400) {
+              var msg = (j.error && j.error.message) || j.message || ('查询失败（HTTP ' + r.status + '）');
+              var err = new Error(msg);
+              err.status = r.status;
+              err.code = j.error && j.error.code;
+              throw err;
+            }
+            return j.data;
+          });
+        }, function () {
+          throw new Error('网络异常，请检查网络后重试');
+        });
+      }
+
+      function setFieldError(field, msg) {
+        var el = $(field === 'phone' ? 'errPhone' : 'errOrderNo');
+        if (!el) return;
+        el.textContent = msg || '';
+        el.className = 'oq-field-err' + (msg ? ' show' : '');
+      }
+      function setFormError(msg) {
+        var box = $('formError');
+        if (msg) { box.textContent = msg; box.hidden = false; }
+        else { box.textContent = ''; box.hidden = true; }
+      }
+
+      function showResult(title, html, showBack) {
+        $('resultCard').hidden = false;
+        $('resultTitle').textContent = title;
+        $('resultBody').innerHTML = html;
+        $('btnBack').hidden = !showBack;
+      }
+      function showLoading() {
+        showResult('查询中…', '<div class="oq-loading"><span class="oq-loading-dot"></span>正在查询订单，请稍候…</div>', false);
+      }
+      function showError(msg) {
+        showResult('查询结果', '<div class="oq-tip error">' + esc(msg) + '</div>', false);
+      }
+
+      /* 出于隐私保护，网页端不再提供「仅凭手机号列出全部订单」，须凭订单号查询单笔详情 */
+
+      /* ---------------- 详情 ---------------- */
+      function loadDetail(orderNo) {
+        showLoading();
+        request('/v1/ticket/public/orders/' + encodeURIComponent(orderNo) + '?phone=' + encodeURIComponent(state.phone))
+          .then(function (d) {
+            state.view = d || {};
+            renderDetail(state.view);
+          })
+          .catch(function (e) {
+            var msg = e.message;
+            if (e.code === 'TICKET_ORDER_FORBIDDEN') msg = '手机号与订单不匹配，请确认下单手机号后重试';
+            if (e.code === 'TICKET_ORDER_NOT_FOUND') msg = '未找到该订单，请核对订单号';
+            showResult('订单详情', '<div class="oq-tip error">' + esc(msg) + '</div>' +
+              '<button type="button" class="oq-btn-sm" id="btnBackInline">← 返回查询</button>', false);
+            var b = $('btnBackInline');
+            if (b) b.addEventListener('click', function () { $('resultCard').hidden = true; });
+          });
+      }
+
+      function renderDetail(d) {
+        var price = (d.freeFlag || Number(d.payableAmount) === 0)
+          ? '免费' : ('¥' + money(d.payableAmount));
+        var html = '';
+
+        html += '<div class="oq-detail-head" style="margin-bottom:12px;">' +
+          '<span class="oq-order-no" style="font-size:.84rem;">订单号：' + esc(d.orderNo || '—') + '</span>' +
+          statusBadge(d.status) +
+          '</div>';
+
+        html += '<div class="oq-block">' +
+          '<div class="oq-row"><span class="k">演出名称</span><span class="v"><b>' +
+            esc((d.event && d.event.title) || '—') + '</b></span></div>' +
+          '<div class="oq-row"><span class="k">票种类型</span><span class="v">' + esc(d.typeLabel || '—') + '</span></div>' +
+          '<div class="oq-row"><span class="k">演出时间</span><span class="v">' +
+            esc(fmtTime(d.session && d.session.startAt)) + ' 至 ' + esc(fmtTime(d.session && d.session.endAt)) + '</span></div>' +
+          '<div class="oq-row"><span class="k">演出场馆</span><span class="v">' +
+            esc((d.venue && d.venue.name) || '—') +
+            (d.venue && d.venue.address ? '<br>' + esc(d.venue.address) : '') + '</span></div>' +
+        '</div>';
+
+        html += '<div class="oq-block">' +
+          '<div class="oq-row"><span class="k">下单人</span><span class="v">' + esc(d.customerName || '—') + '</span></div>' +
+          '<div class="oq-row"><span class="k">手机号</span><span class="v">' + esc(d.phone || '—') + '</span></div>' +
+          (d.idCardMasked ? '<div class="oq-row"><span class="k">证件号</span><span class="v">' + esc(d.idCardMasked) + '</span></div>' : '') +
+          '<div class="oq-row"><span class="k">下单时间</span><span class="v">' + esc(fmtTime(d.createdAt)) + '</span></div>' +
+          (d.paidAt ? '<div class="oq-row"><span class="k">支付时间</span><span class="v">' + esc(fmtTime(d.paidAt)) + '</span></div>' : '') +
+          (d.status === 'pending_payment' && d.expireAt
+            ? '<div class="oq-row"><span class="k">支付截止</span><span class="v">' + esc(fmtTime(d.expireAt)) + '</span></div>' : '') +
+        '</div>';
+
+        html += '<div class="oq-block">' +
+          '<div class="oq-row"><span class="k">应付金额</span><span class="v">' + esc(price) + '</span></div>' +
+          '<div class="oq-row"><span class="k">已付金额</span><span class="v">¥' + money(d.paidAmount) + '</span></div>' +
+        '</div>';
+
+        var items = d.items || [];
+        if (items.length) {
+          html += '<div class="oq-block">';
+          for (var i = 0; i < items.length; i++) {
+            var it = items[i] || {};
+            html += '<div class="oq-row"><span class="k">' + esc(it.ticketName || '票') + '</span>' +
+              '<span class="v">' + esc(it.seatLabels || '') +
+              '　¥' + money(it.unitPrice) + ' × ' + esc(it.quantity || 0) +
+              '　小计 ¥' + money(it.subtotal) + '</span></div>';
+          }
+          html += '</div>';
+        }
+
+        var tickets = d.tickets || [];
+        if (tickets.length) {
+          html += '<h3 style="font-size:.98rem;margin:16px 0 10px;">电子票（' + tickets.length + ' 张）</h3>' +
+            '<div class="oq-tickets">';
+          for (var k = 0; k < tickets.length; k++) {
+            var t = tickets[k] || {};
+            var qr = (window.Utils && typeof Utils.buildQRImgUrl === 'function' && t.qrPayload)
+              ? Utils.buildQRImgUrl(t.qrPayload, 180) : '';
+            html += '<div class="oq-ticket">' +
+              (qr
+                ? '<img class="oq-ticket-img" src="' + qr + '" alt="电子票二维码">'
+                : '<div class="oq-ticket-img" style="display:flex;align-items:center;justify-content:center;color:#94a3b8;font-size:.78rem;">二维码暂不可用</div>') +
+              '<div class="oq-ticket-seat">' + esc(t.seatLabel || '座位待定') + '</div>' +
+              '<div class="oq-ticket-no">' + esc(t.ticketNo || '—') + '</div>' +
+              '<div class="oq-ticket-status">' + (t.status === 'used' ? '已核销' : t.status === 'issued' ? '待入场' : esc(t.status || '')) + '</div>' +
+            '</div>';
+          }
+          html += '</div>';
+        } else if (d.status === 'pending_payment') {
+          html += '<div class="oq-tip warn" style="margin-top:14px;">该订单尚未支付，支付完成后将自动出票。如需取消或改期，请联系剧团客服。</div>';
+        }
+
+        html += '<p class="oq-note">入场时请出示电子票二维码；如需退改，请致电 13993839833 联系剧团客服。</p>';
+
+        showResult('订单详情', html, true);
+        try { window.scrollTo({ top: 0, behavior: 'smooth' }); } catch (e) { window.scrollTo(0, 0); }
+      }
+
+      /* ---------------- 事件 ---------------- */
+      $('queryForm').addEventListener('submit', function (e) {
+        e.preventDefault();
+        setFormError('');
+        setFieldError('phone', '');
+        setFieldError('orderNo', '');
+
+        var phone = String($('phone').value || '').replace(/\s/g, '');
+        var orderNo = String($('orderNo').value || '').trim().toUpperCase();
+
+        if (!/^1[3-9]\d{9}$/.test(phone)) {
+          setFieldError('phone', '请输入正确的 11 位手机号');
+          $('phone').focus();
+          return;
+        }
+        if (!orderNo) {
+          setFieldError('orderNo', '请输入订单号（网页端仅支持凭订单号查询单笔订单）');
+          $('orderNo').focus();
+          return;
+        }
+        state.phone = phone;
+        try { sessionStorage.setItem('oq_phone', phone); } catch (err) {}
+
+        loadDetail(orderNo);
+      });
+
+      $('resultBody').addEventListener('click', function (e) {
+        var btn = e.target && e.target.closest ? e.target.closest('[data-detail]') : null;
+        if (!btn) return;
+        var orderNo = btn.getAttribute('data-detail');
+        if (orderNo) loadDetail(orderNo);
+      });
+
+      $('btnBack').addEventListener('click', function () {
+        $('resultCard').hidden = true;
+      });
+
+      /* 支持 ?phone=&orderNo= 直达 */
+      (function initFromUrl() {
+        var q = new URLSearchParams(location.search);
+        var phone = q.get('phone') || '';
+        var orderNo = q.get('orderNo') || '';
+        var saved = '';
+        try { saved = sessionStorage.getItem('oq_phone') || ''; } catch (e) {}
+        if (!/^1[3-9]\d{9}$/.test(phone) && /^1[3-9]\d{9}$/.test(saved)) phone = saved;
+        if (phone) $('phone').value = phone;
+        if (orderNo) $('orderNo').value = orderNo.toUpperCase();
+        if (/^1[3-9]\d{9}$/.test(phone) && orderNo) {
+          state.phone = phone;
+          loadDetail(orderNo.trim().toUpperCase());
+        }
+      })();
+    })();
+  </script>
+  <script src="js/realtime.js" defer></script>
+</body>
+</html>

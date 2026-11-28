@@ -1,0 +1,896 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+    <meta http-equiv="X-UA-Compatible" content="IE=edge,chrome=1">
+    <meta name="renderer" content="webkit">
+    <meta name="force-rendering" content="webkit">
+    <meta name="referrer" content="never">
+    <meta name="format-detection" content="telephone=no,email=no,address=no">
+    <meta name="applicable-device" content="pc,mobile">
+    <meta property="og:type" content="website">
+    <meta property="og:site_name" content="秦安县秦剧团文化演出有限公司云端预约系统">
+    <meta property="og:title" content="软件自助下单 - 秦安县秦剧团文化演出有限公司">
+    <meta property="og:description" content="软件授权自助下单：填写机器码与邮箱，扫码支付后注册码自动发送至邮箱。">
+    <meta property="og:image" content="favicon.svg">
+
+  <link rel="icon" type="image/svg+xml" href="favicon.svg">
+    <script src="js/favicon-inject.js?v=20261126a" defer></script>
+    <script src="js/wechat-fallback.js?v=20261126a" defer></script>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="description" content="秦安县秦剧团文化演出有限公司软件授权自助下单，填写机器码与邮箱，扫码支付后注册码自动发送至邮箱。">
+  <meta name="keywords" content="秦安秦剧团,软件授权,自助下单,注册码,机器码">
+  <title>软件自助下单 - 秦安县秦剧团文化演出有限公司 | {year}</title>
+  <link rel="stylesheet" href="css/style.css?v=20261126a">
+  <style>
+    /* ===== 自助下单页（移动端优先） ===== */
+    [hidden] { display: none !important; }
+    .so-hero {
+      background: linear-gradient(135deg, rgba(15,76,129,.96), rgba(30,111,181,.88));
+      border-bottom: 3px solid var(--gold);
+      padding: 34px 16px 46px;
+      text-align: center;
+      color: #fff;
+    }
+    .so-hero h1 { color: #fff; font-size: 1.45rem; margin-bottom: 8px; letter-spacing: 2px; }
+    .so-hero p { color: rgba(255,255,255,.85); font-size: .88rem; line-height: 1.7; }
+    .so-hero .so-hero-badge {
+      display: inline-block; margin-bottom: 10px; padding: 3px 12px; border-radius: 20px;
+      border: 1px solid rgba(201,169,98,.65); color: var(--gold-light); font-size: .78rem; letter-spacing: 1px;
+    }
+    .so-wrap { max-width: 880px; margin: -28px auto 42px; padding: 0 14px; }
+    .so-card {
+      background: #fff; border: 1px solid var(--gold-light); border-radius: 16px;
+      box-shadow: 0 12px 34px rgba(15,76,129,.13); padding: 20px 16px 24px;
+    }
+    .so-steps { display: flex; align-items: flex-start; justify-content: space-between; margin: 0 0 22px; }
+    .so-steps li { flex: 1; text-align: center; position: relative; color: #94a3b8; font-size: .78rem; }
+    .so-steps li::after {
+      content: ''; position: absolute; top: 15px; left: 50%; width: 100%; height: 2px;
+      background: #e2e8f0; z-index: 0;
+    }
+    .so-steps li:last-child::after { display: none; }
+    .so-steps li b {
+      position: relative; z-index: 1; display: inline-flex; align-items: center; justify-content: center;
+      width: 30px; height: 30px; border-radius: 50%; background: #eef2f7; color: #7b8794;
+      font-size: .86rem; font-weight: 700; margin-bottom: 5px; border: 1px solid #dbe3ec;
+    }
+    .so-steps li span { display: block; position: relative; z-index: 1; }
+    .so-steps li.active { color: var(--primary); font-weight: 600; }
+    .so-steps li.active b { background: var(--primary); color: #fff; border-color: var(--primary); }
+    .so-steps li.done b { background: #16a34a; color: #fff; border-color: #16a34a; }
+    .so-steps li.done::after { background: #16a34a; }
+    .so-panel h2 { font-size: 1.12rem; margin-bottom: 4px; }
+    .so-panel .so-sub { color: #7b8794; font-size: .82rem; margin-bottom: 16px; }
+    .so-tip {
+      background: #f0f7fd; border: 1px solid #cfe4f7; color: #1e4e79;
+      border-radius: 10px; padding: 10px 12px; font-size: .82rem; line-height: 1.7; margin-bottom: 16px;
+    }
+    .so-tip.warn { background: #fff7ed; border-color: #fed7aa; color: #9a3412; }
+    .so-tip.error { background: #fef2f2; border-color: #fecaca; color: #b91c1c; }
+    .so-edition-grid { display: grid; grid-template-columns: 1fr; gap: 10px; }
+    @media (min-width: 560px) { .so-edition-grid { grid-template-columns: repeat(3, 1fr); } }
+    .so-edition {
+      display: flex; align-items: center; gap: 10px; cursor: pointer; position: relative;
+      border: 1.5px solid #e2e8f0; border-radius: 12px; padding: 12px 14px; background: #fbfdff;
+      transition: all .2s ease;
+    }
+    .so-edition:hover { border-color: var(--secondary); }
+    .so-edition.selected { border-color: var(--primary); background: #f0f7fd; box-shadow: 0 4px 14px rgba(15,76,129,.1); }
+    .so-edition input { position: absolute; opacity: 0; pointer-events: none; }
+    .so-edition-name { flex: 1; font-size: .92rem; font-weight: 600; color: #1e293b; }
+    .so-edition-price { color: #c0392b; font-weight: 700; font-size: 1rem; white-space: nowrap; }
+    .so-edition-price i { font-style: normal; font-size: .76rem; margin-right: 1px; }
+    .so-edition .so-edition-check { color: #16a34a; font-weight: 700; display: none; }
+    .so-edition.selected .so-edition-check { display: inline; }
+    .so-field-err { display: none; color: #dc2626; font-size: .78rem; margin-top: 4px; }
+    .so-field-err.show { display: block; }
+    .so-btn {
+      width: 100%; padding: 14px; border: 2px solid var(--gold); border-radius: 10px;
+      background: linear-gradient(135deg, var(--primary) 0%, var(--primary-light) 100%);
+      color: #fff; font-size: 1.02rem; font-weight: 600; cursor: pointer; font-family: inherit;
+      transition: all .2s ease;
+    }
+    .so-btn:hover:not(:disabled) { transform: translateY(-1px); box-shadow: 0 8px 22px rgba(15,76,129,.22); }
+    .so-btn:disabled { opacity: .6; cursor: not-allowed; }
+    .so-btn-secondary {
+      width: 100%; padding: 12px; border: 1.5px solid var(--primary); border-radius: 10px;
+      background: #fff; color: var(--primary); font-size: .95rem; font-weight: 600;
+      cursor: pointer; font-family: inherit;
+    }
+    .so-btn-secondary:hover:not(:disabled) { background: #f0f7fd; }
+    .so-btn-secondary:disabled { opacity: .55; cursor: not-allowed; }
+    .so-btn-link {
+      background: none; border: none; color: var(--primary); font-size: .82rem;
+      text-decoration: underline; cursor: pointer; font-family: inherit; padding: 4px 2px;
+    }
+    .so-pay-head { text-align: center; padding: 4px 0 14px; }
+    .so-pay-label { color: #7b8794; font-size: .82rem; }
+    .so-amount { color: #c0392b; font-size: 2rem; font-weight: 800; line-height: 1.2; }
+    .so-amount i { font-style: normal; font-size: 1rem; margin-right: 2px; }
+    .so-order-no { color: #475569; font-size: .82rem; word-break: break-all; }
+    .so-order-no code { font-family: Consolas, "Courier New", monospace; color: #0f172a; }
+    .so-qr-box {
+      text-align: center; background: var(--cream); border: 1px dashed var(--gold);
+      border-radius: 14px; padding: 16px 12px; margin: 0 0 14px;
+    }
+    .so-qr-img { width: 220px; height: 220px; max-width: 100%; margin: 0 auto 8px; border-radius: 8px; background: #fff; }
+    .so-qr-note { color: #1e4e79; font-size: .85rem; line-height: 1.7; }
+    .so-qr-fail { color: #9a3412; font-size: .85rem; line-height: 1.9; padding: 26px 8px; }
+    .so-qr-fail span { color: #7b8794; font-size: .78rem; }
+    .so-copy-row { margin-top: 8px; text-align: center; }
+    .so-timebar {
+      background: #fff7ed; border: 1px solid #fed7aa; color: #9a3412;
+      border-radius: 10px; padding: 9px 12px; font-size: .86rem; text-align: center; margin-bottom: 14px;
+    }
+    .so-timebar.expired { background: #fef2f2; border-color: #fecaca; color: #b91c1c; font-weight: 600; }
+    .so-status { color: #16a34a; font-size: .84rem; text-align: center; margin-top: 10px; min-height: 20px; }
+    .so-done-icon { font-size: 2.6rem; text-align: center; line-height: 1; margin: 6px 0 10px; }
+    .so-done-title { text-align: center; color: #16a34a; font-size: 1.15rem; font-weight: 700; margin-bottom: 6px; }
+    .so-done-sub { text-align: center; color: #64748b; font-size: .85rem; margin-bottom: 18px; }
+    .so-done-list { border: 1px solid #e2e8f0; border-radius: 12px; overflow: hidden; margin-bottom: 16px; }
+    .so-done-row { display: flex; gap: 10px; padding: 11px 14px; border-bottom: 1px solid #eef2f7; font-size: .86rem; }
+    .so-done-row:last-child { border-bottom: none; }
+    .so-done-row .k { color: #94a3b8; min-width: 84px; flex: none; }
+    .so-done-row .v { color: #1e293b; word-break: break-all; }
+    .so-done-row .v code { font-family: Consolas, "Courier New", monospace; }
+    .so-actions { display: flex; flex-direction: column; gap: 10px; }
+    @media (min-width: 560px) { .so-actions { flex-direction: row; } .so-actions > * { flex: 1; } }
+    .so-foot-note { text-align: center; color: #94a3b8; font-size: .76rem; margin-top: 14px; line-height: 1.8; }
+    .so-loading-dot { display: inline-block; width: 6px; height: 6px; border-radius: 50%; background: #fff; margin-right: 6px; animation: soBlink .9s infinite; }
+    @keyframes soBlink { 0%, 100% { opacity: .25; } 50% { opacity: 1; } }
+    @media (min-width: 768px) {
+      .so-hero { padding: 46px 20px 58px; }
+      .so-hero h1 { font-size: 1.8rem; }
+      .so-card { padding: 28px 34px 32px; }
+      .so-qr-img { width: 240px; height: 240px; }
+    }
+  </style>
+</head>
+<body>
+  <header data-header>
+    <div class="container">
+      <div class="header-content">
+        <div class="logo">
+          <div class="logo-icon"><svg viewBox="0 0 100 100" xmlns="http://www.w3.org/2000/svg" width="100%" height="100%" aria-label="秦安县秦剧团文化演出有限公司Logo">
+  <defs>
+    <radialGradient id="logoBgGrad" cx="50%" cy="40%" r="60%">
+      <stop offset="0%" stop-color="#1869AD"/>
+      <stop offset="100%" stop-color="#0F4C81"/>
+    </radialGradient>
+    <linearGradient id="goldGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#E8C989"/>
+      <stop offset="50%" stop-color="#C9A962"/>
+      <stop offset="100%" stop-color="#A9883F"/>
+    </linearGradient>
+  </defs>
+  <circle cx="50" cy="50" r="48" fill="url(#logoBgGrad)" stroke="url(#goldGrad)" stroke-width="2.5"/>
+  <circle cx="50" cy="50" r="42" fill="none" stroke="rgba(201,169,98,0.4)" stroke-width="1"/>
+  <path d="M18,20 Q22,14 28,16 Q24,20 22,26 Q16,26 18,20 Z" fill="url(#goldGrad)" opacity="0.85"/>
+  <path d="M82,20 Q78,14 72,16 Q76,20 78,26 Q84,26 82,20 Z" fill="url(#goldGrad)" opacity="0.85"/>
+  <path d="M18,80 Q22,86 28,84 Q24,80 22,74 Q16,74 18,80 Z" fill="url(#goldGrad)" opacity="0.85"/>
+  <path d="M82,80 Q78,86 72,84 Q76,80 78,74 Q84,74 82,80 Z" fill="url(#goldGrad)" opacity="0.85"/>
+  <path d="M16,50 Q10,44 8,36 Q14,42 16,48 Q14,54 8,64 Q12,58 16,52 Q18,56 22,54 Q20,52 16,50 Z" fill="url(#goldGrad)" opacity="0.75"/>
+  <path d="M84,50 Q90,44 92,36 Q86,42 84,48 Q86,54 92,64 Q88,58 84,52 Q82,56 78,54 Q80,52 84,50 Z" fill="url(#goldGrad)" opacity="0.75"/>
+  <g transform="translate(50,52)" font-family="'STXingkai','华文行楷','KaiTi','STKaiti',serif;" font-weight="900" text-anchor="middle" fill="url(#goldGrad)">
+    <rect x="-20" y="-22" width="40" height="3.2" rx="1.5" fill="url(#goldGrad)"/>
+    <rect x="-24" y="-13" width="48" height="3.2" rx="1.5" fill="url(#goldGrad)"/>
+    <rect x="-20" y="-4" width="40" height="3.2" rx="1.5" fill="url(#goldGrad)"/>
+    <rect x="-1.8" y="-22" width="3.6" height="26" rx="1.5" fill="url(#goldGrad)"/>
+    <path d="M-1.8,-12 Q-14,-6 -22,4 Q-16,0 -10,-2 Q-6,-6 -1.8,-12 Z" fill="url(#goldGrad)"/>
+    <path d="M1.8,-12 Q14,-6 22,4 Q16,0 10,-2 Q6,-6 1.8,-12 Z" fill="url(#goldGrad)"/>
+    <rect x="-1.8" y="6" width="3.6" height="22" rx="1.5" fill="url(#goldGrad)"/>
+    <path d="M-1.8,10 Q-14,14 -20,22 Q-14,18 -10,16 Q-6,13 -1.8,10 Z" fill="url(#goldGrad)"/>
+    <path d="M1.8,10 Q14,14 20,22 Q14,18 10,16 Q6,13 1.8,10 Z" fill="url(#goldGrad)"/>
+    <rect x="-16" y="26" width="32" height="3.2" rx="1.5" fill="url(#goldGrad)"/>
+  </g>
+</svg></div>
+          <div class="logo-text">
+            <h1>秦安县秦剧团文化演出有限公司</h1>
+            <p>文化演出有限公司 · 始于2014</p>
+          </div>
+        </div>
+        <button class="menu-toggle" aria-label="菜单" data-nav-toggle>
+          <span>☰</span>
+        </button>
+        <nav data-nav-menu>
+          <ul>
+            <li><a href="index.html">首页</a></li>
+            <li><a href="about.html">剧团简介</a></li>
+            <li><a href="operas.html">剧目中心</a></li>
+            <li><a href="services.html">演出业务</a></li>
+            <li><a href="news.html">新闻动态</a></li>
+            <li><a href="booking.html">在线预约</a></li>
+            <li><a href="live-api.html" style="color:var(--gold-dark);font-weight:600;">📡 直播观看</a></li>
+            <li><a href="contact.html">联系我们</a></li>
+            <li><a href="download.html">软件下载</a></li>
+            <li><a href="admin/login.html" class="admin-link">后台管理</a></li>
+          </ul>
+        </nav>
+      </div>
+    </div>
+  </header>
+
+  <main>
+    <section class="so-hero">
+      <div class="so-hero-badge">软件授权 · 自助下单</div>
+      <h1>软件授权自助下单</h1>
+      <p>填写机器码与邮箱，扫码支付后系统自动发送注册码至您的邮箱</p>
+    </section>
+
+    <section class="so-wrap">
+      <div class="so-card">
+        <ol class="so-steps" id="soSteps">
+          <li class="active" data-step-dot="1"><b>1</b><span>填写信息</span></li>
+          <li data-step-dot="2"><b>2</b><span>扫码支付</span></li>
+          <li data-step-dot="3"><b>3</b><span>完成</span></li>
+        </ol>
+
+        <!-- ========== 第一步：填写信息 ========== -->
+        <div class="so-panel" data-step-panel="1">
+          <h2>填写授权信息</h2>
+          <p class="so-sub">带 <span class="required">*</span> 为必填项，请核对机器码与邮箱后再提交</p>
+
+          <div class="so-tip" id="cfgTip">正在加载支付配置…</div>
+
+          <form id="orderForm" novalidate>
+            <div class="so-tip error" id="formError" hidden></div>
+
+            <div class="form-group">
+              <label for="machineCode">机器码 <span class="required">*</span></label>
+              <input type="text" id="machineCode" name="machineCode" class="form-control" maxlength="64"
+                     placeholder="请输入 32 位机器码（如：A1B2C3D4E5F6078899AABBCCDDEEFF00）"
+                     autocomplete="off" autocapitalize="characters" spellcheck="false" required>
+              <span class="form-hint">在软件「激活」页面可查看机器码，字母自动转为大写，空格与连字符会自动去除</span>
+              <span class="so-field-err" id="errMachineCode"></span>
+            </div>
+
+            <div class="form-group">
+              <label for="contactEmail">联系邮箱 <span class="required">*</span></label>
+              <input type="email" id="contactEmail" name="contactEmail" class="form-control" maxlength="120"
+                     placeholder="注册码将发送至此邮箱，请确认无误" autocomplete="email" required>
+              <span class="so-field-err" id="errContactEmail"></span>
+            </div>
+
+            <div class="form-row">
+              <div class="form-group">
+                <label for="contactName">联系人</label>
+                <input type="text" id="contactName" name="contactName" class="form-control" maxlength="40"
+                       placeholder="选填，便于客服联系您" autocomplete="name">
+              </div>
+              <div class="form-group">
+                <label for="contactPhone">联系电话</label>
+                <input type="tel" id="contactPhone" name="contactPhone" class="form-control" maxlength="24"
+                       placeholder="选填，手机号码" autocomplete="tel">
+                <span class="so-field-err" id="errContactPhone"></span>
+              </div>
+            </div>
+
+            <div class="form-group">
+              <label>授权档位 <span class="required">*</span></label>
+              <div class="so-edition-grid" id="editionGrid">
+                <div class="so-qr-fail" style="grid-column:1/-1;">正在加载可选档位…</div>
+              </div>
+              <span class="so-field-err" id="errEdition"></span>
+            </div>
+
+            <button type="submit" class="so-btn" id="btnSubmit">提交订单</button>
+            <p class="so-foot-note">提交即表示您已阅读并同意：注册码与机器码绑定，一经售出不支持跨设备使用。</p>
+          </form>
+        </div>
+
+        <!-- ========== 第二步：扫码支付 ========== -->
+        <div class="so-panel" data-step-panel="2" hidden>
+          <h2>扫码支付</h2>
+          <p class="so-sub">支付完成后请点击「我已完成支付」，系统将自动核对并发码</p>
+
+          <div class="so-pay-head">
+            <div class="so-pay-label">应付金额</div>
+            <div class="so-amount"><i>¥</i><span id="payAmount">0.00</span></div>
+            <div class="so-order-no">订单号：<code id="payOrderNo">—</code></div>
+          </div>
+
+          <div class="so-timebar" id="timeBar">支付剩余时间：-- 分 -- 秒</div>
+          <div class="so-tip warn" id="alertBox" hidden></div>
+
+          <div class="so-qr-box" id="qrBox">
+            <div id="qrWrap"><div class="so-qr-fail">正在生成支付二维码…</div></div>
+            <div class="so-qr-note" id="qrNote"></div>
+            <div class="so-copy-row" id="copyRow" hidden>
+              <button type="button" class="so-btn-link" id="btnCopyQr">二维码加载失败？点此复制支付链接</button>
+            </div>
+          </div>
+
+          <div class="so-actions">
+            <button type="button" class="so-btn" id="btnClaim">我已完成支付</button>
+            <button type="button" class="so-btn-secondary" id="btnRestart2">重新下单</button>
+          </div>
+          <div class="so-status" id="payStatusText" aria-live="polite"></div>
+          <p class="so-foot-note">请勿关闭本页面，系统每 3 秒自动核对一次支付结果；如长时间未到账，请点击「我已完成支付」通知财务核对。</p>
+        </div>
+
+        <!-- ========== 第三步：完成 ========== -->
+        <div class="so-panel" data-step-panel="3" hidden>
+          <div class="so-done-icon">✅</div>
+          <div class="so-done-title">下单成功</div>
+          <div class="so-done-sub">注册码已发送至 <b id="doneEmail">—</b>，请注意查收（含垃圾邮件箱）</div>
+
+          <div class="so-done-list">
+            <div class="so-done-row"><span class="k">订单号</span><span class="v"><code id="doneOrderNo">—</code></span></div>
+            <div class="so-done-row"><span class="k">授权版本</span><span class="v" id="doneEdition">—</span></div>
+            <div class="so-done-row"><span class="k">有效期</span><span class="v" id="doneValid">—</span></div>
+            <div class="so-done-row"><span class="k">客服电话</span><span class="v"><a href="tel:" id="donePhoneLink"><span id="donePhone">—</span></a></span></div>
+          </div>
+
+          <div class="so-tip" id="doneTip">请在软件「激活」页面输入注册码完成激活。注册码与机器码绑定，请勿泄露给他人。</div>
+
+          <div class="so-actions">
+            <button type="button" class="so-btn" id="btnRestart3">重新下单</button>
+            <a class="so-btn-secondary" href="download.html" style="display:block;text-align:center;line-height:1.6;text-decoration:none;">前往软件下载</a>
+          </div>
+          <p class="so-foot-note">邮件可能延迟 1-5 分钟送达；若未收到，请致电客服核对邮箱或转人工处理。</p>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer>
+    <div class="container">
+      <div class="footer-grid">
+        <div class="footer-brand">
+          <h3>🎭 秦安县秦剧团文化演出有限公司</h3>
+          <p>传承陇原秦韵，唱响乡土华章。扎根秦安、服务乡村的专业秦腔演出团体，{year}年初心不改，致力传承西北非遗戏曲文化。</p>
+          <p>电话：13993839833<br>地址：甘肃省天水市秦安县陇城镇张沟村</p>
+        </div>
+        <div class="footer-col">
+          <h4>快速导航</h4>
+          <ul>
+            <li><a href="index.html">网站首页</a></li>
+            <li><a href="about.html">剧团简介</a></li>
+            <li><a href="operas.html">剧目中心</a></li>
+            <li><a href="services.html">演出业务</a></li>
+            <li><a href="news.html">新闻动态</a></li>
+            <li><a href="booking.html">在线预约</a></li>
+            <li><a href="contact.html">联系我们</a></li>
+            <li><a href="download.html">软件下载</a></li>
+          </ul>
+        </div>
+        <div class="footer-col">
+          <h4>软件服务</h4>
+          <ul>
+            <li><a href="self-order.html">软件自助下单</a></li>
+            <li><a href="download.html">软件下载</a></li>
+            <li><a href="qr-booking.html">二维码预约</a></li>
+            <li><a href="qualifications.html">企业资质</a></li>
+          </ul>
+        </div>
+        <div class="footer-col">
+          <h4>联系我们</h4>
+          <ul>
+            <li><a href="tel:13993839833">📞 13993839833</a></li>
+            <li><a href="booking.html">🎫 在线预约</a></li>
+            <li><a href="contact.html">📍 联系我们</a></li>
+            <li><a href="javascript:void(0)" data-footer-action="wechat">💬 微信客服</a></li>
+            <li><a href="admin/login.html">🔐 后台管理</a></li>
+          </ul>
+        </div>
+      </div>
+      <div class="footer-bottom">
+        <p>© {year} 秦安县秦剧团文化演出有限公司 版权所有 | <a href="https://beian.miit.gov.cn/" target="_blank" rel="noopener noreferrer">陇ICP备2026010386号-1</a></p>
+      </div>
+    </div>
+  </footer>
+
+  <button data-back-to-top class="back-to-top theme-red pg-hidden" aria-label="回到顶部">
+    ↑
+  </button>
+
+  <script src="js/year-lite.js?v=20261126a"></script>
+  <script src="js/api-config.js?v=20261126a"></script>
+  <script src="js/api-request.js?v=20261126a"></script>
+  <script src="js/qrcode.min.js?v=20261126a"></script>
+  <script src="js/app.js?v=20261127a"></script>
+  <!-- 公众号网页授权已停用：当前公众号为个人主体订阅号，无网页授权权限（需企业认证服务号）；
+       本页继续走手机号下单，微信身份请使用小程序登录。接口保留但不在此页加载。 -->
+  <script>
+    /* self-order.html 专属脚本：三步式自助下单（填写 → 支付 → 完成） */
+    (function () {
+      'use strict';
+
+      var state = {
+        cfg: null,
+        edition: null,
+        submittedEdition: null,
+        order: null,
+        submitting: false,
+        claimed: false,
+        finished: false,
+        expiresTs: 0,
+        pollTimer: null,
+        tickTimer: null
+      };
+
+      function $(id) { return document.getElementById(id); }
+      function esc(s) {
+        return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
+          return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+        });
+      }
+      function fmtYuan(fen) {
+        var n = Number(fen);
+        if (!isFinite(n)) n = 0;
+        return (n / 100).toFixed(2);
+      }
+      function apiUrl(path) {
+        if (window.QAXQJT_API_CONFIG && typeof QAXQJT_API_CONFIG.resolveUrl === 'function') {
+          return QAXQJT_API_CONFIG.resolveUrl(path);
+        }
+        return path;
+      }
+      function toast(msg, type) {
+        if (window.Utils && typeof Utils.toast === 'function') Utils.toast(msg, type || 'info');
+        else if (msg) window.alert(msg);
+      }
+
+      /* 统一响应包解析：兼容 { code, message, data } 与 { ok, data } 两种返回 */
+      function request(method, path, body) {
+        var opt = { method: method, headers: { 'Content-Type': 'application/json' } };
+        if (body !== undefined) opt.body = JSON.stringify(body);
+        return fetch(apiUrl(path), opt).then(function (r) {
+          return r.text().then(function (txt) {
+            var j = {};
+            try { j = txt ? JSON.parse(txt) : {}; } catch (e) { j = {}; }
+            var code = j.code;
+            var okFlag = (j.ok !== false) &&
+              (code === undefined || code === null || code === 0 || code === 200 || code === 'OK' || code === 'SUCCESS');
+            if (r.status >= 400) okFlag = false;
+            if (!okFlag) {
+              var msg = j.message || (j.error && j.error.message) || ('请求失败（HTTP ' + r.status + '）');
+              var err = new Error(msg);
+              err.status = r.status;
+              err.code = code || (j.error && j.error.code);
+              throw err;
+            }
+            return (j.data !== undefined) ? j.data : j;
+          });
+        }, function () {
+          throw new Error('网络异常，请检查网络后重试');
+        });
+      }
+
+      /* ---------------- 步骤切换 ---------------- */
+      function gotoStep(n) {
+        var panels = document.querySelectorAll('[data-step-panel]');
+        for (var i = 0; i < panels.length; i++) {
+          panels[i].hidden = String(panels[i].getAttribute('data-step-panel')) !== String(n);
+        }
+        var dots = document.querySelectorAll('[data-step-dot]');
+        for (var k = 0; k < dots.length; k++) {
+          var idx = Number(dots[k].getAttribute('data-step-dot'));
+          dots[k].className = idx === n ? 'active' : (idx < n ? 'done' : '');
+        }
+        try { window.scrollTo({ top: 0, behavior: 'smooth' }); } catch (e) { window.scrollTo(0, 0); }
+      }
+
+      /* ---------------- 档位渲染 ---------------- */
+      function editionLabel(value) {
+        var list = (state.cfg && state.cfg.editions) || [];
+        for (var i = 0; i < list.length; i++) if (list[i].value === value) return list[i].label || value;
+        return value || '—';
+      }
+      function renderEditions() {
+        var wrap = $('editionGrid');
+        var list = (state.cfg && state.cfg.editions) || [];
+        if (!list.length) {
+          wrap.innerHTML = '<div class="so-qr-fail" style="grid-column:1/-1;">暂无可选档位，请稍后刷新或联系客服</div>';
+          state.edition = null;
+          return;
+        }
+        var html = '';
+        for (var i = 0; i < list.length; i++) {
+          var e = list[i];
+          html += '<label class="so-edition' + (i === 0 ? ' selected' : '') + '">' +
+            '<input type="radio" name="edition" value="' + esc(e.value) + '"' + (i === 0 ? ' checked' : '') + '>' +
+            '<span class="so-edition-name">' + esc(e.label || e.value) + '</span>' +
+            '<span class="so-edition-price"><i>¥</i>' + fmtYuan(e.amountFen) + '</span>' +
+            '<span class="so-edition-check">✓</span>' +
+            '</label>';
+        }
+        wrap.innerHTML = html;
+        state.edition = list[0].value;
+        var radios = wrap.querySelectorAll('input[name="edition"]');
+        for (var r = 0; r < radios.length; r++) {
+          radios[r].addEventListener('change', function () {
+            var labels = wrap.querySelectorAll('.so-edition');
+            for (var x = 0; x < labels.length; x++) labels[x].classList.remove('selected');
+            if (this.checked && this.parentNode) this.parentNode.classList.add('selected');
+            state.edition = this.value;
+            setFieldError('edition', '');
+          });
+        }
+      }
+
+      function setFieldError(field, msg) {
+        var map = { machineCode: 'errMachineCode', contactEmail: 'errContactEmail', contactPhone: 'errContactPhone', edition: 'errEdition' };
+        var el = $(map[field] || ('err' + field));
+        if (!el) return;
+        el.textContent = msg || '';
+        el.className = 'so-field-err' + (msg ? ' show' : '');
+      }
+      function setFormError(msg) {
+        var box = $('formError');
+        if (!box) return;
+        if (msg) { box.textContent = msg; box.hidden = false; }
+        else { box.textContent = ''; box.hidden = true; }
+      }
+
+      /* ---------------- 配置加载 ---------------- */
+      function loadConfig() {
+        request('GET', '/v1/public/self-order/config').then(function (d) {
+          state.cfg = d || {};
+          renderEditions();
+          var tip = $('cfgTip');
+          if (state.cfg.payEnabled === false) {
+            tip.className = 'so-tip warn';
+            tip.innerHTML = '⚠ 在线支付暂未开启，暂无法自助下单。请致电客服 <b>' +
+              esc(state.cfg.supplierPhone || '13993839833') + '</b> 协助购买。';
+            $('btnSubmit').disabled = true;
+            $('btnSubmit').textContent = '在线支付暂未开启';
+          } else {
+            tip.className = 'so-tip';
+            tip.innerHTML = '填写机器码与邮箱 → 扫码支付 → 注册码自动发送至邮箱' +
+              (state.cfg.supplierPhone ? '（客服电话：' + esc(state.cfg.supplierPhone) + '）' : '');
+          }
+        }).catch(function (e) {
+          var tip = $('cfgTip');
+          tip.className = 'so-tip error';
+          tip.textContent = '加载支付配置失败：' + e.message + '，请刷新页面重试';
+          renderEditions();
+          toast('加载支付配置失败：' + e.message, 'error');
+        });
+      }
+
+      /* ---------------- 表单校验与提交 ---------------- */
+      function normalizeMachine(raw) {
+        return String(raw == null ? '' : raw).toUpperCase().replace(/[\s\-]/g, '').replace(/[^0-9A-Z]/g, '');
+      }
+      function validEmail(v) {
+        return /^[A-Za-z0-9._%+\-]+@[A-Za-z0-9.\-]+\.[A-Za-z]{2,}$/.test(v);
+      }
+
+      var mcInput = $('machineCode');
+      mcInput.addEventListener('input', function () {
+        var v = normalizeMachine(this.value);
+        if (this.value !== v) this.value = v;
+        if (v.length === 32) setFieldError('machineCode', '');
+      });
+      mcInput.addEventListener('blur', function () {
+        var v = normalizeMachine(this.value);
+        if (!v) return;
+        if (!/^[0-9A-Z]{32}$/.test(v)) {
+          setFieldError('machineCode', '机器码应为 32 位大写字母或数字，当前 ' + v.length + ' 位，请核对后重新输入');
+        } else {
+          setFieldError('machineCode', '');
+        }
+      });
+
+      $('orderForm').addEventListener('submit', function (e) {
+        e.preventDefault();
+        createOrder();
+      });
+
+      function createOrder() {
+        if (state.submitting) return;
+        setFormError('');
+        setFieldError('machineCode', '');
+        setFieldError('contactEmail', '');
+        setFieldError('contactPhone', '');
+
+        var mc = normalizeMachine(mcInput.value);
+        var email = String($('contactEmail').value || '').trim();
+        var name = String($('contactName').value || '').trim();
+        var phone = String($('contactPhone').value || '').trim();
+        var firstErr = null;
+
+        if (!/^[0-9A-Z]{32}$/.test(mc)) {
+          setFieldError('machineCode', '机器码应为 32 位大写字母或数字，当前 ' + mc.length + ' 位');
+          firstErr = firstErr || mcInput;
+        }
+        if (!email) {
+          setFieldError('contactEmail', '请填写联系邮箱，注册码将发送至该邮箱');
+          firstErr = firstErr || $('contactEmail');
+        } else if (!validEmail(email)) {
+          setFieldError('contactEmail', '邮箱格式不正确，请核对后重新输入');
+          firstErr = firstErr || $('contactEmail');
+        }
+        if (phone && !/^[0-9+\-\s()]{6,24}$/.test(phone)) {
+          setFieldError('contactPhone', '联系电话格式不正确，可留空或填写手机号');
+          firstErr = firstErr || $('contactPhone');
+        }
+        if (!state.edition) {
+          setFieldError('edition', '请选择授权档位');
+          firstErr = firstErr || $('editionGrid');
+        }
+        if (firstErr) {
+          setFormError('请检查标红的必填项后再提交');
+          try { firstErr.focus(); } catch (e2) {}
+          return;
+        }
+
+        var body = { machineCode: mc, contactEmail: email, edition: state.edition };
+        if (name) body.contactName = name;
+        if (phone) body.contactPhone = phone;
+        state.submittedEdition = state.edition;
+
+        var btn = $('btnSubmit');
+        state.submitting = true;
+        btn.disabled = true;
+        btn.innerHTML = '<span class="so-loading-dot"></span>正在创建订单…';
+
+        function done() {
+          state.submitting = false;
+          btn.disabled = false;
+          btn.textContent = '提交订单';
+        }
+
+        request('POST', '/v1/public/self-order', body).then(function (d) {
+          state.order = d || {};
+          state.claimed = false;
+          state.finished = false;
+          var ts = Date.parse(state.order.expiresAt);
+          state.expiresTs = isNaN(ts) ? (Date.now() + 30 * 60 * 1000) : ts;
+          done();
+          renderPay();
+          gotoStep(2);
+          startCountdown();
+          startPolling();
+        }).catch(function (err) {
+          done();
+          setFormError(err.message);
+          toast(err.message, 'error');
+        });
+      }
+
+      /* ---------------- 支付页渲染 ---------------- */
+      function renderPay() {
+        var d = state.order || {};
+        $('payOrderNo').textContent = d.orderNo || '—';
+        $('payAmount').textContent = fmtYuan(d.amountFen);
+        $('alertBox').hidden = true;
+        $('alertBox').className = 'so-tip warn';
+        $('payStatusText').textContent = '';
+        $('btnClaim').disabled = false;
+        $('btnClaim').textContent = '我已完成支付';
+        $('timeBar').className = 'so-timebar';
+
+        var wrap = $('qrWrap');
+        var note = $('qrNote');
+        var copyRow = $('copyRow');
+        wrap.innerHTML = '';
+        note.textContent = '';
+        copyRow.hidden = true;
+        copyRow.setAttribute('data-copy', '');
+
+        var payUrl = '';
+
+        if (d.payMode === 'wechat_native' && d.qrContent) {
+          payUrl = d.qrContent;
+          var img = document.createElement('img');
+          img.className = 'so-qr-img';
+          img.alt = '微信支付二维码';
+          img.src = (window.Utils && typeof Utils.buildQRImgUrl === 'function')
+            ? Utils.buildQRImgUrl(d.qrContent, 260) : '';
+          img.onerror = function () {
+            wrap.innerHTML = '<div class="so-qr-fail">📡 二维码图片加载失败<br>' +
+              '<span>请点击下方「复制支付链接」，将链接发送到手机微信中打开</span></div>';
+            copyRow.hidden = false;
+            copyRow.setAttribute('data-copy', payUrl);
+          };
+          wrap.appendChild(img);
+          note.textContent = '请使用微信扫一扫支付，付款后点击下方「我已完成支付」';
+          copyRow.hidden = false;
+        } else {
+          var fallbackUrl = d.fallbackQrUrl || (state.cfg && state.cfg.fallbackQrUrl) || '';
+          payUrl = fallbackUrl;
+          if (fallbackUrl) {
+            var img2 = document.createElement('img');
+            img2.className = 'so-qr-img';
+            img2.alt = '官方收款二维码';
+            img2.src = fallbackUrl;
+            img2.onerror = function () {
+              wrap.innerHTML = '<div class="so-qr-fail">📡 收款码图片加载失败<br>' +
+                '<span>请点击下方「复制收款码链接」，在浏览器中打开后扫码</span></div>';
+              copyRow.hidden = false;
+              copyRow.setAttribute('data-copy', fallbackUrl);
+            };
+            wrap.appendChild(img2);
+          } else {
+            wrap.innerHTML = '<div class="so-qr-fail">收款码暂不可用<br><span>请联系客服获取收款方式</span></div>';
+          }
+          note.textContent = '扫码支付后请点击下方「我已完成支付」';
+          if (fallbackUrl) copyRow.hidden = false;
+        }
+        if (payUrl) copyRow.setAttribute('data-copy', payUrl);
+      }
+
+      function copyText(text) {
+        if (!text) { toast('暂无可复制的链接', 'warn'); return; }
+        function ok() { toast('支付链接已复制，请发送到手机微信打开', 'success'); }
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(text).then(ok, function () { fallbackCopy(text, ok); });
+        } else {
+          fallbackCopy(text, ok);
+        }
+      }
+      function fallbackCopy(text, ok) {
+        var ta = document.createElement('textarea');
+        ta.value = text;
+        ta.style.position = 'fixed';
+        ta.style.opacity = '0';
+        document.body.appendChild(ta);
+        ta.select();
+        try { document.execCommand('copy'); ok(); }
+        catch (e) { toast('复制失败，请手动长按选择复制：' + text, 'error'); }
+        document.body.removeChild(ta);
+      }
+      $('btnCopyQr').addEventListener('click', function () {
+        copyText($('copyRow').getAttribute('data-copy') || '');
+      });
+
+      /* ---------------- 倒计时 ---------------- */
+      function startCountdown() {
+        stopCountdown();
+        tickCountdown();
+        state.tickTimer = setInterval(tickCountdown, 1000);
+      }
+      function stopCountdown() {
+        if (state.tickTimer) { clearInterval(state.tickTimer); state.tickTimer = null; }
+      }
+      function tickCountdown() {
+        var bar = $('timeBar');
+        if (!bar || !state.expiresTs) return;
+        var left = Math.floor((state.expiresTs - Date.now()) / 1000);
+        if (left <= 0) {
+          stopCountdown();
+          stopPolling();
+          bar.className = 'so-timebar expired';
+          bar.textContent = '订单已超时，请重新下单';
+          $('btnClaim').disabled = true;
+          $('btnClaim').textContent = '订单已超时';
+          return;
+        }
+        var m = Math.floor(left / 60);
+        var s = left % 60;
+        bar.className = 'so-timebar';
+        bar.textContent = '支付剩余时间：' + m + ' 分 ' + (s < 10 ? '0' : '') + s + ' 秒';
+      }
+
+      /* ---------------- 我已支付 / 轮询 ---------------- */
+      $('btnClaim').addEventListener('click', function () {
+        if (!state.order || state.claimed) return;
+        var btn = $('btnClaim');
+        btn.disabled = true;
+        btn.innerHTML = '<span class="so-loading-dot"></span>正在通知财务…';
+        request('POST', '/v1/public/self-order/' + encodeURIComponent(state.order.orderNo) + '/claim', {})
+          .then(function () {
+            state.claimed = true;
+            btn.textContent = '已通知财务核对';
+            $('payStatusText').textContent = '已通知财务核对，请稍候…';
+            toast('已通知财务核对，请稍候', 'success');
+          })
+          .catch(function (e) {
+            btn.disabled = false;
+            btn.textContent = '我已完成支付';
+            toast(e.message, 'error');
+          });
+      });
+
+      function startPolling() {
+        stopPolling();
+        pollOnce();
+        state.pollTimer = setInterval(pollOnce, 3000);
+      }
+      function stopPolling() {
+        if (state.pollTimer) { clearInterval(state.pollTimer); state.pollTimer = null; }
+      }
+      function pollOnce() {
+        if (!state.order || state.finished) return;
+        request('GET', '/v1/public/self-order/' + encodeURIComponent(state.order.orderNo) +
+          '?token=' + encodeURIComponent(state.order.pollToken || ''))
+          .then(function (d) {
+            if (!d) return;
+            if (d.alertRaised) {
+              var box = $('alertBox');
+              box.hidden = false;
+              box.textContent = '已转人工处理，客服将尽快联系您';
+              $('payStatusText').textContent = '已转人工处理，客服将尽快联系您';
+              stopPolling();
+              return;
+            }
+            if (d.payStatus === 'paid' && d.mailStatus === 'sent') {
+              finish(d);
+              return;
+            }
+            if (d.payStatus === 'paid') {
+              $('payStatusText').textContent = '已收到付款，正在发送注册码…';
+            }
+            if (d.payStatus === 'closed') {
+              stopPolling();
+              stopCountdown();
+              var bar = $('timeBar');
+              bar.className = 'so-timebar expired';
+              bar.textContent = '订单已关闭，请重新下单';
+              $('btnClaim').disabled = true;
+            }
+          })
+          .catch(function () { /* 轮询失败静默重试 */ });
+      }
+
+      /* ---------------- 完成页 ---------------- */
+      function maskEmail(raw) {
+        var e = String(raw || '');
+        var at = e.indexOf('@');
+        if (at <= 0) return e || '—';
+        var name = e.slice(0, at);
+        var head = name.slice(0, Math.min(2, name.length));
+        return head + '***' + e.slice(at);
+      }
+      function finish(d) {
+        state.finished = true;
+        stopPolling();
+        stopCountdown();
+        var cfg = state.cfg || {};
+        var emailMasked = d.maskedEmail || maskEmail($('contactEmail').value);
+        $('doneEmail').textContent = emailMasked || '—';
+        $('doneOrderNo').textContent = d.orderNo || (state.order && state.order.orderNo) || '—';
+        $('doneEdition').textContent = editionLabel(state.submittedEdition);
+        var days = Number(cfg.defaultDays);
+        $('doneValid').textContent = (days > 0)
+          ? ('授权有效期 ' + days + ' 天（自激活起算，以邮件说明为准）')
+          : '授权有效期以邮件说明为准';
+        var phone = cfg.supplierPhone || '';
+        $('donePhone').textContent = phone || '请在「联系我们」页面查看';
+        var link = $('donePhoneLink');
+        if (phone) { link.setAttribute('href', 'tel:' + phone); }
+        else { link.removeAttribute('href'); }
+        if (cfg.mailEnabled === false) {
+          var tip = $('doneTip');
+          tip.className = 'so-tip warn';
+          tip.textContent = '邮件自动发送未开启，请致电客服，提供订单号获取注册码。';
+        }
+        gotoStep(3);
+        toast('支付成功，注册码已发送至邮箱', 'success');
+      }
+
+      /* ---------------- 重新下单 ---------------- */
+      function resetOrder() {
+        stopPolling();
+        stopCountdown();
+        state.order = null;
+        state.claimed = false;
+        state.finished = false;
+        state.expiresTs = 0;
+        $('btnClaim').disabled = false;
+        $('btnClaim').textContent = '我已完成支付';
+        $('alertBox').hidden = true;
+        $('payStatusText').textContent = '';
+        $('qrWrap').innerHTML = '';
+        $('qrNote').textContent = '';
+        $('copyRow').hidden = true;
+        $('timeBar').className = 'so-timebar';
+        $('timeBar').textContent = '支付剩余时间：-- 分 -- 秒';
+        $('payOrderNo').textContent = '—';
+        $('payAmount').textContent = '0.00';
+        setFormError('');
+        gotoStep(1);
+      }
+      $('btnRestart2').addEventListener('click', resetOrder);
+      $('btnRestart3').addEventListener('click', resetOrder);
+
+      /* ---------------- 初始化 ---------------- */
+      loadConfig();
+    })();
+  </script>
+  <script src="js/realtime.js" defer></script>
+</body>
+</html>
