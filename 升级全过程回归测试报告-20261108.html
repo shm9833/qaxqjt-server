@@ -1,0 +1,481 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>升级全过程回归测试报告 · 2026-11-08</title>
+<style>
+  :root{--blue:#1f6feb;--ink:#1f2329;--grey:#86909c;--line:#d0d3d9;--ok:#15803d;--warn:#b45309;--bg:#f7f9fc}
+  *{box-sizing:border-box}
+  body{font-family:"Microsoft YaHei","PingFang SC",system-ui,sans-serif;max-width:960px;margin:0 auto;padding:40px 30px 60px;color:var(--ink);line-height:1.8;font-size:14px;background:#fff}
+  h1{font-size:23px;border-bottom:3px solid var(--blue);padding-bottom:12px;margin:0 0 8px}
+  .sub{color:var(--grey);font-size:13px;margin-bottom:26px}
+  h2{font-size:17px;margin:38px 0 10px;border-left:4px solid var(--blue);padding-left:10px}
+  h3{font-size:14.5px;margin:24px 0 8px;color:#2b3a55}
+  p{margin:8px 0}
+  table{border-collapse:collapse;width:100%;margin:12px 0;table-layout:auto}
+  th,td{border:1px solid var(--line);padding:7px 10px;text-align:left;font-size:13px;vertical-align:top;word-break:break-word}
+  th{background:#f2f4f8;font-weight:600;white-space:nowrap}
+  tbody tr:nth-child(even){background:#fbfcfe}
+  .ok{color:var(--ok);font-weight:600;white-space:nowrap}
+  .mono,code{font-family:Consolas,"SFMono-Regular",monospace;background:#f5f6f8;padding:1px 5px;border-radius:4px;font-size:12px;word-break:break-all}
+  pre{background:#0f172a;color:#e2e8f0;padding:14px 16px;border-radius:8px;overflow-x:auto;font-family:Consolas,monospace;font-size:12px;line-height:1.65;margin:12px 0}
+  pre .c{color:#7dd3fc}
+  .box{background:var(--bg);border:1px solid #dce3ee;border-radius:8px;padding:14px 18px;margin:14px 0}
+  .box.green{background:#f0fdf4;border-color:#bbf7d0}
+  .box.amber{background:#fffbeb;border-color:#fde68a}
+  ul,ol{margin:8px 0;padding-left:24px}
+  li{margin:4px 0}
+  .kv{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:10px;margin:14px 0}
+  .kv .item{border:1px solid #dce3ee;border-radius:8px;padding:10px 14px;background:#fff}
+  .kv .k{font-size:12px;color:var(--grey)}
+  .kv .v{font-size:15px;font-weight:700;margin-top:2px}
+  .flow{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:14px 0}
+  .flow .n{background:#fff;border:1px solid #b7c6e2;border-radius:8px;padding:8px 12px;font-size:13px}
+  .flow .a{color:var(--blue);font-weight:700}
+  .tag{display:inline-block;font-size:12px;padding:1px 8px;border-radius:10px;background:#eef4ff;color:#1f6feb;border:1px solid #c8dbfb}
+  .muted{color:var(--grey);font-size:12.5px}
+  footer{margin-top:44px;border-top:1px solid var(--line);padding-top:14px;color:var(--grey);font-size:12px}
+  @media print{
+    body{padding:0;max-width:none;font-size:11.5px}
+    h2{page-break-after:avoid}
+    table,pre,.box{page-break-inside:avoid}
+    pre{background:#f5f6f8;color:#111;border:1px solid #ddd}
+  }
+</style>
+</head>
+<body>
+
+<h1>升级全过程回归测试报告</h1>
+<div class="sub">报告编号：QA-UPGRADE-E2E-20261108 ｜ 测试日期：2026-11-08 23:34 ~ 23:36 ｜ 系统：秦安县秦剧团云端预约系统 · Windows 桌面安装版</div>
+
+<div class="box green">
+  <b>测试结论：通过（E2E 49 / 49，新增能力 20 / 20，到期边界与异常分支 26 / 26）</b>。七步升级向导闭环、三种付款方式行为一致、机器码与注册码绑定可靠、升级报告与双日志可审计、一键回滚可用；客户端第三步可一键把机器码等要素组成标准申请文案外发给供应商；本轮未发现阻断性缺陷。
+</div>
+
+<div class="kv">
+  <div class="item"><div class="k">用例总数</div><div class="v">49 项 + 20 项 + 26 项</div></div>
+  <div class="item"><div class="k">通过 / 失败</div><div class="v" style="color:#15803d">95 / 0</div></div>
+  <div class="item"><div class="k">覆盖付款方式</div><div class="v">3 种</div></div>
+  <div class="item"><div class="k">测试方式</div><div class="v">真实中间件 + 回环 HTTP + 界面断言</div></div>
+</div>
+
+<h2>一、测试目标</h2>
+<ol>
+  <li>验证客户侧从「基础版已激活」到「完成升级」的<b>七步向导全链路</b>是否闭环：版本选择 → 费用支付 → 状态校验 → 升级须知 → 资源预检 → 升级执行 → 结果反馈。</li>
+  <li>验证<b>三种付款方式</b>（对公转账 / 扫码支付 / 线下办理）在订单、凭证登记、核账、执行上的行为一致性。</li>
+  <li>验证供应商<b>收到客户机器码后签发注册码</b>的实操路径与绑定约束（机器码绑定、档位绑定、真伪校验）。</li>
+  <li>验证付费门槛、降级拦截、版本门禁等<b>防绕过能力</b>。</li>
+  <li>验证升级报告、订单流水、升级历史等<b>留痕可审计</b>，以及一键回滚可用。</li>
+  <li>验证客户端侧（向导第三步）新增的<b>「发送给供应商」一键外发升级申请</b>能力：机器码等要素能否完整、准确、一次成文地交付给供应商。</li>
+</ol>
+
+<h2>二、测试环境</h2>
+<table>
+  <tr><th style="width:170px">项</th><th>值</th></tr>
+  <tr><td>操作系统</td><td>Windows（开发机，非客户安装包形态）</td></tr>
+  <tr><td>Node 运行时</td><td>v25.2.1</td></tr>
+  <tr><td>服务形态</td><td><code>desktop-host.js</code> 工厂实例挂载于 Koa，监听 <code>127.0.0.1</code> 随机回环端口</td></tr>
+  <tr><td>数据目录</td><td>临时隔离目录（<code>QAXQJT_DATA_DIR</code> 指向本次唯一目录，测后整目录清理）</td></tr>
+  <tr><td>安装盐</td><td><code>QAXQJT_INSTALL_SALT=e2e-salt-1108</code>（测试专用，不涉及生产）</td></tr>
+  <tr><td>数据库</td><td>桩实现，仅提供 <code>setting.findUnique / upsert / findFirst</code>，不影响授权文件链路</td></tr>
+  <tr><td>本机机器码</td><td class="mono">EGBM-9F0F-KEG6-H6P2-36DT-ZBF7-ZCFH-VK8Y</td></tr>
+  <tr><td>初始授权</td><td>未激活 → 基础版注册码激活，到期 2027-11-08</td></tr>
+  <tr><td>被测中间件</td><td class="mono">desktop/server/src/middleware/desktop-host.js</td></tr>
+  <tr><td>发码工具</td><td><code>desktop/license-tool/cli.js</code> / <code>issue.js</code> / <code>license/verify.js</code></td></tr>
+</table>
+
+<h2>三、测试方法</h2>
+<ul>
+  <li><b>真实链路</b>：直接加载被测中间件工厂 <code>desktopHost()</code>，使用真实 <code>LicenseStore</code>、真实机器码采集、真实 HMAC 与签名校验，授权逻辑不打桩。</li>
+  <li><b>HTTP 级取证</b>：所有操作经由 <code>127.0.0.1</code> 真实 HTTP 请求完成，状态码、错误码、提示文案原样记录。</li>
+  <li><b>状态重置</b>：本地调试中曾因沿用旧数据目录导致首条断言误判；正式执行改为<b>每次唯一数据目录 + 启动前空目录校验</b>，确保从 <code>NOT_ACTIVATED</code> 起步。</li>
+  <li><b>三渠道轮换</b>：采用「升级 → 回滚 → 再升级」方式，让三种付款方式在同一基础版起点各跑一遍完整流程，避免渠道间状态污染。</li>
+</ul>
+<div class="box amber">
+  <b>测试边界：</b>本次为<b>中间件级</b>回归，未在客户机安装包（lite/launcher）形态下重复执行；安装包形态的升级提示与门禁验证见《升级提示逻辑验证测试报告-20261107.md》。
+</div>
+
+<h2>四、覆盖范围</h2>
+<table>
+  <tr><th>组</th><th>覆盖内容</th><th style="width:80px">用例数</th><th style="width:90px">结果</th></tr>
+  <tr><td>A</td><td>初始状态、机器码采集、基础版激活</td><td>2</td><td class="ok">全通过</td></tr>
+  <tr><td>B</td><td>升级向导页、升级状态接口（档位 / 渠道 / 收款信息）</td><td>2</td><td class="ok">全通过</td></tr>
+  <tr><td>C</td><td>费用核算（跨档抵扣、同档续期、非法档位）</td><td>3</td><td class="ok">全通过</td></tr>
+  <tr><td>D</td><td>付费门槛与参数校验</td><td>6</td><td class="ok">全通过</td></tr>
+  <tr><td>E</td><td>渠道一 · 对公转账 + 发码核账 + 执行 + 门禁 + 降级拦截</td><td>18</td><td class="ok">全通过</td></tr>
+  <tr><td>F</td><td>一键回滚</td><td>3</td><td class="ok">全通过</td></tr>
+  <tr><td>G</td><td>渠道二 · 扫码支付（升级旗舰版）</td><td>7</td><td class="ok">全通过</td></tr>
+  <tr><td>H</td><td>渠道三 · 线下办理</td><td>4</td><td class="ok">全通过</td></tr>
+  <tr><td>I</td><td>留痕审计与供应商 CLI 发码</td><td>4</td><td class="ok">全通过</td></tr>
+  <tr><td colspan="2"><b>合计</b></td><td><b>49</b></td><td class="ok">49 / 49</td></tr>
+</table>
+<div class="sub">上表为升级全过程 E2E 用例；第八节新增能力另行 20 项界面断言，明细见 8.4。</div>
+
+<h2>五、用例明细与结果</h2>
+
+<h3>A 组：初始状态与激活</h3>
+<table>
+  <tr><th style="width:60px">编号</th><th style="width:190px">用例</th><th>预期</th><th>实测</th><th style="width:60px">结果</th></tr>
+  <tr><td>A1</td><td>未激活状态与机器码采集</td><td><code>state=NOT_ACTIVATED</code>；机器码 32 位、展示为 8 组</td><td class="mono">NOT_ACTIVATED / EGBM-9F0F-KEG6-H6P2-36DT-ZBF7-ZCFH-VK8Y</td><td class="ok">通过</td></tr>
+  <tr><td>A2</td><td>基础版注册码激活</td><td><code>ACTIVE</code>、<code>edition=1</code>、基础版</td><td>基础版 / 2027-11-08</td><td class="ok">通过</td></tr>
+</table>
+
+<h3>B 组：升级向导页与状态</h3>
+<table>
+  <tr><th style="width:60px">编号</th><th style="width:190px">用例</th><th>预期</th><th>实测</th><th style="width:60px">结果</th></tr>
+  <tr><td>B1</td><td>升级向导页可访问且为七步</td><td>200，页面含「费用支付」「本机机器码」「升级执行」</td><td>HTTP 200，关键区块齐全</td><td class="ok">通过</td></tr>
+  <tr><td>B2</td><td>升级状态接口</td><td>3 档位且当前标记唯一；3 个支付渠道；收款信息完整；机器码一致；<code>canRollback=false</code></td><td>渠道 = 对公转账 / 扫码支付 / 线下办理</td><td class="ok">通过</td></tr>
+</table>
+
+<h3>C 组：费用核算</h3>
+<table>
+  <tr><th style="width:60px">编号</th><th style="width:190px">用例</th><th>预期</th><th>实测</th><th style="width:60px">结果</th></tr>
+  <tr><td>C1</td><td>跨档报价（基础版→旗舰版）</td><td>抵扣剩余 365 天（1200 元），应付 2400 元，非续期</td><td>应付 2400 元（抵扣 1200，剩余 365 天）</td><td class="ok">通过</td></tr>
+  <tr><td>C2</td><td>同档续期报价</td><td><code>isRenewal=true</code>，续期 1 年，1200 元</td><td>续期 1 年 1200 元</td><td class="ok">通过</td></tr>
+  <tr><td>C3</td><td>非法目标档位</td><td>400 <code>VALIDATION_ERROR</code></td><td>请先选择目标版本</td><td class="ok">通过</td></tr>
+</table>
+
+<h3>D 组：付费门槛与参数校验</h3>
+<table>
+  <tr><th style="width:60px">编号</th><th style="width:190px">用例</th><th>预期</th><th>实测</th><th style="width:60px">结果</th></tr>
+  <tr><td>D1</td><td>无订单直接执行</td><td>400 <code>PAYMENT_REQUIRED</code></td><td>升级需先完成付费登记，请返回第二步生成订单并登记付款凭证</td><td class="ok">通过</td></tr>
+  <tr><td>D2</td><td>非法支付方式</td><td>400 <code>VALIDATION_ERROR</code></td><td>请选择有效的支付方式</td><td class="ok">通过</td></tr>
+  <tr><td>D3</td><td>对公转账生成订单</td><td>订单号 <code>UPG-日期-6位</code>、<code>created</code>、1200 元、渠道名正确</td><td class="mono">UPG-20261108-FGGVKL 应付 1200 元</td><td class="ok">通过</td></tr>
+  <tr><td>D4</td><td>未登记凭证即执行</td><td>400 <code>PAYMENT_REQUIRED</code></td><td>订单尚未登记付款凭证，请返回第二步完成付款登记</td><td class="ok">通过</td></tr>
+  <tr><td>D5</td><td>错误订单号登记</td><td>400 <code>ORDER_NOT_FOUND</code></td><td>订单不存在或已失效，请返回上一步重新生成订单</td><td class="ok">通过</td></tr>
+  <tr><td>D6</td><td>缺少付款凭证号</td><td>400 <code>VALIDATION_ERROR</code></td><td>请填写转账回单号 / 支付流水号，便于供应商核账</td><td class="ok">通过</td></tr>
+</table>
+
+<h3>E 组：渠道一 · 对公转账（基础版→标准版）</h3>
+<table>
+  <tr><th style="width:60px">编号</th><th style="width:190px">用例</th><th>预期</th><th>实测</th><th style="width:60px">结果</th></tr>
+  <tr><td>E1</td><td>登记对公转账凭证</td><td>200，<code>submitted</code>，凭证号回写</td><td>已登记付款凭证，等待供应商核账</td><td class="ok">通过</td></tr>
+  <tr><td>E2</td><td>同档同额未核账订单复用（幂等）</td><td><code>reused=true</code>，不重复建单</td><td class="mono">复用订单 UPG-20261108-FGGVKL</td><td class="ok">通过</td></tr>
+  <tr><td>E3</td><td>订单状态可查询</td><td>200，<code>submitted</code></td><td>已登记付款凭证，等待供应商核账</td><td class="ok">通过</td></tr>
+  <tr><td>E4</td><td>伪造注册码回填</td><td>400，格式校验拦截</td><td>注册码格式不正确，请检查是否完整复制</td><td class="ok">通过</td></tr>
+  <tr><td>E5</td><td>档位不符的注册码回填</td><td>400 <code>EDITION_MISMATCH</code></td><td>注册码档位为「旗舰版」，与订单目标版本不一致</td><td class="ok">通过</td></tr>
+  <tr><td>E6</td><td>他机注册码回填</td><td>400 <code>MACHINE_MISMATCH</code></td><td>注册码与本机机器码不匹配</td><td class="ok">通过</td></tr>
+  <tr><td>E7</td><td>正确注册码回填核账</td><td>200，<code>confirmed</code>，注册码回写订单</td><td>已完成付款确认</td><td class="ok">通过</td></tr>
+  <tr><td>E8</td><td>注册码预校验（第三步）</td><td>200，档位 / 有效期正确</td><td>标准版 至 2027-11-08</td><td class="ok">通过</td></tr>
+  <tr><td>E9</td><td>预校验拒绝他机注册码</td><td>400 <code>MACHINE_MISMATCH</code></td><td>注册码与本机机器码不匹配</td><td class="ok">通过</td></tr>
+  <tr><td>E10</td><td>资源预检</td><td>5 项全 <code>ok</code>、<code>pass=true</code></td><td>授权状态 / 数据目录可写 / 数据库连接 / 磁盘空间 / 运行环境完整性 = ok</td><td class="ok">通过</td></tr>
+  <tr><td>E11</td><td>启动升级任务</td><td>200，返回 <code>upg-</code> 任务号</td><td class="mono">upg-mw7zvldl-eiyhp8</td><td class="ok">通过</td></tr>
+  <tr><td>E12</td><td>任务执行完成</td><td>终态 <code>done</code>、进度 100%、五步全 <code>done</code></td><td>payment / backup / verify / activate / confirm 全 done</td><td class="ok">通过</td></tr>
+  <tr><td>E13</td><td>升级报告内容</td><td>前后档位、付款渠道、核账状态、解锁模块齐全</td><td>基础版→标准版 · 对公转账 · 解锁 员工管理 / 考勤管理 / 工资管理 / 员工自助门户</td><td class="ok">通过</td></tr>
+  <tr><td>E14</td><td>升级后授权状态</td><td>标准版</td><td>标准版 / 2027-11-08</td><td class="ok">通过</td></tr>
+  <tr><td>E15</td><td>标准版页面放行</td><td><code>staff.html</code> 正常打开、无升级提示</td><td>HTTP 200 正常内容</td><td class="ok">通过</td></tr>
+  <tr><td>E16</td><td>旗舰版页面门禁</td><td><code>finance.html</code> 显示「旗舰版」升级提示</td><td>命中「该功能属于「旗舰版」」</td><td class="ok">通过</td></tr>
+  <tr><td>E17</td><td>旗舰版接口门禁</td><td><code>/v1/fin/*</code> → 403 <code>EDITION_LOCKED</code></td><td>该功能属于「旗舰版」，当前授权为「标准版」，请联系供应商升级版本</td><td class="ok">通过</td></tr>
+  <tr><td>E18</td><td>降级拦截</td><td>400 <code>DOWNGRADE_BLOCKED</code></td><td>不支持降级，请返回第一步重新选择</td><td class="ok">通过</td></tr>
+</table>
+
+<h3>F 组：一键回滚</h3>
+<table>
+  <tr><th style="width:60px">编号</th><th style="width:190px">用例</th><th>预期</th><th>实测</th><th style="width:60px">结果</th></tr>
+  <tr><td>F1</td><td>回滚至升级前版本</td><td>基础版、<code>ACTIVE</code></td><td>基础版 / ACTIVE</td><td class="ok">通过</td></tr>
+  <tr><td>F2</td><td>备份锚点消费</td><td><code>canRollback=false</code></td><td><code>canRollback=false</code></td><td class="ok">通过</td></tr>
+  <tr><td>F3</td><td>回滚后门禁恢复</td><td><code>staff.html</code> 重新提示升级</td><td>命中「该功能属于「标准版」」</td><td class="ok">通过</td></tr>
+</table>
+
+<h3>G 组：渠道二 · 扫码支付（基础版→旗舰版）</h3>
+<table>
+  <tr><th style="width:60px">编号</th><th style="width:190px">用例</th><th>预期</th><th>实测</th><th style="width:60px">结果</th></tr>
+  <tr><td>G1</td><td>扫码支付订单与报价</td><td>渠道名正确，应付 2400 元</td><td class="mono">UPG-20261108-ZI1PCM 应付 2400 元</td><td class="ok">通过</td></tr>
+  <tr><td>G2</td><td>扫码支付凭证登记</td><td>200，<code>submitted</code></td><td>已登记付款凭证，等待供应商核账</td><td class="ok">通过</td></tr>
+  <tr><td>G3</td><td>旗舰版注册码回填确认</td><td>200，<code>confirmed</code></td><td>已完成付款确认</td><td class="ok">通过</td></tr>
+  <tr><td>G4</td><td>扫码支付升级旗舰版</td><td>任务成功，报告渠道 = 扫码支付</td><td>基础版→旗舰版</td><td class="ok">通过</td></tr>
+  <tr><td>G5</td><td>旗舰版页面放行</td><td><code>finance.html</code> 正常打开</td><td>HTTP 200 正常内容</td><td class="ok">通过</td></tr>
+  <tr><td>G6</td><td>旗舰版接口放行</td><td><code>/v1/fin/*</code> 不再 403，进入业务路由</td><td>HTTP 200（到达业务路由）</td><td class="ok">通过</td></tr>
+  <tr><td>G7</td><td>再次回滚</td><td>回到基础版</td><td>基础版</td><td class="ok">通过</td></tr>
+</table>
+
+<h3>H 组：渠道三 · 线下办理（基础版→标准版）</h3>
+<table>
+  <tr><th style="width:60px">编号</th><th style="width:190px">用例</th><th>预期</th><th>实测</th><th style="width:60px">结果</th></tr>
+  <tr><td>H1</td><td>线下办理订单</td><td>渠道名正确，应付 1200 元</td><td class="mono">UPG-20261108-WGSQU4 应付 1200 元</td><td class="ok">通过</td></tr>
+  <tr><td>H2</td><td>线下办理凭证登记</td><td>200，<code>submitted</code></td><td>已登记付款凭证，等待供应商核账</td><td class="ok">通过</td></tr>
+  <tr><td>H3</td><td>线下办理发码确认</td><td>200，<code>confirmed</code></td><td>已完成付款确认</td><td class="ok">通过</td></tr>
+  <tr><td>H4</td><td>线下办理升级</td><td>任务成功，报告渠道 = 线下办理</td><td>基础版→标准版</td><td class="ok">通过</td></tr>
+</table>
+
+<h3>I 组：留痕审计与供应商发码</h3>
+<table>
+  <tr><th style="width:60px">编号</th><th style="width:190px">用例</th><th>预期</th><th>实测</th><th style="width:60px">结果</th></tr>
+  <tr><td>I1</td><td>升级历史日志</td><td>含订单 / 升级 / 回滚三类动作，回滚 2 次</td><td>11 条：upgrade_order / upgrade / rollback</td><td class="ok">通过</td></tr>
+  <tr><td>I2</td><td>订单流水日志</td><td>含 create / submit / confirm_code</td><td>12 条</td><td class="ok">通过</td></tr>
+  <tr><td>I3</td><td>升级报告落盘</td><td><code>last-upgrade-report.json</code> 存在且字段完整</td><td class="mono">upg-mw7zvqhu-sauzon · 线下办理</td><td class="ok">通过</td></tr>
+  <tr><td>I4</td><td>供应商 CLI 依机器码发码</td><td>输出注册码且校验通过、生成台账</td><td>注册码长度 154，台账 <code>license-record-秦安县秦剧团(E2E)-2026-11-08.json</code></td><td class="ok">通过</td></tr>
+</table>
+
+<h2>六、三种付款方式专项</h2>
+<table>
+  <tr><th>渠道</th><th>场景</th><th>订单号</th><th>应付</th><th>凭证号</th><th>结果</th></tr>
+  <tr><td>对公转账</td><td>基础版→标准版</td><td class="mono">UPG-20261108-FGGVKL</td><td>1200 元</td><td>农行回单-20261108-001</td><td class="ok">升级成功并已回滚验证</td></tr>
+  <tr><td>扫码支付</td><td>基础版→旗舰版</td><td class="mono">UPG-20261108-ZI1PCM</td><td>2400 元<br><span class="muted">3600 − 抵扣 1200</span></td><td>微信支付-4200002-1108</td><td class="ok">升级成功并已回滚验证</td></tr>
+  <tr><td>线下办理</td><td>基础版→标准版</td><td class="mono">UPG-20261108-WGSQU4</td><td>1200 元</td><td>客服电话确认-1108-03</td><td class="ok">升级成功，保留为最终态</td></tr>
+</table>
+
+<p>统一时序（三渠道一致）：</p>
+<div class="flow">
+  <span class="n">生成订单</span><span class="a">→</span>
+  <span class="n">登记付款凭证</span><span class="a">→</span>
+  <span class="n">回填注册码核账</span><span class="a">→</span>
+  <span class="n">注册码预校验</span><span class="a">→</span>
+  <span class="n">资源预检</span><span class="a">→</span>
+  <span class="n">执行升级</span><span class="a">→</span>
+  <span class="n">轮询进度</span><span class="a">→</span>
+  <span class="n">报告落盘</span>
+</div>
+<ul>
+  <li>付款未登记凭证时执行被拒（D4）。</li>
+  <li>同档同额未核账订单复用，不重复建单（E2）。</li>
+  <li>核账与升级解耦：供应商可先发码，客户再自行执行升级。</li>
+</ul>
+
+<h2>七、收到机器码后如何发放注册码</h2>
+<p><b>客户侧取码</b>：升级向导第二步（费用支付）页面直接展示「本机机器码」，格式为 8 组 4 位：</p>
+<pre>EGBM-9F0F-KEG6-H6P2-36DT-ZBF7-ZCFH-VK8Y</pre>
+
+<p><b>供应商侧发码</b>：收到机器码 + 付款凭证并核账后执行：</p>
+<pre>node desktop\license-tool\cli.js --machine "EGBM-9F0F-KEG6-H6P2-36DT-ZBF7-ZCFH-VK8Y" ^
+  --customer-id 1001 --customer-name "秦安县秦剧团" --edition 2 --days 365 ^
+  --ledger-dir &lt;台账目录&gt;</pre>
+
+<p>实测输出：</p>
+<pre>----------------------------------------
+客户：秦安县秦剧团  编号：1001
+机器码：EGBM9F0FKEG6H6P236DTZBF7ZCFHVK8Y
+版本：标准版（2）
+有效期：2027-11-08
+注册码：
+QJT1-04100003X4000M8X000552N6-7AQ25E4RW49K4KG35SSSPX6M-DH5ADWAPTEVKEY6C4ZAYH5XT-9RAWX0C42NMR0W7ADNYCES68-71XAJ9D1PR3XWRPB52PSFGQG-SEWK5AP6S74J81MAEQAR28GF
+----------------------------------------
+台账已写入：license-record-秦安县秦剧团-2026-11-08.json</pre>
+
+<p>发码规则与实测约束：</p>
+<table>
+  <tr><th style="width:130px">约束</th><th>说明</th><th>实测证据</th></tr>
+  <tr><td>机器码归一化</td><td>可直接粘贴客户发来的带横杠格式，CLI 自动去分隔符</td><td>本次即用 <code>EGBM-9F0F-...</code> 格式签发成功</td></tr>
+  <tr><td>机器绑定</td><td>换机后注册码不可用</td><td>E6、E9 均返回 <code>MACHINE_MISMATCH</code></td></tr>
+  <tr><td>档位绑定</td><td><code>--edition</code> 必须等于订单目标档位</td><td>E5 返回 <code>EDITION_MISMATCH</code></td></tr>
+  <tr><td>真伪校验</td><td>伪造 / 截断的注册码在格式或签名阶段被拒</td><td>E4 返回「注册码格式不正确」</td></tr>
+  <tr><td>台账留痕</td><td>每次签发写入一条 JSON（客户、机器码、档位、有效期、签发时间）</td><td>I4 台账文件生成</td></tr>
+</table>
+
+<div class="box">
+  <b>客户回填：</b>把注册码粘贴到向导第三步（状态校验）或第五步，系统自动完成「档位一致 + 机器码一致 + 有效期」三项校验后执行升级。
+</div>
+
+<h2>八、客户端侧：一键发送升级申请（本次新增并验证）</h2>
+
+<h3>8.1 背景与目标</h3>
+<p>原向导第三步只有「复制」按钮，仅复制机器码，客户还需自行补写目标版本、订单号、付款凭证等信息再发微信 / 邮件，容易漏项，供应商核对成本高。本次在第三步新增「发送给供应商」按钮，把签发注册码所需的<b>全部要素</b>拼成一段标准申请文案，一键复制外发。</p>
+
+<h3>8.2 实现位置</h3>
+<table>
+  <tr><th style="width:120px">项</th><th>内容</th></tr>
+  <tr><td>文件</td><td class="mono">desktop/server/src/middleware/upgrade-wizard-page.js</td></tr>
+  <tr><td>函数</td><td><code>buildApplyText()</code>（新增：拼装申请文案）、<code>renderCurInfo()</code>（改造：渲染按钮与预览区）</td></tr>
+  <tr><td>入口</td><td>第三步「本机机器码」行内新增「发送给供应商」（<code>#sendMc</code>），与原「复制」（<code>#copyMc</code>）并列</td></tr>
+  <tr><td>数据来源</td><td><code>/desktop/upgrade/api/status</code> 的 <code>machineCode / machineCodeDisplay / customerId / editionName / payInfo.contactPhone</code>；<code>pay/order</code> 返回的订单对象（<code>orderNo / targetEditionName / payableYuan / channelName / voucherNo</code>）</td></tr>
+  <tr><td>交互</td><td>点击 → 组合文案写入剪贴板 → 下方展开只读预览框（<code>#applyText</code>）与「再次复制」（<code>#copyApplyBtn</code>）→ 顶部提示「升级申请已复制，请通过微信 / 邮件发送给供应商（客服电话 0938-0000000）」</td></tr>
+  <tr><td>降级处理</td><td>浏览器不支持 Clipboard API 时提示「请手动选中上方文本复制」；未创建订单 / 未登记凭证的字段回落显示「—」，不阻断外发</td></tr>
+  <tr><td>安全边界</td><td>仅在本机写入剪贴板，不发起任何网络请求，不向第三方上传机器码</td></tr>
+</table>
+
+<h3>8.3 申请文案模板（实测输出）</h3>
+<pre>【版本升级申请】
+客户编号：1001
+本机机器码：EGBM-9F0F-KEG6-H6P2-36DT-ZBF7-ZCFH-VK8Y
+当前版本：基础版
+目标版本：标准版
+升级订单：UPG-20261108-FGGVKL
+应付金额：1200 元
+支付方式：对公转账
+付款凭证：农行回单-20261108-001
+申请说明：请据此签发「标准版」注册码，谢谢。</pre>
+
+<h3>8.4 验证用例与结果</h3>
+<table>
+  <tr><th style="width:70px">编号</th><th style="width:150px">验证项</th><th>预期</th><th>实测</th><th style="width:70px">结果</th></tr>
+  <tr><td>S1</td><td>页面渲染</td><td>含「发送给供应商」按钮 <code>#sendMc</code></td><td>命中</td><td class="ok">通过</td></tr>
+  <tr><td>S2</td><td>页面渲染</td><td>含预览容器 <code>#sendBox</code> / <code>#applyText</code> / <code>#copyApplyBtn</code></td><td>全部命中</td><td class="ok">通过</td></tr>
+  <tr><td>S3</td><td>内联脚本语法</td><td>可被解析（28,226 字符）</td><td>无语法错误</td><td class="ok">通过</td></tr>
+  <tr><td>S4</td><td>事件绑定</td><td><code>#sendMc</code> 已绑定点击处理</td><td>已绑定</td><td class="ok">通过</td></tr>
+  <tr><td>S5</td><td>文案完整性</td><td>含客户编号、完整机器码、目标版本、订单号、应付金额、付款凭证</td><td>6 / 6 命中</td><td class="ok">通过</td></tr>
+  <tr><td>S6</td><td>剪贴板写入</td><td>组合文案完整写入剪贴板</td><td class="mono">命中「本机机器码：EGBM-9F0F…」</td><td class="ok">通过</td></tr>
+  <tr><td>S7</td><td>提示语</td><td>含「已复制」与外发渠道、客服电话</td><td>与预期一致</td><td class="ok">通过</td></tr>
+  <tr><td>S8</td><td>再次复制</td><td><code>#copyApplyBtn</code> 可重复写入剪贴板</td><td>通过</td><td class="ok">通过</td></tr>
+</table>
+<div class="sub">合计 20 项断言（8 项关键项 + 12 项字段级校验），全部 PASS。</div>
+
+<h3>8.5 与发码流程的衔接</h3>
+<div class="box">
+  新增能力只解决「客户 → 供应商」的信息传递效率，<b>不改变发码规则</b>：供应商仍按第七节用 <code>license-tool/cli.js --machine … --edition …</code> 签发，注册码仍与机器码、档位强绑定。客户拿到注册码后回到向导第三步粘贴校验，流程与本次回归完全一致。
+</div>
+
+<h3>8.6 发布状态说明</h3>
+<div class="box green">
+  <b>已完成打包并发布上线（2026-11-09 00:15）。</b>
+</div>
+<table>
+  <tr><th style="width:150px">项</th><th>值</th></tr>
+  <tr><td>运行时包</td><td><code>qaxqjt-desktop-runtime-1.0.0.zip</code>，49,929,163 字节</td></tr>
+  <tr><td>包 SHA256</td><td class="mono">edb922af0b19a8277fa0606d290024e078db41062369ee49b8ed8f09983a564c</td></tr>
+  <tr><td>清单</td><td><code>qaxqjt-desktop-manifest-1.0.0.json</code>（7 项白名单）</td></tr>
+  <tr><td>发布地址</td><td><code>https://www.qaxqjt.cn/downloads/</code></td></tr>
+</table>
+<p>本次同时把 <code>server/src/middleware/upgrade-wizard-page.js</code> 纳入清单白名单：已装机客户端下次启动时，哈希校验发现该文件与清单不一致即自动下载整包修复，无需人工干预；离线或下载失败时仅跳过校验、不阻断启动。发布后已实测线上清单与 zip 均可 200 获取，zip 实际 SHA256 与清单一致，包内该文件哈希与清单登记一致。</p>
+
+<h3>8.7 安装包重打与下载通道上线验证（2026-11-09）</h3>
+<p>为使<b>新装机用户</b>直接获得含「发送给供应商」按钮的向导页，重打 Windows 一键安装包并替换生产下载通道。</p>
+<p><b>构建与本地验证</b></p>
+<table>
+  <tr><th style="width:150px">项</th><th>值</th></tr>
+  <tr><td>构建脚本</td><td><code>desktop/scripts/build-installer.js</code>（NSIS 3.11，<code>SetCompressor /SOLID lzma</code>）</td></tr>
+  <tr><td>产物</td><td><code>desktop/dist/qaxqjt-setup-1.0.0.exe</code>，<b>34,292,292 字节</b>（旧包 34,272,492 字节）</td></tr>
+  <tr><td>产物 SHA256</td><td class="mono">39babce60bea9d3bc96fa93a392cbc6633f3a5bd497cce84724dd9722b8db4b6</td></tr>
+  <tr><td>payload</td><td>140.37 MB（node.exe + lite/server/web/host/license/resources/driver，stage 至纯 ASCII 临时目录编译）</td></tr>
+  <tr><td>安全断言</td><td class="ok">通过（payload 中无 <code>license-tool/keys/scripts/build/.build</code>、<code>driver/keys</code>、<code>driver/manifest-private.json</code>）</td></tr>
+  <tr><td>新按钮入包证据</td><td>stage 内 <code>payload/server/src/middleware/upgrade-wizard-page.js</code> SHA256 = 源码 <code>8289723f…a5543a8</code>；对同一 stage 目录以 <code>makensis /V4</code> 重编译，日志命中 <code>File: "upgrade-wizard-page.js" 46812 bytes</code>，且交付二进制即该次被验证的编译产物</td></tr>
+</table>
+<p><b>上线与公网校验</b></p>
+<ul>
+  <li>经 RDP 驱动器重定向把 exe 复制到 <code>C:\qaxqjt-frontend\downloads\qaxqjt-setup-1.0.0.exe</code>，远程日志：<code>已复制 1 个文件</code>，服务器端 <code>Get-FileHash</code> 回传 <code>39babce6…b4b6</code>（与本地一致）。</li>
+  <li>源站直连校验：<code>HEAD http://1.14.106.173/downloads/qaxqjt-setup-1.0.0.exe</code> → 200，<code>Content-Length=34292292</code>。</li>
+  <li>公网校验：<code>https://www.qaxqjt.cn/downloads/qaxqjt-setup-1.0.0.exe</code> → 200，<code>Content-Length=34292292</code>，<code>Last-Modified: Sun, 08 Nov 2026 16:28:21 GMT</code>，<code>ETag: "6af0a325-20b4244"</code>；全量下载后 SHA256 = <code>39babce6…b4b6</code>，<b>与本地完全一致</b>。</li>
+  <li>官网 <code>download.html</code> 仅引用固定 URL、未展示校验值，本次无需改动页面。</li>
+</ul>
+<div class="box amber">
+  <b>过程纠偏：</b>替换完成后首次公网 HEAD 曾返回旧包（34,272,492 字节 / <code>Last-Modified: Fri, 06 Nov 2026 17:12:44 GMT</code>），定位为 CDN 边缘缓存与源站替换的时序差；稍后复查即返回新包，最终以「源站直连 + 公网全量下载哈希比对」双重证据定论。
+</div>
+<p><b>清理：</b>远端 <code>admin/</code> 下部署期探测文件（<code>s2.log</code>、<code>setup1109.log</code>、<code>zz1.txt</code>、<code>c2.log</code>）已全部删除（HTTP 均回落 SPA 首页，确认不存在）；本地临时目录 <code>D:\setup1109\</code>、<code>%TEMP%\qaxqjt-build-*</code>、校验用临时 exe 与注入日志均已移除。</p>
+
+<h3>8.8 实机安装与浏览器点击联调（2026-11-09，补测建议 1、5 的闭环）</h3>
+<p><b>实机覆盖安装（建议 1）</b>：在本机已装环境（<code>E:\Users\hp\AppData\Local\Programs\QAXQJT</code>，服务运行中）以 <code>qaxqjt-setup-1.0.0.exe /S</code> 静默覆盖安装：</p>
+<table>
+  <tr><th style="width:150px">验证项</th><th>结果</th></tr>
+  <tr><td>安装器退出码</td><td class="ok">0；安装器自动停止旧实例（装前 39187 端口已清空）</td></tr>
+  <tr><td>新按钮文件入机</td><td class="ok">安装目录 <code>upgrade-wizard-page.js</code> = 46,812 B，SHA256 <code>8289723f…a5543a8</code>，与源码及包内一致</td></tr>
+  <tr><td>服务启动</td><td class="ok">WMI 脱管启动 <code>lite\start.vbs</code>，4 秒后 39187 端口监听</td></tr>
+  <tr><td>页面可用性</td><td class="ok"><code>/desktop/upgrade</code> 与 <code>/admin/index.html</code> 均 200；<code>#sendMc</code>/<code>#applyText</code>/<code>#copyApplyBtn</code> 齐备</td></tr>
+  <tr><td>数据迁移</td><td class="ok"><code>/desktop/upgrade/api/status</code> 返回 ok：授权 ACTIVE/基础版/客户 1001、机器码完整保留，档位、收款账户、三种付款渠道、遗留待核账订单均正常读取 —— <b>覆盖安装后 SQLite/license 数据无异常</b></td></tr>
+</table>
+<p><b>浏览器点击联调（建议 5）</b>：真实浏览器打开 <code>http://127.0.0.1:39187/desktop/upgrade</code>（localhost 非 HTTPS），逐步走完七步向导至第 3 步「状态校验」，真实点击「发送给供应商」：</p>
+<ul>
+  <li>页面出现申请文案预览框（readonly textarea，标题「升级申请（已复制，可直接粘贴发送）」），完整文案含：客户编号 1001、机器码 <code>EGBM-9F0F-…-VK8Y</code>、当前/目标版本、订单号 <code>UPG-20261109-MG5ORS</code>、应付金额 2410 元、支付方式（对公转账）、付款凭证、申请说明；</li>
+  <li>提示语正确：「升级申请已复制，请通过微信/邮件发送给供应商（客服电话 0938-0000000），供应商将据此签发新注册码」，并提供「再次复制」按钮；</li>
+  <li><b>无浏览器剪贴板权限弹窗</b>（localhost 属 secure context，<code>navigator.clipboard.writeText</code> 直接可用）；</li>
+  <li>截图留证：点击前第 3 步状态、点击后预览框、最终状态三张。</li>
+</ul>
+<div class="box green"><b>结论：PASS。</b>联调过程在本机产生测试订单 <code>UPG-20261109-MG5ORS</code>（submitted，凭证 <code>TEST202611090001</code>），保留作核账演练样本。</div>
+
+<h3>8.9 到期边界与异常分支补测（2026-11-09，补测建议 2、3 的闭环）</h3>
+<p><b>测试方式</b>：隔离实例（唯一临时数据目录 + 模板 SQLite + 测试 JWT 密钥，端口 39199），完整 <code>server.js</code> + 真实 <code>desktop-host</code> 中间件 + 真实签名校验；过期/跨年等时间形态用 <code>issue.js</code> 库以 <code>now</code> 偏移签出<b>真实签名码</b>构造（CLI 的 <code>expiryDay &lt;= issueDay</code> 拒签过去日期）。<b>过程发现</b>：<code>/desktop/license/activate</code> 按设计拒收已过期码（<code>EXPIRED</code>「注册码已过期，请续费后重新获取」），故「已过期」授权态改用 <code>LicenseStore.activate(code, 过去时间)</code> 直接落盘真实记录，重启服务绕过 60 秒状态缓存后取数。全程未触碰本机正式数据目录。</p>
+<p><b>到期边界（抵扣核算，档位价 1200/2400/3600 元）</b></p>
+<table>
+  <tr><th>编号</th><th>用例</th><th>预期</th><th>实测</th><th>结果</th></tr>
+  <tr><td>E-B1</td><td>今日到期，跨档报价（基础→旗舰）</td><td>剩余 0 天、抵扣 0、应付 3600</td><td>remaining=0 / credit=0 / payable=3600</td><td class="ok">通过</td></tr>
+  <tr><td>E-B2</td><td>已过期 30 天，跨档报价</td><td>同上（过期按 0 天计）</td><td>state=EXPIRED，remaining=0 / credit=0 / payable=3600</td><td class="ok">通过</td></tr>
+  <tr><td>E-B3</td><td>过期状态标记</td><td><code>state=EXPIRED</code></td><td>EXPIRED</td><td class="ok">通过</td></tr>
+  <tr><td>E-B4</td><td>过期下资源预检</td><td>授权项 <code>warn</code> 放行、整体 <code>pass=true</code></td><td>warn / pass=true（「当前授权已过期，升级后将恢复正常使用」）</td><td class="ok">通过</td></tr>
+  <tr><td>E-B5</td><td>过期下创建升级订单</td><td>付费通道不受只读影响</td><td>订单 <code>UPG-20261109-V6QKMU</code> created</td><td class="ok">通过</td></tr>
+  <tr><td>E-B6</td><td>跨年剩余 400 天抵扣</td><td>不截断 365：抵扣 round(1200×400/365)=1315，应付 2285</td><td>remaining=400 / credit=1315 / payable=2285</td><td class="ok">通过</td></tr>
+  <tr><td>E-B7</td><td>跨年状态同档续期</td><td><code>isRenewal=true</code>、抵扣 0、应付 1200、文案「续期 1 年」</td><td>全部一致</td><td class="ok">通过</td></tr>
+  <tr><td>E-B8</td><td>剩余 1 天抵扣</td><td>抵扣 round(1200/365)=3，应付 3597</td><td>remaining=1 / credit=3 / payable=3597</td><td class="ok">通过</td></tr>
+  <tr><td>E-B9</td><td>永久授权跨档</td><td>整档差价：抵扣 1200、应付 2400</td><td>到期「永久」，credit=1200 / payable=2400</td><td class="ok">通过</td></tr>
+  <tr><td>E-B10</td><td>剩余 182 天抵扣（半年对照）</td><td>抵扣 round(1200×182/365)=598，应付 3002</td><td>remaining=182 / credit=598 / payable=3002</td><td class="ok">通过</td></tr>
+  <tr><td>E-B11</td><td>永久授权同档续期</td><td>续期价 1200、抵扣 0、文案「续期 1 年」</td><td>全部一致</td><td class="ok">通过</td></tr>
+</table>
+<p><b>异常分支</b></p>
+<table>
+  <tr><th>编号</th><th>用例</th><th>预期</th><th>实测</th><th>结果</th></tr>
+  <tr><td>X-1</td><td>数据目录只读（<code>icacls</code> 拒绝写入）</td><td>precheck「数据目录可写」fail、整体 <code>pass=false</code></td><td>fail / pass=false（EPERM mkdir），测后 ACL 复原</td><td class="ok">通过</td></tr>
+  <tr><td>X-2-0</td><td>磁盘充足对照（200MB VHD 作数据目录）</td><td>磁盘项 <code>ok</code></td><td>「剩余约 194 MB，满足要求」</td><td class="ok">通过</td></tr>
+  <tr><td>X-2-1</td><td>磁盘不足实测（VHD 填满至剩余 40MB）</td><td>磁盘项 <code>fail</code>、提示「不足 100 MB」、整体 <code>pass=false</code></td><td>「剩余约 40 MB，不足 100 MB，请清理磁盘」/ fail / pass=false</td><td class="ok">通过</td></tr>
+  <tr><td>X-2b-0</td><td>正常授权写接口对照</td><td>不出现 <code>LICENSE_EXPIRED</code>（穿透至业务路由）</td><td>http=404 NOT_FOUND（守卫放行，路由不存在）</td><td class="ok">通过</td></tr>
+  <tr><td>X-2b-1</td><td>过期下写接口拦截</td><td>403 <code>LICENSE_EXPIRED</code></td><td>http=403 / LICENSE_EXPIRED /「注册码已过期，请续费后重新获取」</td><td class="ok">通过</td></tr>
+  <tr><td>X-2b-2</td><td>过期下读接口放行</td><td>不被只读拦截（穿透至业务/鉴权）</td><td>http=404（守卫放行）</td><td class="ok">通过</td></tr>
+  <tr><td>X-2b-3</td><td>过期下后台页面只读可打开</td><td><code>/admin/staff.html</code> 200</td><td>http=200</td><td class="ok">通过</td></tr>
+  <tr><td>X-2b-4</td><td>过期下升级付费通道仍可写入</td><td>续费入口不断，可建单</td><td>订单 <code>UPG-20261109-5RM6J3</code> created（隔离实例，已清理）</td><td class="ok">通过</td></tr>
+  <tr><td>X-3a</td><td>旗舰码确认登记</td><td>confirmed</td><td>confirmed</td><td class="ok">通过</td></tr>
+  <tr><td>X-3b</td><td>执行升级任务受理</td><td>返回 <code>upg-</code> 任务号</td><td><code>upg-mw8ijrhn-xp4j2d</code></td><td class="ok">通过</td></tr>
+  <tr><td>X-3c</td><td>升级完成至旗舰版</td><td>任务终态 <code>done</code>、<code>edition=3</code></td><td>done / edition=3</td><td class="ok">通过</td></tr>
+  <tr><td>X-3d</td><td>升级后强杀进程（<code>taskkill /T /F</code>）再启动</td><td>同数据目录重启后服务自恢复、授权不丢</td><td>edition=3</td><td class="ok">通过</td></tr>
+  <tr><td>X-3e</td><td>重启后回滚锚点仍在</td><td><code>canRollback=true</code>（备份文件持久于 license 目录，跨重启有效）</td><td>canRollback=true</td><td class="ok">通过</td></tr>
+  <tr><td>X-3f</td><td>跨重启一键回滚</td><td>回到基础版</td><td>rollback ok / edition=1</td><td class="ok">通过</td></tr>
+  <tr><td>X-4</td><td>二次回滚被拒</td><td>400 <code>NO_BACKUP</code>（备份锚点一次性消费）</td><td>http=400 / NO_BACKUP</td><td class="ok">通过</td></tr>
+</table>
+<div class="box green"><b>小结：26/26 通过。</b>到期边界抵扣公式（含跨年不截断、永久授权整档差价、续期零抵扣）全部与实收一致；过期态「预检放行可升级 + 业务只读」策略符合设计；中断自恢复与跨重启回滚保护有效。磁盘不足为<b>真实挂载 200MB VHD 填满实测</b>（对照 194MB → ok；填满至 40MB → fail + 整体拦截，测后卸载删除）；过期只读拦截为<b>真实 HTTP 接口级实测</b>（守卫位于鉴权之前，探针路径零副作用）：写 403 <code>LICENSE_EXPIRED</code>、读/页面放行、升级续费通道保持可写。</div>
+
+<h2>九、留痕与审计样本</h2>
+<p><code>last-upgrade-report.json</code>（线下办理，最终态）：</p>
+<pre>{
+  "traceId": "upg-mw7zvqhu-sauzon",
+  "finishedAt": "2026-11-08T15:36:18.591Z",
+  "finishedAtText": "2026/11/8 23:36:18",
+  "before": { "edition": 1, "editionName": "基础版", "expiryDate": "2027-11-08", "customerId": 1001 },
+  "after":  { "edition": 2, "editionName": "标准版", "expiryDate": "2027-11-08", "customerId": 1001 },
+  "unlocked": ["员工管理", "考勤管理", "工资管理", "员工自助门户"],
+  "payment": {
+    "orderNo": "UPG-20261108-WGSQU4",
+    "targetEdition": 2,
+    "payableYuan": 1200,
+    "channel": "offline",
+    "channelName": "线下办理",
+    "voucherNo": "客服电话确认-1108-03",
+    "payerName": "秦安县秦剧团",
+    "payStatus": "confirmed",
+    "payStatusText": "已完成付款确认"
+  }
+}</pre>
+
+<p><code>upgrade-history.log</code>（节选）：</p>
+<pre>{"ts":"2026-11-08T15:36:12.016Z","action":"upgrade_order","orderNo":"UPG-20261108-ZI1PCM","targetEdition":3,"payableYuan":2400,"result":"confirmed","editionName":"旗舰版","expiryDate":"2027-11-08"}
+{"ts":"2026-11-08T15:36:15.282Z","action":"upgrade","jobId":"upg-mw7zvnxv-r19b3z","from":1,"to":3,"customerId":1001,"result":"success"}
+{"ts":"2026-11-08T15:36:15.307Z","action":"rollback","restoredEdition":1,"customerId":1001,"result":"success"}
+{"ts":"2026-11-08T15:36:18.592Z","action":"upgrade","jobId":"upg-mw7zvqhu-sauzon","from":1,"to":2,"customerId":1001,"result":"success"}</pre>
+
+<h2>十、版本门禁回归矩阵</h2>
+<table>
+  <tr><th>当前授权</th><th>staff.html（标准版）</th><th>finance.html（旗舰版）</th><th>/v1/fin/*（旗舰版）</th><th>实测</th></tr>
+  <tr><td>基础版</td><td>升级提示</td><td>升级提示</td><td>403 <code>EDITION_LOCKED</code></td><td class="ok">通过（F3、B2）</td></tr>
+  <tr><td>标准版</td><td>正常放行</td><td>升级提示</td><td>403 <code>EDITION_LOCKED</code></td><td class="ok">通过（E15~E17）</td></tr>
+  <tr><td>旗舰版</td><td>正常放行</td><td>正常放行</td><td>放行至业务路由</td><td class="ok">通过（G5、G6）</td></tr>
+</table>
+
+<h2>十一、结论与建议</h2>
+<div class="box green">
+  <b>结论：</b>本轮升级全过程回归 49 项用例全部通过，客户端「一键发送升级申请」新增能力 20 项断言全部通过，到期边界与异常分支补测 26 项全部通过。七步向导闭环、三种付款方式行为一致、付费门槛与降级拦截有效、机器码与注册码绑定可靠、升级报告与双日志可审计、回滚可用；客户端侧可一次成文地把客户编号、机器码、目标版本、订单号、金额与付款凭证外发给供应商；到期边界抵扣（含跨年不截断、永久授权整档差价）准确，磁盘不足与数据目录只读经真实挂载卷/权限实测可拦截，过期只读拦截经接口级实测有效，中断自恢复与跨重启回滚保护有效，未发现阻断性缺陷。
+</div>
+<div class="box green">
+  <b>发布闭环（2026-11-09 完成）：</b>运行时包与清单已上线（已装机客户端经哈希校验自愈获取新页面）；一键安装包已按含新按钮的源码重打并替换生产下载通道，源站与公网全量下载哈希均与本地构建一致（<code>39babce6…b4b6</code>），新装机用户开箱即得含「发送给供应商」按钮的升级向导。
+</div>
+<p><b>建议后续补测：</b></p>
+<ol>
+  <li><s>实机安装复跑</s> ✅ 已完成（2026-11-09，见 8.8 节）：覆盖安装后数据迁移无异常。</li>
+  <li><s>到期边界：剩余 0 天、已过期少量天数、跨年续期的抵扣金额与展示文案</s> ✅ 已完成（2026-11-09，见 8.9 节）：11 项边界用例全通过，抵扣公式与实收一致。</li>
+  <li><s>异常分支：磁盘不足、数据目录只读、升级中进程中断后的自恢复与回滚保护</s> ✅ 已完成（2026-11-09，见 8.9 节）：15 项异常用例全通过；磁盘不足（200MB VHD 真实填满）与过期只读拦截（接口级）均为实测。</li>
+  <li>真实收款核账：本次「供应商核账」由 <code>confirm-code</code> 接口模拟，建议补一次人工回单核账对账演练（未覆盖；可复用本机遗留订单 <code>UPG-20261108-VK2P3G</code> / <code>UPG-20261109-MG5ORS</code>）。</li>
+  <li><s>「发送给供应商」真实浏览器点击联调</s> ✅ 已完成（2026-11-09，见 8.8 节）：localhost 下无剪贴板权限弹窗，预览框与提示语正确。</li>
+</ol>
+
+<h2>附录 A：复现要点</h2>
+<ul>
+  <li>启动条件：<code>QAXQJT_DESKTOP=1</code>、<code>QAXQJT_DATA_DIR</code>（空目录）、<code>QAXQJT_INSTALL_SALT</code>、<code>QAXQJT_WEB_ROOT=desktop/web</code>。</li>
+  <li>关键接口：<code>/desktop/license/status</code>、<code>/desktop/license/activate</code>、<code>/desktop/upgrade</code>、<code>/desktop/upgrade/api/{status,quote,pay/order,pay/submit,pay/status,pay/confirm-code,verify-code,precheck,execute,progress,rollback}</code>。</li>
+  <li>发码命令：见第七节；台账建议按客户 / 日期归档。</li>
+  <li>数据隔离：每次测试使用唯一临时数据目录，结束后整目录删除（本次测试脚本与临时数据均已清理，未在工作区留存）。</li>
+  <li>界面断言（第八节）：<code>node --check</code> + 渲染 <code>renderUpgradeWizardPage()</code> 校验关键 id / 文案 + 注入最小 DOM 与 <code>status</code> 桩数据执行内联脚本，模拟点击 <code>#sendMc</code> 后校验 <code>#sendBox</code> 内容、提示语与剪贴板写入。</li>
+</ul>
+
+<h2>附录 B：测试过程纠偏记录</h2>
+<p>首轮执行出现 3 项「失败」（E12 / G4 / H4），定位为<b>测试脚本断言写错</b>（脚本期望任务终态字段为 <code>success</code>，产品实际终态为 <code>done</code>），修正断言后复跑 49/49 通过。产品侧无缺陷，但提示集成方在轮询进度时应以 <code>done</code> 作为成功终态判断。</p>
+
+<footer>
+  QA-UPGRADE-E2E-20261108 ｜ 生成日期：2026-11-08 ｜ 被测系统：秦安县秦剧团云端预约系统 · Windows 桌面安装版 ｜ 关联报告：升级全过程回归测试报告-20261108.md
+</footer>
+
+</body>
+</html>

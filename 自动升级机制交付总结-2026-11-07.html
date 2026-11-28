@@ -1,0 +1,106 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>自动升级机制交付总结 · 2026-11-07</title>
+<style>
+  body{font-family:"Microsoft YaHei",system-ui,sans-serif;max-width:880px;margin:0 auto;padding:36px 28px;color:#1f2329;line-height:1.8;font-size:14px}
+  h1{font-size:22px;border-bottom:3px solid #1f6feb;padding-bottom:10px;margin-bottom:6px}
+  h2{font-size:17px;margin-top:34px;border-left:4px solid #1f6feb;padding-left:10px}
+  .sub{color:#86909c;font-size:13px;margin-bottom:24px}
+  table{border-collapse:collapse;width:100%;margin:12px 0}
+  th,td{border:1px solid #d0d3d9;padding:7px 10px;text-align:left;font-size:13px;vertical-align:top}
+  th{background:#f2f4f8}
+  .ok{color:#15803d;font-weight:600}
+  code,.mono{font-family:Consolas,monospace;background:#f5f6f8;padding:1px 5px;border-radius:4px;font-size:12px;word-break:break-all}
+  .box{background:#f7f9fc;border:1px solid #dce3ee;border-radius:8px;padding:14px 18px;margin:12px 0}
+  ul,ol{margin:8px 0;padding-left:24px}
+  li{margin:4px 0}
+  .flow{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:14px 0}
+  .flow .n{background:#fff;border:1px solid #b7c6e2;border-radius:8px;padding:8px 12px;font-size:13px}
+  .flow .a{color:#1f6feb;font-weight:700}
+  @media print{body{padding:0;font-size:12px}h2{page-break-after:avoid}}
+</style>
+</head>
+<body>
+
+<h1>桌面版客户端自动升级机制 · 交付总结</h1>
+<div class="sub">报告日期：2026-11-07 ｜ 范围：自动升级机制原理、本次分级授权升级的触发链路与验证证据</div>
+
+<h2>一、结论</h2>
+<div class="box">
+已装机客户端<b>无需重新安装</b>：下次启动软件并联网时，启动器将自动检测到运行时更新，下载官网最新运行时（约 50MB）并覆盖修复，<b>自动获得「按年费档位分配功能」的全部门禁能力</b>。升级完成后按《客户侧重新激活指引》以旗舰版注册码重新激活即可。机制已随 2026-11-06 的安装包内置，本次（11-07）部署已把升级目标产物放到官网下载通道，链路实测打通。
+</div>
+
+<h2>二、机制原理</h2>
+<p>自动升级由内置于安装包启动器的 <code>desktop/driver/runtime.js</code> 实现，采用<b>「官网清单 + SHA256 白名单自检自愈」</b>模式，而非版本号比较：</p>
+<div class="flow">
+  <span class="n">① 启动软件</span><span class="a">→</span>
+  <span class="n">② 拉取官网 manifest 清单</span><span class="a">→</span>
+  <span class="n">③ 白名单逐文件比对本地哈希</span><span class="a">→</span>
+  <span class="n">④ 不一致即下载新运行时 zip</span><span class="a">→</span>
+  <span class="n">⑤ 解压覆盖安装目录</span><span class="a">→</span>
+  <span class="n">⑥ 复验通过后正常启动</span>
+</div>
+<table>
+  <tr><th>设计点</th><th>说明</th></tr>
+  <tr><td>清单地址</td><td class="mono">https://www.qaxqjt.cn/downloads/qaxqjt-desktop-manifest-1.0.0.json</td></tr>
+  <tr><td>触发方式</td><td>白名单内任一关键文件（node.exe、server.js、desktop-host.js、Prisma 引擎、license/public-key.js）哈希与清单不一致，或文件缺失，即触发自愈</td></tr>
+  <tr><td>升级包</td><td class="mono">qaxqjt-desktop-runtime-1.0.0.zip</td></tr>
+  <tr><td>离线容错</td><td>官网 5 秒不可达 → 跳过校验，用现有文件正常启动，下次联网再试</td></tr>
+  <tr><td>失败兜底</td><td>下载/修复失败仅记录告警，不阻断启动（仍用旧文件）；修复后复验缺失则提示手动重装</td></tr>
+  <tr><td>数据安全</td><td>仅覆盖程序运行时文件；授权文件（license.lic）、数据库、上传文件均不在覆盖范围</td></tr>
+</table>
+
+<h2>三、本次升级触发链路（证据）</h2>
+<table>
+  <tr><th>#</th><th>验证项</th><th>证据</th><th>结论</th></tr>
+  <tr>
+    <td>1</td><td>旧装机必触发升级</td>
+    <td>客户机现有 <code>desktop-host.js</code> 哈希 <code>a93de35a…</code>（11-06 旧清单白名单值），新清单白名单为 <code>8819a0a0…</code>，二者不等</td>
+    <td class="ok">启动时比对必不一致 → 必触发自愈</td>
+  </tr>
+  <tr>
+    <td>2</td><td>升级后不会反复修复</td>
+    <td>实测新 zip 内 <code>desktop-host.js</code> 哈希 = <code>8819a0a0…</code>，与新清单白名单逐字节一致</td>
+    <td class="ok">升级后校验通过，无死循环</td>
+  </tr>
+  <tr>
+    <td>3</td><td>清单与升级包同源一致</td>
+    <td>线上 manifest 的 <code>zipSha256</code> = <code>0eee2f24…</code>，与新 zip 实测哈希一致</td>
+    <td class="ok">下载内容与清单对应</td>
+  </tr>
+  <tr>
+    <td>4</td><td>下载通道可用</td>
+    <td>3 个产物线上实测 HTTP 200：exe 34,272,492 B、zip 49,907,065 B、manifest 779 B</td>
+    <td class="ok">客户机可正常拉取</td>
+  </tr>
+</table>
+
+<h2>四、客户侧体验与时序</h2>
+<table>
+  <tr><th>步骤</th><th>客户操作</th><th>系统行为</th><th>耗时参考</th></tr>
+  <tr><td>1</td><td>双击启动软件（保持联网）</td><td>自动检测并下载新运行时（约 50MB）解压覆盖</td><td>约 1~5 分钟（视带宽）</td></tr>
+  <tr><td>2</td><td>无需操作</td><td>复验通过，系统正常启动，已具备分级授权门禁</td><td>即时</td></tr>
+  <tr><td>3</td><td>按《重新激活指引》删除旧授权文件并粘贴旗舰版码激活</td><td>授权版本变为旗舰版，全部功能开放</td><td>约 2 分钟</td></tr>
+</table>
+<p class="sub">注：若客户暂不执行第 3 步，旧注册码（基础版语义）继续有效，系统按基础版开放功能，不影响日常已有功能使用。</p>
+
+<h2>五、兼容性与影响面</h2>
+<ul>
+  <li><b>授权文件</b>：升级不触碰 <code>%LOCALAPPDATA%\QAXQJT\license\</code>，旧激活状态保留。</li>
+  <li><b>业务数据</b>：数据库、上传文件、备份目录均不在运行时覆盖范围内。</li>
+  <li><b>旧注册码语义</b>：11-06 签发的注册码载荷含版本字段 <code>edition=1</code>（基础版），在新运行时下按基础版执行；旗舰版新码 <code>edition=3</code> 已签发并验签。</li>
+  <li><b>多次启动</b>：升级成功后白名单校验通过，后续启动不再产生下载。</li>
+</ul>
+
+<h2>六、交付物索引</h2>
+<ul>
+  <li>机制实现：<code>desktop/driver/runtime.js</code>（ensureRuntime / fetchManifest / verifyHashes）</li>
+  <li>线上产物：官网 downloads 通道 3 个文件（见《部署与授权交付总结-2026-11-07》）</li>
+  <li>配套文档：《部署与授权交付总结-2026-11-07》《客户侧重新激活指引（旗舰版）-2026-11-07》（第 4 步已含自动升级等待提示）</li>
+  <li>旗舰版注册码：见《部署与授权交付总结-2026-11-07》第六节（已验签，edition=3）</li>
+</ul>
+
+</body>
+</html>

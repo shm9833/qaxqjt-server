@@ -1,0 +1,3120 @@
+# 秦安县秦剧团文化演出有限公司云端预约管理系统 V1.0 源程序（前30页 + 后30页，每页50行）
+
+// ===== FILE: server/src/app.js =====
+'use strict';
+
+/**
+ * src/app.js —— Koa 应用组装（不 listen，方便 supertest）
+ */
+
+// BigInt JSON 序列化修复（Prisma 的 ts 字段是 BigInt，JSON.stringify 默认不支持）
+if (!BigInt.prototype.toJSON) {
+  BigInt.prototype.toJSON = function () { return Number(this); };
+}
+
+const Koa = require('koa');
+const cors = require('@koa/cors');
+const helmet = require('koa-helmet');
+const compress = require('koa-compress');
+const { koaBody } = require('koa-body');
+const morgan = require('koa-morgan');
+const { env, isDev } = require('./config');
+const { errorHandler } = require('./middleware/error-handler');
+const { requestLog } = require('./middleware/request-log');
+const { jwtAuth, requireAuth, corsOrigin } = require('./middleware/auth');
+const serveUploads = require('./middleware/serve-uploads');
+const v1Router = require('./routes/v1');
+
+const app = new Koa();
+app.proxy = true; // 信任 Nginx X-Forwarded-*，获取真实 client IP
+
+// 1. 安全头（Helmet），CSP 宽松以便 Swagger/内嵌 iframe
+app.use(
+  helmet({
+    contentSecurityPolicy: isDev ? false : { useDefaults: true, directives: { 'frame-ancestors': ["'self'"] } },
+    hsts: isDev ? false : undefined
+  })
+);
+
+// 2. 响应压缩（br/gzip）
+app.use(
+  compress({
+    threshold: 1024,
+    gzip: { flush: require('zlib').constants.Z_SYNC_FLUSH },
+    deflate: { flush: require('zlib').constants.Z_SYNC_FLUSH },
+    br: { quality: 8 }
+  })
+);
+
+// 3. CORS：动态白名单 + Credentials=true
+app.use(
+  cors({
+    origin: ctx => corsOrigin(ctx),
+
+----------------- 第 2 页 -----------------
+    credentials: env.CORS_CREDENTIALS,
+    allowMethods: ['GET', 'HEAD', 'PUT', 'POST', 'PATCH', 'DELETE', 'OPTIONS'],
+    allowHeaders: ['Content-Type', 'Authorization', 'X-Requested-With', 'X-Trace-Id', 'Accept-Language'],
+    exposeHeaders: ['X-Trace-Id', 'X-Total-Count', 'X-Request-Id'],
+    maxAge: 86400
+  })
+);
+
+// 4. Body 解析：JSON / form / 文件（50MB，合同扫描件/发票 PDF）
+app.use(
+  koaBody({
+    multipart: true,
+    jsonLimit: '5mb',
+    formLimit: '5mb',
+    textLimit: '5mb',
+    formidable: { maxFileSize: 50 * 1024 * 1024, keepExtensions: true, multiples: true },
+    parsedMethods: ['POST', 'PUT', 'PATCH', 'DELETE'],
+    // 保留原始报文字节串：微信支付 APIv3 回调验签必须用原文，重新序列化会破坏签名
+    includeUnparsed: true
+  })
+);
+
+// 5. 全局错误兜底（最外层 except 404）
+app.use(errorHandler());
+
+// 6. 请求日志 + traceId
+app.use(requestLog());
+
+// 7. 访问日志（Apache combined 格式，便于 Nginx 采集）
+if (!isDev) {
+  app.use(morgan('combined', { stream: { write: msg => require('./utils/logger').info(msg.trim()) } }));
+}
+
+// 8. JWT 解析：passthrough + requireAuth 两阶段
+app.use(jwtAuth());
+app.use(requireAuth({ allowAnonymous: true }));
+
+// 8.5 EdgeOne 兼容：剥离 /api 前缀，使后端同时支持 /v1/* 和 /api/v1/*
+// （EdgeOne Pages 路由规则若无"剥离前缀"选项，/api/v1/healthz 会原样转发到后端）
+app.use(async (ctx, next) => {
+  if (ctx.path.startsWith('/api/')) {
+    ctx.path = ctx.path.slice(4); // '/api' → ''  =>  /api/v1/healthz → /v1/healthz
+  }
+  await next();
+});
+
+// 8.55 桌面安装版：授权拦截 + 前端同源静态托管（未设置 QAXQJT_DESKTOP 时完全不参与）
+if (process.env.QAXQJT_DESKTOP === '1') {
+  app.use(require('./middleware/desktop-host')());
+}
+
+----------------- 第 3 页 -----------------
+
+// 8.6 本地文件静态服务（/uploads/* → server/uploads/）
+app.use(serveUploads({ prefix: '/uploads' }));
+
+// 9. v1 路由
+app.use(v1Router.routes()).use(v1Router.allowedMethods());
+
+module.exports = app;
+// ===== FILE: server/src/server.js =====
+'use strict';
+
+/**
+ * src/server.js —— 启动入口
+ *   本机：npm run dev  (nodemon + dotenv/config)
+ *   容器：node -r dotenv/config src/server.js
+ *   PM2：  pm2-runtime start ecosystem.config.js
+ */
+// 必须在 require('./app') 之前：以 .env 为唯一权威，覆盖 PM2 守护进程缓存/系统环境变量里的旧值
+// （背景：pm2 restart 不带 --update-env 时沿用旧进程环境，dotenv 默认又不覆盖 process.env，
+//   曾导致 .env 中轮换的 JWT 密钥/CORS 白名单不生效）
+// 桌面版：QAXQJT_ENV_FILE 指向数据目录内的空占位文件，阻断安装包内任何 .env 覆盖本地配置
+require('dotenv').config({ override: true, path: process.env.QAXQJT_ENV_FILE || undefined });
+
+const app = require('./app');
+const { env, nowMs } = require('./config');
+const logger = require('./utils/logger');
+const securityConfig = require('./services/security-config');
+const captchaService = require('./services/captcha-service');
+const { startMailPoller } = require('./services/software-customer-flow');
+const { startSelfOrderWorker, stopSelfOrderWorker } = require('./services/self-order-service');
+const runtimeConfig = require('./services/runtime-config');
+
+const PORT = Number(process.env.APP_PORT || env.APP_PORT || 3001);
+const HOST = process.env.APP_HOST || '0.0.0.0';
+
+const shutdown = async signal => {
+  logger.warn({ signal }, '开始优雅关闭...');
+  securityConfig.stopSecurityConfigPoller();
+  stopSelfOrderWorker();
+  const prisma = require('./utils/prisma');
+  try {
+    await prisma.$disconnect();
+  } catch (_) {}
+  server.close(() => {
+    logger.info({ signal }, 'HTTP 服务已停止');
+    process.exit(0);
+  });
+  setTimeout(() => {
+    logger.error({ signal }, '强制关闭超时，退出');
+    process.exit(1);
+
+----------------- 第 4 页 -----------------
+  }, 9000).unref?.();
+};
+
+const server = app.listen(PORT, HOST, async () => {
+  // 运行时配置（settings 表覆盖 .env）：必须在邮件轮询/自助订单任务启动前加载
+  try {
+    await runtimeConfig.reload();
+    logger.info({ total: runtimeConfig.describe().total }, '运行时配置已加载（后台可改、保存即生效）');
+  } catch (err) {
+    logger.error({ err: err.message }, '运行时配置加载失败，使用 .env 默认值');
+  }
+  // 启动安全配置热加载 + 清理过期验证码
+  securityConfig.startSecurityConfigPoller();
+  captchaService.cleanupExpired().catch(() => {});
+  // 软件购买客户：机器码邮箱轮询（SOFTWARE_MAIL_POLL_ENABLED=true 时生效）
+  startMailPoller();
+  // 客户自助下单：主动查单 / 发码发信重试 / 超时关单（SOFTWARE_SELF_ORDER_WORKER_ENABLED=true 时生效）
+  startSelfOrderWorker();
+  logger.info(
+    {
+      port: PORT,
+      env: env.NODE_ENV,
+      version: env.APP_VERSION,
+      ts: nowMs()
+    },
+    `秦安县秦剧团文化演出有限公司云端预约 API 已启动 -> http://127.0.0.1:${PORT}/v1/healthz`
+  );
+});
+
+process.on('SIGTERM', () => shutdown('SIGTERM'));
+process.on('SIGINT', () => shutdown('SIGINT'));
+
+process.on('unhandledRejection', reason => {
+  logger.error({ err: reason }, 'UnhandledRejection');
+});
+process.on('uncaughtException', err => {
+  logger.error({ err }, 'UncaughtException');
+  process.exit(1);
+});
+
+module.exports = server;
+// ===== FILE: server/src/controllers/accounts.js =====
+'use strict';
+
+/**
+ * src/controllers/accounts.js —— 账号 CRUD
+ * GET    /v1/accounts         列表（分页+关键字）
+ * POST   /v1/accounts         新建（密码必填，bcrypt 存储）
+ * GET    /v1/accounts/:id     详情
+ * PATCH  /v1/accounts/:id     修改（密码不传则不改）
+
+----------------- 第 5 页 -----------------
+ * DELETE /v1/accounts/:id     软删 = status=deleted
+ * POST   /v1/accounts/:id/reset-password   管理员重置密码
+ * PATCH  /v1/accounts/me/password           自己改密码（M-14 强制改密后走这里）
+ */
+const { nanoid } = require('nanoid');
+const prisma = require('../utils/prisma');
+const { success, created, parsePage, pagedSuccess } = require('../utils/response');
+const { idByCtx, nowMs } = require('../config');
+const { hashPassword, verifyPassword } = require('../utils/crypto');
+const { BusinessError } = require('../middleware/error-handler');
+const { audit } = require('../services/audit-service');
+
+const list = async ctx => {
+  const { page, pageSize, skip, take } = parsePage(ctx.query);
+  const kw = (ctx.query.keyword || '').trim();
+  const where = {};
+  if (kw) {
+    where.OR = [
+      { username: { contains: kw } },
+      { realName: { contains: kw } },
+      { phone: { contains: kw } },
+      { email: { contains: kw } }
+    ];
+  }
+  if (ctx.query.role) where.role = String(ctx.query.role);
+  // 软删账号默认从列表排除（纵深防御：即使前端漏过滤也不泄漏）；
+  // 仅审计用途显式传 status=deleted 查软删、status=all 查全部状态
+  const statusQ = ctx.query.status ? String(ctx.query.status) : '';
+  if (statusQ === 'all') {
+    // 不加状态条件：全部状态（含 deleted）
+  } else if (statusQ === 'deleted') {
+    where.status = 'deleted';
+  } else if (statusQ) {
+    where.status = statusQ;
+  } else {
+    where.status = { not: 'deleted' };
+  }
+  const [rows, count] = await Promise.all([
+    prisma.accountsV2.findMany({
+      where,
+      skip,
+      take,
+      orderBy: { createdAt: 'desc' },
+      select: {
+        id: true,
+        username: true,
+        realName: true,
+        role: true,
+        phone: true,
+        email: true,
+
+----------------- 第 6 页 -----------------
+        avatarUrl: true,
+        status: true,
+        forcePwdChange: true,
+        lastLoginAt: true,
+        lastLoginIp: true,
+        failedLoginCount: true,
+        lockedUntil: true,
+        createdAt: true,
+        updatedAt: true
+      }
+    }),
+    prisma.accountsV2.count({ where })
+  ]);
+  // AC-6：lastLoginIp/failedLoginCount/lockedUntil 属敏感运维字段，仅 super_admin 可见
+  const isSuper = ctx.state.user?.role === 'super_admin';
+  const safeRows = isSuper
+    ? rows
+    : rows.map(r => {
+        const { lastLoginIp, failedLoginCount, lockedUntil, ...rest } = r;
+        return rest;
+      });
+  return pagedSuccess(ctx, safeRows, count, page, pageSize);
+};
+
+const create = async ctx => {
+  const b = ctx.request.body;
+  if (!b.password || String(b.password).length < 8) {
+    throw new BusinessError('VALIDATION_ERROR', '密码至少 8 位');
+  }
+  const data = {
+    id: b.id || idByCtx('account', 12, nanoid),
+    username: b.username,
+    passwordHash: await hashPassword(String(b.password)),
+    realName: b.realName,
+    role: b.role || 'staff',
+    phone: b.phone || null,
+    email: b.email || null,
+    avatarUrl: b.avatarUrl || null,
+    forcePwdChange: b.forcePwdChange !== false,
+    status: b.status || 'active',
+    createdBy: ctx.state.user?.sub || 'system',
+    ts: BigInt(nowMs())
+  };
+  const row = await prisma.accountsV2.create({ data });
+  await audit({ ctx, module: 'iam', action: 'ACCOUNT_CREATE', targetId: row.id, detail: { username: row.username, role: row.role } });
+  return created(ctx, _stripPwd(row));
+};
+
+const detail = async ctx => {
+  const row = await prisma.accountsV2.findUnique({
+
+----------------- 第 7 页 -----------------
+    where: { id: ctx.params.id },
+    include: { userRoles: { include: { role: true } } }
+  });
+  if (!row) throw new BusinessError('NOT_FOUND', '账号不存在');
+  const data = { ..._stripPwd(row) };
+  // AC-6：敏感运维字段仅 super_admin 可见
+  if (ctx.state.user?.role !== 'super_admin') {
+    delete data.lastLoginIp;
+    delete data.failedLoginCount;
+    delete data.lockedUntil;
+  }
+  return success(ctx, {
+    ...data,
+    roles: (row.userRoles || []).map(ur => ({ id: ur.role.id, name: ur.role.name }))
+  });
+};
+
+const update = async ctx => {
+  const b = ctx.request.body;
+  const patch = {};
+  ['realName', 'role', 'phone', 'email', 'avatarUrl', 'status', 'forcePwdChange'].forEach(k => {
+    if (b[k] !== undefined) patch[k] = b[k];
+  });
+  if (b.password) {
+    if (String(b.password).length < 8) throw new BusinessError('VALIDATION_ERROR', '密码至少 8 位');
+    patch.passwordHash = await hashPassword(String(b.password));
+  }
+  patch.updatedAt = new Date();
+  patch.ts = BigInt(nowMs());
+  const row = await prisma.accountsV2.update({ where: { id: ctx.params.id }, data: patch });
+  if (b.password) {
+    // 改密即吊销该账号全部 refresh 会话（access token 30 分钟内自然过期）
+    await _revokeSessions(row.id);
+  }
+  await audit({ ctx, module: 'iam', action: 'ACCOUNT_UPDATE', targetId: row.id, detail: Object.keys(patch) });
+  return success(ctx, _stripPwd(row));
+};
+
+const remove = async ctx => {
+  if (ctx.params.id === ctx.state.user?.sub) {
+    throw new BusinessError('FORBIDDEN', '不能删除自己');
+  }
+  const row = await prisma.accountsV2.update({
+    where: { id: ctx.params.id },
+    data: { status: 'deleted', updatedAt: new Date(), ts: BigInt(nowMs()) }
+  });
+  await audit({ ctx, module: 'iam', action: 'ACCOUNT_DELETE', targetId: row.id });
+  return success(ctx, { id: row.id, status: 'deleted' });
+};
+
+
+----------------- 第 8 页 -----------------
+const resetPwd = async ctx => {
+  const { password } = ctx.request.body;
+  if (!password || String(password).length < 8) {
+    throw new BusinessError('VALIDATION_ERROR', '密码至少 8 位');
+  }
+  const row = await prisma.accountsV2.update({
+    where: { id: ctx.params.id },
+    data: { passwordHash: await hashPassword(String(password)), forcePwdChange: true, updatedAt: new Date(), ts: BigInt(nowMs()) }
+  });
+  await _revokeSessions(row.id);
+  await audit({ ctx, module: 'iam', action: 'ACCOUNT_RESET_PWD', targetId: row.id });
+  return success(ctx, { id: row.id, forcePwdChange: true });
+};
+
+const changeMyPwd = async ctx => {
+  const meId = ctx.state.user.sub;
+  const { oldPassword, newPassword } = ctx.request.body;
+  if (!oldPassword || !newPassword || String(newPassword).length < 8) {
+    throw new BusinessError('VALIDATION_ERROR', 'newPassword 至少 8 位');
+  }
+  const me = await prisma.accountsV2.findUnique({ where: { id: meId } });
+  if (!(await verifyPassword(oldPassword, me.passwordHash))) {
+    throw new BusinessError('FORBIDDEN', '原密码错误');
+  }
+  await prisma.accountsV2.update({
+    where: { id: meId },
+    data: { passwordHash: await hashPassword(String(newPassword)), forcePwdChange: false, updatedAt: new Date(), ts: BigInt(nowMs()) }
+  });
+  await _revokeSessions(meId);
+  await audit({ ctx, module: 'iam', action: 'ACCOUNT_CHANGE_MY_PWD', targetId: meId });
+  return success(ctx, { ok: true, forcePwdChange: false, reloginRequired: true });
+};
+
+// 改密后吊销该账号全部服务端会话，旧 refresh token 立即不能换新 access
+async function _revokeSessions(accountId) {
+  try {
+    await prisma.adminSession.deleteMany({ where: { accountId } });
+  } catch (_) {
+    /* 会话清理失败不阻断改密主流程 */
+  }
+}
+
+function _stripPwd(r) {
+  const { passwordHash, ...rest } = r;
+  return rest;
+}
+
+module.exports = { list, create, detail, update, remove, resetPwd, changeMyPwd };
+// ===== FILE: server/src/controllers/admin-config.js =====
+'use strict';
+
+----------------- 第 9 页 -----------------
+
+/**
+ * src/controllers/admin-config.js —— 后台可视化配置中心（仅系统管理员）
+ *
+ * GET  /v1/admin/config       读取配置注册表全部配置项（敏感项脱敏）
+ * PUT  /v1/admin/config       批量保存（保存即热加载，无需重启）
+ * GET  /v1/admin/config/logs  配置修改日志（来自 audit_logs，module=config）
+ */
+const prisma = require('../utils/prisma');
+const { success, pagedSuccess, parsePage } = require('../utils/response');
+const { BusinessError } = require('../middleware/error-handler');
+const runtimeConfig = require('../services/runtime-config');
+const { audit } = require('../services/audit-service');
+
+/** GET /v1/admin/config */
+async function schema(ctx) {
+  success(ctx, runtimeConfig.describe());
+}
+
+/** PUT /v1/admin/config —— body: { items: [{ key, value, clear? }] } */
+async function save(ctx) {
+  const body = ctx.request.body || {};
+  const items = Array.isArray(body.items) ? body.items : [];
+  if (!items.length) throw new BusinessError('VALIDATION_ERROR', '没有需要保存的配置项');
+
+  const user = ctx.state.user || {};
+  const operator = user.username || user.sub || 'unknown';
+  const changes = await runtimeConfig.saveBatch(items, operator);
+
+  if (changes.length) {
+    await audit({
+      ctx,
+      module: 'config',
+      action: 'CONFIG_UPDATE',
+      targetType: 'runtime_config',
+      targetId: changes.map(c => c.key).join(',').slice(0, 200),
+      detail: { count: changes.length, changes }
+    });
+  }
+
+  success(ctx, {
+    changed: changes.length,
+    changes,
+    config: runtimeConfig.describe()
+  });
+}
+
+/** GET /v1/admin/config/logs?page=1&pageSize=20 */
+async function logs(ctx) {
+  const { page, pageSize, skip, take } = parsePage(ctx.query);
+
+----------------- 第 10 页 -----------------
+  const where = { module: 'config', action: 'CONFIG_UPDATE' };
+  const [total, rows] = await Promise.all([
+    prisma.auditLog.count({ where }),
+    prisma.auditLog.findMany({ where, orderBy: { actionTs: 'desc' }, skip, take })
+  ]);
+  pagedSuccess(ctx, rows.map(row => {
+    let changes = [];
+    try {
+      const detail = row.detailJson ? JSON.parse(row.detailJson) : null;
+      changes = (detail && Array.isArray(detail.changes)) ? detail.changes : [];
+    } catch (_) {
+      changes = [];
+    }
+    return {
+      id: row.id,
+      username: row.username || '',
+      ipAddress: row.ipAddress || '',
+      userAgent: row.userAgent || '',
+      actionTs: row.actionTs,
+      count: changes.length,
+      changes
+    };
+  }), total, page, pageSize);
+}
+
+module.exports = { schema, save, logs };
+// ===== FILE: server/src/controllers/appointments.js =====
+'use strict';
+
+/**
+ * src/controllers/appointments.js —— 预约 CRUD
+ * 兼容 J1 三大场景：
+ *   · 庙会包场：packageType=temple_fair, performanceCount>=3, estimatedBudget>¥30k
+ *   · 文旅演出：packageType=cultural_tourism, performanceCount=1
+ *   · 校园巡演：packageType=campus_tour, performanceCount>=2 + sourceChannel=school
+ * 公开页匿名可提交；admin 端全接口；状态机安全流转
+ */
+const { nanoid } = require('nanoid');
+const prisma = require('../utils/prisma');
+const { success, created, noContent, parsePage, pagedSuccess } = require('../utils/response');
+const { idByCtx, nowMs } = require('../config');
+const { BusinessError } = require('../middleware/error-handler');
+const { audit } = require('../services/audit-service');
+
+// 合法状态流转（预约上游）
+const STATUS_FLOW = {
+  pending: ['confirmed', 'rejected', 'cancelled', 'converted'],
+  confirmed: ['converted', 'cancelled', 'pending'],
+  rejected: ['pending'],
+  cancelled: ['pending'],
+
+----------------- 第 11 页 -----------------
+  converted: [] // 终态：已转订单
+};
+const _checkFlow = (from, to) => {
+  if (from === to) return;
+  const allows = STATUS_FLOW[from] || [];
+  if (!allows.includes(to)) {
+    throw new BusinessError('UNPROCESSABLE', `非法状态流转：${from} → ${to}，允许：${allows.join('/') || '无'}`);
+  }
+};
+
+const _genAppointmentNo = () => {
+  const d = new Date();
+  const pad = n => String(n).padStart(2, '0');
+  return (
+    'APT' +
+    d.getFullYear() +
+    pad(d.getMonth() + 1) +
+    pad(d.getDate()) +
+    pad(d.getHours()) +
+    pad(d.getMinutes()) +
+    nanoid(4).toUpperCase()
+  );
+};
+
+// 生成订单号 ORD + yyMMddHHmm + 4位随机
+const _genOrderNo = () => {
+  const d = new Date();
+  const pad = n => String(n).padStart(2, '0');
+  return (
+    'ORD' +
+    String(d.getFullYear()).slice(2) +
+    pad(d.getMonth() + 1) +
+    pad(d.getDate()) +
+    pad(d.getHours()) +
+    pad(d.getMinutes()) +
+    nanoid(4).toUpperCase()
+  );
+};
+
+const list = async ctx => {
+  const { skip, take, page, pageSize } = parsePage(ctx.query);
+  const where = {};
+  const kw = (ctx.query.keyword || '').trim();
+  if (kw) {
+    where.OR = [
+      { appointmentNo: { contains: kw } },
+      { customerName: { contains: kw } },
+      { organization: { contains: kw } },
+      { phone: { contains: kw } }
+    ];
+
+----------------- 第 12 页 -----------------
+  }
+  if (ctx.query.status) where.status = ctx.query.status;
+  if (ctx.query.packageType) where.packageType = ctx.query.packageType;
+  if (ctx.query.source) where.source = ctx.query.source;
+  if (ctx.query.customerId) where.customerId = ctx.query.customerId;
+  if (ctx.query.fromDate) where.preferredStartDate = { gte: new Date(ctx.query.fromDate) };
+  if (ctx.query.toDate) {
+    where.preferredStartDate = { ...(where.preferredStartDate || {}), lte: new Date(ctx.query.toDate) };
+  }
+  const [rows, total] = await Promise.all([
+    prisma.appointment.findMany({
+      where,
+      skip,
+      take,
+      orderBy: { createdAt: 'desc' },
+      include: {
+        plays: true,
+        customer: { select: { id: true, customerName: true, phone: true, level: true } }
+      }
+    }),
+    prisma.appointment.count({ where })
+  ]);
+  return pagedSuccess(ctx, rows, total, page, pageSize);
+};
+
+// dashboard 统计
+const stats = async ctx => {
+  const today = new Date();
+  today.setHours(0, 0, 0, 0);
+  const [byStatus, total, todayNew, pendingCount] = await Promise.all([
+    prisma.appointment.groupBy({ by: ['status'], _count: { id: true } }),
+    prisma.appointment.count(),
+    prisma.appointment.count({ where: { createdAt: { gte: today } } }),
+    prisma.appointment.count({ where: { status: 'pending' } })
+  ]);
+  return success(ctx, {
+    total,
+    todayNew,
+    pendingCount,
+    byStatus: Object.fromEntries(byStatus.map(s => [s.status, s._count.id]))
+  });
+};
+
+const create = async ctx => {
+  const b = ctx.request.body;
+  const isPublic = !ctx.state.user;
+
+  // 1. 必填
+  if (!b.customerName || !b.phone || !b.preferredStartDate || !b.performanceCount) {
+    throw new BusinessError('VALIDATION_ERROR', 'customerName/phone/preferredStartDate/performanceCount 必填');
+
+----------------- 第 13 页 -----------------
+  }
+
+  // 2. packageType 场景枚举校验
+  const VALID_PKGS = ['temple_fair', 'cultural_tourism', 'campus_tour', 'custom'];
+  if (b.packageType && !VALID_PKGS.includes(b.packageType)) {
+    throw new BusinessError('VALIDATION_ERROR', `packageType 仅允许：${VALID_PKGS.join('/')}`);
+  }
+
+  // 3. 客户：phone 复用老客户 or 新建
+  let customer = await prisma.customersV1.findFirst({ where: { phone: b.phone } });
+  if (!customer) {
+    customer = await prisma.customersV1.create({
+      data: {
+        id: idByCtx('customer', 12, nanoid),
+        customerType: b.customerType || (b.organization ? 'organization' : 'personal'),
+        customerName: b.customerName,
+        organization: b.organization || null,
+        contactPerson: b.contactPerson || b.customerName,
+        phone: b.phone,
+        backupPhone: b.backupPhone || null,
+        email: b.email || null,
+        region: b.region || null,
+        address: b.address || null,
+        sourceChannel: b.sourceChannel || (isPublic ? 'website' : 'manual'),
+        firstContactDate: new Date(),
+        createdBy: ctx.state.user?.sub || 'public_booking',
+        status: 'active',
+        ts: BigInt(nowMs())
+      }
+    });
+  }
+
+  // 4. 预约主单
+  const packageType = b.packageType || _guessPackage(b);
+  const appointment = await prisma.appointment.create({
+    data: {
+      id: b.id || idByCtx('appointment', 14, nanoid),
+      appointmentNo: _genAppointmentNo(),
+      source: isPublic ? 'website' : b.source || 'manual',
+      status: 'pending',
+      customerId: customer.id,
+      customerName: b.customerName,
+      customerType: customer.customerType,
+      organization: b.organization || customer.organization || null,
+      phone: b.phone,
+      contactPerson: b.contactPerson || b.customerName,
+      preferredStartDate: new Date(b.preferredStartDate),
+      preferredEndDate: b.preferredEndDate ? new Date(b.preferredEndDate) : null,
+      performanceCount: Number(b.performanceCount),
+      packageType,
+
+----------------- 第 14 页 -----------------
+      venueProvince: b.venueProvince || null,
+      venueCity: b.venueCity || null,
+      venueDistrict: b.venueDistrict || null,
+      venueAddress: b.venueAddress || null,
+      estimatedBudget: b.estimatedBudget ? Number(b.estimatedBudget) : null,
+      totalPerformanceFee: b.totalPerformanceFee ? Number(b.totalPerformanceFee) : null,
+      depositAmount: b.depositAmount ? Number(b.depositAmount) : null,
+      paymentTerms: b.paymentTerms || null,
+      specialRequirements: b.specialRequirements || null,
+      remarkInternal: b.remarkInternal || null,
+      assignedAccountId: b.assignedAccountId || null,
+      smsVerifiedFlag: !!b.smsVerifiedFlag,
+      sourceChannel: b.sourceChannel || customer.sourceChannel || null,
+      createdBy: ctx.state.user?.sub || 'public_booking',
+      ts: BigInt(nowMs())
+    }
+  });
+
+  // 5. 预约-剧目（plays: [{playId, sortOrder, performanceDate, performanceTime, note}]）
+  if (Array.isArray(b.plays) && b.plays.length) {
+    await prisma.appointmentPlay.createMany({
+      data: b.plays.map(p => ({
+        appointmentId: appointment.id,
+        playId: String(p.playId),
+        sortOrder: Number(p.sortOrder) || 1,
+        performanceDate: p.performanceDate ? new Date(p.performanceDate) : null,
+        performanceTime: p.performanceTime || null,
+        note: p.note || null,
+        ts: BigInt(nowMs())
+      }))
+    });
+  }
+
+  // 6. 审计
+  await audit({
+    ctx,
+    module: 'booking',
+    action: 'APPOINTMENT_CREATE' + (isPublic ? '_PUBLIC' : ''),
+    targetId: appointment.id,
+    detail: { no: appointment.appointmentNo, packageType }
+  });
+
+  // 7. 公开预约 → 自动生成关联订单（draft），后台订单页即时可见
+  //    预约（Appointment）与订单（Order）是上游/下游关系：
+  //    公开提交的预约需同步落一条 Order（status=draft），并通过 convertedOrderId 回链。
+  //    后台 /v1/orders 列表读取 Order 表，否则前台提交成功但后台订单页看不到。
+  if (isPublic) {
+    try {
+      const orderId = idByCtx('order', 12, nanoid);
+      const orderNo = _genOrderNo();
+
+----------------- 第 15 页 -----------------
+      const venueFull = [b.venueProvince, b.venueCity, b.venueDistrict, b.venueAddress]
+        .filter(Boolean)
+        .join('');
+      const amount = b.totalPerformanceFee != null
+        ? Number(b.totalPerformanceFee)
+        : (b.estimatedBudget != null ? Number(b.estimatedBudget) : 0);
+      const order = await prisma.order.create({
+        data: {
+          id: orderId,
+          orderNo: orderNo,
+          orderType: 'performance',
+          status: 'draft',
+          customerId: customer.id,
+          customerName: b.customerName,
+          organization: b.organization || customer.organization || null,
+          phone: b.phone,
+          appointmentId: appointment.id,
+          orderDate: new Date(),
+          totalAmount: amount,
+          finalAmount: amount,
+          depositAmount: b.depositAmount != null ? Number(b.depositAmount) : 0,
+          performanceStartDate: new Date(b.preferredStartDate),
+          performanceEndDate: b.preferredEndDate ? new Date(b.preferredEndDate) : null,
+          performanceCount: Number(b.performanceCount),
+          venueFullAddress: venueFull || null,
+          specialRequirements: b.specialRequirements || null,
+          internalRemark: b.remarkInternal || null,
+          createdBy: 'public_booking',
+          ts: BigInt(nowMs())
+        }
+      });
+      // 回链预约 → convertedOrderId，便于详情页跳转订单
+      await prisma.appointment.update({
+        where: { id: appointment.id },
+        data: {
+          convertedOrderId: order.id,
+          conversionToOrderDate: new Date(),
+          updatedAt: new Date(),
+          ts: BigInt(nowMs())
+        }
+      });
+      // 同步预约-剧目 → 订单明细（items），便于后台订单页展示剧目
+      if (Array.isArray(b.plays) && b.plays.length) {
+        await prisma.orderItem.createMany({
+          data: b.plays.map(p => ({
+            id: idByCtx('orderItem', 12, nanoid),
+            orderId: order.id,
+            itemType: 'performance',
+            playId: p.playId ? String(p.playId) : null,
+            itemName: '演出服务',
+
+----------------- 第 16 页 -----------------
+            quantity: Number(p.sortOrder) || 1,
+            unitPrice: 0,
+            subtotal: 0,
+            performanceDate: p.performanceDate ? new Date(p.performanceDate) : null,
+            remark: p.note || null,
+            ts: BigInt(nowMs())
+          }))
+        });
+      }
+      await audit({
+        ctx,
+        module: 'booking',
+        action: 'APPOINTMENT_AUTO_CONVERT_ORDER',
+        targetId: appointment.id,
+        detail: { orderNo: order.orderNo, orderId: order.id }
+      });
+    } catch (_convErr) {
+      // 订单生成失败不影响预约主流程（预约已落库，后台可人工补单）
+      console.error('[appointments] auto-convert-order failed:', _convErr && _convErr.message);
+    }
+  }
+
+  const result = await prisma.appointment.findUnique({
+    where: { id: appointment.id },
+    include: { plays: true, customer: true, order: true }
+  });
+  return created(ctx, result);
+};
+
+const detail = async ctx => {
+  const r = await prisma.appointment.findUnique({
+    where: { id: ctx.params.id },
+    include: {
+      plays: { orderBy: { sortOrder: 'asc' } },
+      appointmentAudits: { orderBy: { actionTs: 'desc' } },
+      customer: true,
+      order: true
+    }
+  });
+  if (!r) throw new BusinessError('NOT_FOUND', '预约不存在');
+  return success(ctx, r);
+};
+
+const update = async ctx => {
+  const id = ctx.params.id;
+  const b = ctx.request.body;
+  const old = await prisma.appointment.findUnique({ where: { id } });
+  if (!old) throw new BusinessError('NOT_FOUND', '预约不存在');
+
+  // 状态流转校验
+
+----------------- 第 17 页 -----------------
+  if (b.status && b.status !== old.status) _checkFlow(old.status, b.status);
+
+  const patch = {};
+  [
+    'customerName',
+    'organization',
+    'phone',
+    'contactPerson',
+    'preferredStartDate',
+    'preferredEndDate',
+    'performanceCount',
+    'packageType',
+    'venueProvince',
+    'venueCity',
+    'venueDistrict',
+    'venueAddress',
+    'estimatedBudget',
+    'totalPerformanceFee',
+    'depositAmount',
+    'paymentTerms',
+    'specialRequirements',
+    'remarkInternal',
+    'assignedAccountId',
+    'smsVerifiedFlag',
+    'sourceChannel',
+    'convertedOrderId'
+  ].forEach(k => {
+    if (b[k] !== undefined) patch[k] = b[k];
+  });
+  if (patch.preferredStartDate) patch.preferredStartDate = new Date(patch.preferredStartDate);
+  if (patch.preferredEndDate) patch.preferredEndDate = new Date(patch.preferredEndDate);
+  if (patch.performanceCount) patch.performanceCount = Number(patch.performanceCount);
+  ['estimatedBudget', 'totalPerformanceFee', 'depositAmount'].forEach(k => {
+    if (patch[k] != null) patch[k] = Number(patch[k]);
+  });
+
+  // 转订单：自动写转换时间
+  if (b.status === 'converted' && old.status !== 'converted') {
+    patch.conversionToOrderDate = new Date();
+  }
+  if (b.status === 'rejected') {
+    patch.rejectReason = b.rejectReason || old.rejectReason || '管理员驳回';
+  }
+  patch.status = b.status || old.status;
+  patch.updatedAt = new Date();
+  patch.ts = BigInt(nowMs());
+
+  const row = await prisma.appointment.update({ where: { id }, data: patch });
+
+  // 子资源：剧目整体替换
+
+----------------- 第 18 页 -----------------
+  if (Array.isArray(b.plays)) {
+    await prisma.appointmentPlay.deleteMany({ where: { appointmentId: id } });
+    if (b.plays.length) {
+      await prisma.appointmentPlay.createMany({
+        data: b.plays.map(p => ({
+          appointmentId: id,
+          playId: String(p.playId),
+          sortOrder: Number(p.sortOrder) || 1,
+          performanceDate: p.performanceDate ? new Date(p.performanceDate) : null,
+          performanceTime: p.performanceTime || null,
+          note: p.note || null,
+          ts: BigInt(nowMs())
+        }))
+      });
+    }
+  }
+
+  // 状态审计
+  if (patch.status !== old.status) {
+    await prisma.appointmentAudit.create({
+      data: {
+        id: idByCtx('apptAudit', 12, nanoid),
+        appointmentId: id,
+        actionType: 'STATUS_CHANGE',
+        actionTs: new Date(),
+        operatorAccountId: ctx.state.user?.sub || null,
+        operatorName: ctx.state.user?.realName || 'system',
+        fromStatus: old.status,
+        toStatus: patch.status,
+        remark: b.rejectReason || null,
+        ts: BigInt(nowMs())
+      }
+    });
+  }
+  await audit({
+    ctx,
+    module: 'booking',
+    action: 'APPOINTMENT_UPDATE',
+    targetId: id,
+    detail: { from: old.status, to: patch.status }
+  });
+  return success(ctx, row);
+};
+
+const remove = async ctx => {
+  const id = ctx.params.id;
+  const old = await prisma.appointment.findUnique({ where: { id } });
+  if (!old) throw new BusinessError('NOT_FOUND', '预约不存在');
+  if (old.status === 'converted') {
+    throw new BusinessError('CONFLICT', '已转订单的预约不允许删除');
+
+----------------- 第 19 页 -----------------
+  }
+
+  // O-001 修复：处理公开预约联动生成的 draft 订单
+  //   · 订单仍为 draft 且无收/退款流水 → 随预约在同一事务内安全删除（含订单明细）
+  //   · 订单已推进（confirmed/paid 等）或存在收/退款流水 → 阻止删除，保护财务数据
+  const linkedOrder = old.convertedOrderId
+    ? await prisma.order.findUnique({
+      where: { id: old.convertedOrderId },
+      include: { payments: true, refunds: true }
+    })
+    : await prisma.order.findUnique({
+      where: { appointmentId: id },
+      include: { payments: true, refunds: true }
+    });
+  if (linkedOrder) {
+    const hasMoneyFlow = linkedOrder.payments.length > 0 || linkedOrder.refunds.length > 0;
+    if (linkedOrder.status !== 'draft' || hasMoneyFlow) {
+      throw new BusinessError(
+        'CONFLICT',
+        `该预约已关联订单 ${linkedOrder.orderNo}（状态 ${linkedOrder.status}），请先在订单管理中取消或删除该订单后再删除预约`
+      );
+    }
+  }
+
+  await prisma.$transaction(async tx => {
+    await tx.appointmentPlay.deleteMany({ where: { appointmentId: id } });
+    await tx.appointmentAudit.deleteMany({ where: { appointmentId: id } });
+    if (linkedOrder) {
+      await tx.orderItem.deleteMany({ where: { orderId: linkedOrder.id } });
+      await tx.order.delete({ where: { id: linkedOrder.id } });
+    }
+    await tx.appointment.delete({ where: { id } });
+  });
+  await audit({
+    ctx,
+    module: 'booking',
+    action: 'APPOINTMENT_DELETE',
+    targetId: id,
+    detail: { linkedOrderDeleted: linkedOrder ? linkedOrder.orderNo : null }
+  });
+  return noContent(ctx);
+};
+
+/** 状态推进（简版接口）POST /v1/appointments/:id/transition { to, reason } */
+const transition = async ctx => {
+  const id = ctx.params.id;
+  const { to, reason } = ctx.request.body;
+  if (!to) throw new BusinessError('VALIDATION_ERROR', 'to 必填');
+  const old = await prisma.appointment.findUnique({ where: { id } });
+  if (!old) throw new BusinessError('NOT_FOUND', '预约不存在');
+
+----------------- 第 20 页 -----------------
+  _checkFlow(old.status, to);
+  const patch = { status: to, updatedAt: new Date(), ts: BigInt(nowMs()) };
+  if (to === 'converted') patch.conversionToOrderDate = new Date();
+  if (to === 'rejected' && reason) patch.rejectReason = reason;
+  const row = await prisma.appointment.update({ where: { id }, data: patch });
+  await prisma.appointmentAudit.create({
+    data: {
+      id: idByCtx('apptAudit', 12, nanoid),
+      appointmentId: id,
+      actionType: 'STATUS_CHANGE',
+      actionTs: new Date(),
+      operatorAccountId: ctx.state.user?.sub || null,
+      operatorName: ctx.state.user?.realName || 'system',
+      fromStatus: old.status,
+      toStatus: to,
+      remark: reason || null,
+      ts: BigInt(nowMs())
+    }
+  });
+  await audit({ ctx, module: 'booking', action: 'APPOINTMENT_TRANSITION', targetId: id, detail: { from: old.status, to } });
+  return success(ctx, row);
+};
+
+const listAudits = async ctx => {
+  const rows = await prisma.appointmentAudit.findMany({
+    where: { appointmentId: ctx.params.id },
+    orderBy: { actionTs: 'desc' }
+  });
+  return success(ctx, rows);
+};
+
+const listPlays = async ctx => {
+  const rows = await prisma.appointmentPlay.findMany({
+    where: { appointmentId: ctx.params.id },
+    orderBy: { sortOrder: 'asc' },
+    include: { play: true }
+  });
+  return success(ctx, rows);
+};
+
+const setPlays = async ctx => {
+  const id = ctx.params.id;
+  const list = Array.isArray(ctx.request.body) ? ctx.request.body : [];
+  await prisma.$transaction(async tx => {
+    await tx.appointmentPlay.deleteMany({ where: { appointmentId: id } });
+    if (list.length) {
+      await tx.appointmentPlay.createMany({
+        data: list.map((p, i) => ({
+          appointmentId: id,
+          playId: String(p.playId),
+
+----------------- 第 21 页 -----------------
+          sortOrder: Number(p.sortOrder) || i + 1,
+          performanceDate: p.performanceDate ? new Date(p.performanceDate) : null,
+          performanceTime: p.performanceTime || null,
+          note: p.note || null,
+          ts: BigInt(nowMs())
+        }))
+      });
+    }
+  });
+  await audit({ ctx, module: 'booking', action: 'APPOINTMENT_SET_PLAYS', targetId: id });
+  return success(ctx, { ok: true, count: list.length });
+};
+
+function _guessPackage(b) {
+  const cnt = Number(b.performanceCount) || 1;
+  if (b.sourceChannel === 'school' || /校园|学校|学院/.test(b.organization || '')) return 'campus_tour';
+  if (cnt === 1) return 'cultural_tourism';
+  if (cnt >= 3) return 'temple_fair';
+  return 'custom';
+}
+
+module.exports = { list, stats, create, detail, update, remove, transition, listAudits, listPlays, setPlays };
+// ===== FILE: server/src/controllers/attendance.js =====
+'use strict';
+
+/**
+ * src/controllers/attendance.js —— 考勤管理 CRUD
+ * 数据表：AttendanceV1 + LeaveApplication + OvertimeRecord（prisma schema 已定义）
+ */
+const { nanoid } = require('nanoid');
+const prisma = require('../utils/prisma');
+const { success, created, noContent, parsePage, pagedSuccess } = require('../utils/response');
+const { idByCtx, nowMs } = require('../config');
+const { BusinessError } = require('../middleware/error-handler');
+const { audit } = require('../services/audit-service');
+const punchParams = require('../services/punch-params');
+// v20261029i：请假审批联动自动重算工资条（wages/helpers 的考勤/订单聚合口径）
+const hWages = require('./wages/helpers');
+
+// ========== 工具：DB 行 -> API 字段 ==========
+function toApi(row) {
+  if (!row) return null;
+  return {
+    id: row.id,
+    staffId: row.staffId,
+    staffName: row.staffName,
+    attendanceMonth: row.attendanceMonth || '',
+    date: row.attendanceDate ? new Date(row.attendanceDate).toISOString().substring(0, 10) : '',
+    type: row.attendanceType || '',
+    typeText: _typeText(row.attendanceType),
+
+----------------- 第 22 页 -----------------
+    scheduleId: row.scheduleId || '',
+    checkInTime: row.checkInTime ? new Date(row.checkInTime).toISOString() : '',
+    checkOutTime: row.checkOutTime ? new Date(row.checkOutTime).toISOString() : '',
+    workHours: row.workHours ? Number(row.workHours) : 0,
+    overtimeHours: row.overtimeHours ? Number(row.overtimeHours) : 0,
+    locationGps: row.locationGps || '',
+    remark: row.remark || '',
+    approveStatus: row.approveStatus || 'approved',
+    approvedBy: row.approvedBy || '',
+    createdAt: row.createdAt ? new Date(row.createdAt).toISOString() : '',
+    updatedAt: row.updatedAt ? new Date(row.updatedAt).toISOString() : ''
+  };
+}
+
+// v20261003：固定按东八区取日期/月份字符串，避免 UTC 归一导致本地凌晨 0-8 点录入被归到前一天/前一月的跨月边界
+function _cnYMD(d) {
+  const t = d instanceof Date ? d.getTime() : Date.now();
+  return new Date(t + 8 * 3600 * 1000).toISOString().substring(0, 10);
+}
+
+// v20261012：类型映射统一走 services/punch-params（装台/卸台/事故分级新类型与员工端共用一份，避免漂移）
+function _typeText(t) {
+  return punchParams.ATT_TYPE_TEXT[t] || t || '';
+}
+
+function _leaveToApi(row) {
+  if (!row) return null;
+  return {
+    id: row.id,
+    staffId: row.staffId,
+    staffName: row.staffName,
+    leaveType: row.leaveType || '',
+    dateFrom: row.dateFrom ? new Date(row.dateFrom).toISOString().substring(0, 10) : '',
+    dateTo: row.dateTo ? new Date(row.dateTo).toISOString().substring(0, 10) : '',
+    totalDays: row.totalDays ? Number(row.totalDays) : 0,
+    reason: row.reason || '',
+    makeupDate: row.makeupDate ? new Date(row.makeupDate).toISOString().substring(0, 10) : '',
+    approveStatus: row.approveStatus || 'pending',
+    approverName: row.approverName || '',
+    approvedAt: row.approvedAt ? new Date(row.approvedAt).toISOString() : '',
+    rejectReason: row.rejectReason || '',
+    createdAt: row.createdAt ? new Date(row.createdAt).toISOString() : ''
+  };
+}
+
+// ========== 考勤记录 ==========
+const list = async ctx => {
+  const { skip, take, page, pageSize } = parsePage(ctx.query);
+  const where = {};
+  const kw = (ctx.query.keyword || '').trim();
+
+----------------- 第 23 页 -----------------
+  if (kw) where.staffName = { contains: kw };
+  if (ctx.query.staffId) where.staffId = ctx.query.staffId;
+  if (ctx.query.month) where.attendanceMonth = ctx.query.month;
+  if (ctx.query.type) where.attendanceType = ctx.query.type;
+  const [rows, total] = await Promise.all([
+    prisma.attendanceV1.findMany({ where, skip, take, orderBy: { attendanceDate: 'desc' } }),
+    prisma.attendanceV1.count({ where })
+  ]);
+  return pagedSuccess(ctx, rows.map(toApi), total, page, pageSize);
+};
+
+const detail = async ctx => {
+  const row = await prisma.attendanceV1.findUnique({ where: { id: ctx.params.id } });
+  if (!row) throw new BusinessError('NOT_FOUND', '考勤记录不存在');
+  return success(ctx, toApi(row));
+};
+
+const create = async ctx => {
+  const b = ctx.request.body;
+  if (!b.staffId) throw new BusinessError('VALIDATION_ERROR', 'staffId 必填');
+  if (!b.staffName) throw new BusinessError('VALIDATION_ERROR', 'staffName 必填');
+  const month = b.month || (b.date ? String(b.date).substring(0, 7) : _cnYMD(new Date()).substring(0, 7));
+  const attType = b.type || 'full';
+  // 《员工管理条例》第二条：每月事假不超过2次、累计不超过2天；超限须团长特批（overLimitApproved=true）
+  if (attType === 'PL' && b.overLimitApproved !== true) {
+    const rows = await prisma.attendanceV1.findMany({
+      where: { staffId: b.staffId, attendanceMonth: month, attendanceType: 'PL' },
+      select: { id: true }
+    });
+    const existed = b.id ? rows.filter(r => r.id !== b.id).length : rows.length;
+    const usedTimes = existed + 1; // 考勤按天记，1条=1次=1天
+    if (usedTimes > 2) {
+      throw new BusinessError('VALIDATION_ERROR', `${month} 事假已达上限（每月不超过2次且累计不超过2天）；如确有特殊情况，请报团长特批后勾选“超限特批”再提交`);
+    }
+  }
+  // v20261025 同人同日防重：考勤按天一条，重复录入会双算工资（存 UTC 零点口径，用当日范围查询兼容带时间分量的历史行）
+  const attDate = b.date ? new Date(b.date) : new Date(_cnYMD(new Date()) + 'T00:00:00.000Z');
+  const dup = await prisma.attendanceV1.findFirst({
+    where: {
+      staffId: b.staffId,
+      attendanceDate: { gte: attDate, lt: new Date(attDate.getTime() + 86400000) }
+    },
+    select: { attendanceType: true }
+  });
+  if (dup) {
+    throw new BusinessError('CONFLICT', `该员工已有 ${month} 当日考勤记录（类型：${_typeText(dup.attendanceType)}），不能重复录入`);
+  }
+  const data = {
+    id: b.id || idByCtx('att', 12, nanoid),
+    staffId: b.staffId,
+
+----------------- 第 24 页 -----------------
+    staffName: b.staffName,
+    attendanceMonth: month,
+    // 未传日期时按东八区“今天”落库（存为该日 UTC 零点，与显式传 YYYY-MM-DD 的存储口径一致），避免凌晨录入归前一天
+    attendanceDate: attDate,
+    attendanceType: attType,
+    scheduleId: b.scheduleId || null,
+    checkInTime: b.checkInTime ? new Date(b.checkInTime) : null,
+    checkOutTime: b.checkOutTime ? new Date(b.checkOutTime) : null,
+    workHours: b.workHours ? Number(b.workHours) : null,
+    overtimeHours: b.overtimeHours ? Number(b.overtimeHours) : null,
+    locationGps: b.locationGps || null,
+    remark: b.remark || null,
+    approveStatus: b.approveStatus || 'approved',
+    approvedBy: b.approvedBy || (ctx.state.user ? ctx.state.user.username : null),
+    ts: nowMs()
+  };
+  const row = await prisma.attendanceV1.create({ data });
+  try { await audit({ ctx, module: 'attendance', action: 'ATTENDANCE_CREATE', targetId: row.id, detail: { staffId: row.staffId, staffName: row.staffName, attendanceDate: row.attendanceDate, attendanceType: row.attendanceType } }); } catch (_) {}
+  return created(ctx, toApi(row));
+};
+
+const update = async ctx => {
+  const b = ctx.request.body;
+  const exists = await prisma.attendanceV1.findUnique({ where: { id: ctx.params.id } });
+  if (!exists) throw new BusinessError('NOT_FOUND', '考勤记录不存在');
+  // v20261025：支持修改日期（重算 attendanceMonth，口径与 create 一致取 YYYY-MM）
+  let newDate = null;
+  let newMonth = exists.attendanceMonth;
+  if (b.date !== undefined && b.date !== null && b.date !== '') {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(String(b.date))) throw new BusinessError('VALIDATION_ERROR', '日期格式应为 YYYY-MM-DD');
+    newDate = new Date(b.date + 'T00:00:00.000Z');
+    if (isNaN(newDate.getTime())) throw new BusinessError('VALIDATION_ERROR', '日期不合法');
+    newMonth = String(b.date).substring(0, 7);
+  }
+  // v20261025：改日期 → 同人同日查重（排除自身）
+  if (newDate) {
+    const dup = await prisma.attendanceV1.findFirst({
+      where: {
+        id: { not: exists.id },
+        staffId: exists.staffId,
+        attendanceDate: { gte: newDate, lt: new Date(newDate.getTime() + 86400000) }
+      },
+      select: { attendanceType: true }
+    });
+    if (dup) {
+      throw new BusinessError('CONFLICT', `该员工已有 ${newMonth} 当日考勤记录（类型：${_typeText(dup.attendanceType)}），不能重复录入`);
+    }
+  }
+  // 修改为事假（或事假记录跨月移动）时校验月度上限（本条记录本身不计入）
+  const monthChanged = !!(newDate && newMonth !== exists.attendanceMonth);
+
+----------------- 第 25 页 -----------------
+  const targetType = b.type || exists.attendanceType;
+  if (targetType === 'PL' && b.overLimitApproved !== true && (exists.attendanceType !== 'PL' || monthChanged)) {
+    const cnt = await prisma.attendanceV1.count({
+      where: { id: { not: exists.id }, staffId: exists.staffId, attendanceMonth: newMonth, attendanceType: 'PL' }
+    });
+    if (cnt + 1 > 2) {
+      throw new BusinessError('VALIDATION_ERROR', `${newMonth} 事假已达上限（每月不超过2次且累计不超过2天）；如确有特殊情况，请报团长特批后勾选“超限特批”再提交`);
+    }
+  }
+  const data = {};
+  if (b.type) data.attendanceType = b.type;
+  if (newDate) {
+    data.attendanceDate = newDate;
+    data.attendanceMonth = newMonth;
+  }
+  if (b.checkInTime) data.checkInTime = new Date(b.checkInTime);
+  if (b.checkOutTime) data.checkOutTime = new Date(b.checkOutTime);
+  if (b.workHours !== undefined) data.workHours = b.workHours ? Number(b.workHours) : null;
+  if (b.overtimeHours !== undefined) data.overtimeHours = b.overtimeHours ? Number(b.overtimeHours) : null;
+  if (b.remark !== undefined) data.remark = b.remark;
+  if (b.approveStatus) data.approveStatus = b.approveStatus;
+  const row = await prisma.attendanceV1.update({ where: { id: ctx.params.id }, data });
+  try { await audit({ ctx, module: 'attendance', action: 'ATTENDANCE_UPDATE', targetId: row.id, detail: { fields: Object.keys(data) } }); } catch (_) {}
+  return success(ctx, toApi(row));
+};
+
+const remove = async ctx => {
+  const row = await prisma.attendanceV1.delete({ where: { id: ctx.params.id } });
+  try { await audit({ ctx, module: 'attendance', action: 'ATTENDANCE_DELETE', targetId: ctx.params.id, detail: { staffId: row.staffId, staffName: row.staffName } }); } catch (_) {}
+  return noContent(ctx);
+};
+
+// ========== 请假申请 ==========
+const leaveList = async ctx => {
+  const { skip, take, page, pageSize } = parsePage(ctx.query);
+  const where = {};
+  const kw = (ctx.query.keyword || '').trim();
+  if (kw) where.staffName = { contains: kw };
+  if (ctx.query.staffId) where.staffId = ctx.query.staffId;
+  if (ctx.query.status) where.approveStatus = ctx.query.status;
+  const [rows, total] = await Promise.all([
+    prisma.leaveApplication.findMany({ where, skip, take, orderBy: { createdAt: 'desc' } }),
+    prisma.leaveApplication.count({ where })
+  ]);
+  return pagedSuccess(ctx, rows.map(_leaveToApi), total, page, pageSize);
+};
+
+const leaveCreate = async ctx => {
+  const b = ctx.request.body;
+  if (!b.staffId) throw new BusinessError('VALIDATION_ERROR', 'staffId 必填');
+
+----------------- 第 26 页 -----------------
+  if (!b.staffName) throw new BusinessError('VALIDATION_ERROR', 'staffName 必填');
+  if (!b.leaveType) throw new BusinessError('VALIDATION_ERROR', 'leaveType 必填');
+  if (!b.reason) throw new BusinessError('VALIDATION_ERROR', 'reason 必填');
+  // 未传开始日期时按东八区“今天”；月份归属同样按东八区取，避免凌晨申请归前一月的跨月边界
+  const dateFrom = b.dateFrom ? new Date(b.dateFrom) : new Date(_cnYMD(new Date()) + 'T00:00:00.000Z');
+  const month = b.dateFrom ? String(b.dateFrom).substring(0, 7) : _cnYMD(new Date()).substring(0, 7);
+  const thisDays = b.totalDays ? Number(b.totalDays) : 1;
+  // 《员工管理条例》第二条：每月事假不超过2次、累计不超过2天；超限须团长特批（specialApproval=true）
+  if (b.leaveType === 'PL' && b.specialApproval !== true) {
+    const monthStart = new Date(Date.UTC(Number(month.substring(0, 4)), Number(month.substring(5, 7)) - 1, 1));
+    const monthEnd = new Date(Date.UTC(Number(month.substring(0, 4)), Number(month.substring(5, 7)), 1));
+    const rows = await prisma.leaveApplication.findMany({
+      where: {
+        staffId: b.staffId,
+        leaveType: 'PL',
+        approveStatus: { in: ['pending', 'approved'] },
+        dateFrom: { gte: monthStart, lt: monthEnd }
+      },
+      select: { id: true, totalDays: true }
+    });
+    const existed = b.id ? rows.filter(r => r.id !== b.id) : rows;
+    const usedTimes = existed.length + 1;
+    const usedDays = existed.reduce((s, r) => s + (Number(r.totalDays) || 0), 0) + thisDays;
+    if (usedTimes > 2 || usedDays > 2) {
+      throw new BusinessError('VALIDATION_ERROR', `${month} 事假已达上限（每月不超过2次且累计不超过2天，当前申请后为${usedTimes}次/${Math.round(usedDays * 100) / 100}天）；如确有重病、婚丧等特殊情况，请报团长特批后勾选“超限特批”再提交`);
+    }
+  }
+  const data = {
+    id: b.id || idByCtx('leave', 12, nanoid),
+    staffId: b.staffId,
+    staffName: b.staffName,
+    leaveType: b.leaveType,
+    dateFrom,
+    dateTo: b.dateTo ? new Date(b.dateTo) : new Date(),
+    totalDays: thisDays,
+    totalHours: b.totalHours ? Number(b.totalHours) : null,
+    reason: b.reason,
+    attachmentUrls: b.attachmentUrls || null,
+    approveStatus: 'pending',
+    ts: nowMs()
+  };
+  const row = await prisma.leaveApplication.create({ data });
+  try { await audit({ ctx, module: 'attendance', action: 'LEAVE_CREATE', targetId: row.id, detail: { staffId: row.staffId, leaveType: row.leaveType, totalDays: Number(row.totalDays) || null } }); } catch (_) {}
+  return created(ctx, _leaveToApi(row));
+};
+
+// v20261029f：审批通过自动同步考勤（根因修复：此前审批只改状态，考勤表无请假行，工资聚合只看考勤 → 请假不扣款）
+// 规则：批准 → 按请假区间逐日生成 attendanceType=leaveType 的考勤行（remark 前缀 请假#单号，可识别可回滚）；
+//       当日已有其他考勤行（人工记录/补假行）则跳过不覆盖；驳回/撤回 → 删除本单同步的考勤行。
+const _leaveSyncPrefix = '请假#';
+
+----------------- 第 27 页 -----------------
+
+const _syncLeaveAttendance = async (row) => {
+  if (row.approveStatus === 'approved') {
+    const from = row.dateFrom ? new Date(row.dateFrom) : null;
+    const to = row.dateTo ? new Date(row.dateTo) : from;
+    if (!from || isNaN(from.getTime())) return;
+    const start = new Date(Date.UTC(from.getUTCFullYear(), from.getUTCMonth(), from.getUTCDate()));
+    const end = to && !isNaN(to.getTime()) ? new Date(Date.UTC(to.getUTCFullYear(), to.getUTCMonth(), to.getUTCDate())) : start;
+    let created = 0, skipped = 0;
+    for (let d = new Date(start); d <= end && created + skipped < 31; d.setUTCDate(d.getUTCDate() + 1)) {
+      const day = new Date(d.getTime());
+      // 先清本单旧同步行（幂等 + 支持改期/改类型后重新审批）
+      await prisma.attendanceV1.deleteMany({ where: { staffId: row.staffId, attendanceDate: day, remark: { startsWith: _leaveSyncPrefix + row.id } } });
+      const dup = await prisma.attendanceV1.findFirst({ where: { staffId: row.staffId, attendanceDate: day } });
+      if (dup) { skipped += 1; continue; }
+      await prisma.attendanceV1.create({
+        data: {
+          id: idByCtx('att', 12, nanoid),
+          staffId: row.staffId,
+          staffName: row.staffName,
+          attendanceMonth: day.toISOString().substring(0, 7),
+          attendanceDate: day,
+          attendanceType: row.leaveType,
+          remark: _leaveSyncPrefix + row.id + '（' + (row.leaveType || '') + ' ' + day.toISOString().substring(0, 10) + '）',
+          approveStatus: 'approved',
+          approvedBy: row.approverName || null,
+          ts: nowMs()
+        }
+      });
+      created += 1;
+    }
+    return { created, skipped };
+  }
+  if (row.approveStatus === 'rejected' || row.approveStatus === 'cancelled') {
+    await prisma.attendanceV1.deleteMany({ where: { staffId: row.staffId, remark: { startsWith: _leaveSyncPrefix + row.id } } });
+  }
+  return null;
+};
+
+const leaveApprove = async ctx => {
+  const b = ctx.request.body;
+  const exists = await prisma.leaveApplication.findUnique({ where: { id: ctx.params.id } });
+  if (!exists) throw new BusinessError('NOT_FOUND', '请假申请不存在');
+  // v20261017f：员工已撤回的请假单不允许再审批（避免管理侧列表残留导致误批）
+  if (exists.approveStatus === 'cancelled') throw new BusinessError('VALIDATION_ERROR', '该请假单已被申请人撤回，不能审批');
+  const row = await prisma.leaveApplication.update({
+    where: { id: ctx.params.id },
+    data: {
+      approveStatus: b.status || 'approved',
+      approverId: ctx.state.user ? (ctx.state.user.sub || null) : null,
+
+----------------- 第 28 页 -----------------
+      approverName: ctx.state.user ? ctx.state.user.username : null,
+      approvedAt: new Date(),
+      rejectReason: b.rejectReason || null
+    }
+  });
+  try { await audit({ ctx, module: 'attendance', action: 'LEAVE_APPROVE', targetId: row.id, detail: { staffId: row.staffId, status: row.approveStatus } }); } catch (_) {}
+  // v20261029f：审批结果同步考勤行（失败不阻断审批，仅记录日志）
+  let syncInfo = null;
+  try { syncInfo = await _syncLeaveAttendance(row); } catch (e) { syncInfo = { error: e.message }; }
+  // v20261029i：审批通过/驳回 → 自动重算该员工受影响月份的工资条（口径与 recalc-leave-1029f 完全一致）
+  // 通过 → 同步扣减；驳回 → 考勤行已删，重算恢复；失败不阻断审批，仅记录 recalcError
+  try {
+    if (row.approveStatus === 'approved' || row.approveStatus === 'rejected') {
+      const mSet = new Set();
+      for (const d of [row.dateFrom, row.dateTo]) { if (d && !isNaN(new Date(d).getTime())) mSet.add(new Date(d).toISOString().substring(0, 7)); }
+      const recalcOut = [];
+      for (const mo of mSet) {
+        const mod = require('./wages/leave-recalc.js');
+        recalcOut.push(await mod.recalcLeaveWages(prisma, hWages, { month: mo, staffIds: [row.staffId] }));
+      }
+      if (syncInfo) syncInfo.recalc = recalcOut; else syncInfo = { recalc: recalcOut };
+    }
+  } catch (e) { syncInfo = Object.assign(syncInfo || {}, { recalcError: e.message }); }
+  return success(ctx, Object.assign(_leaveToApi(row), syncInfo ? { attendanceSync: syncInfo } : {}));
+};
+
+// v20261029h 管理端编辑请假单：可改类型/起止日期/天数/事由；已批准单编辑后重置为待审批，
+// 并清除旧考勤同步行（重新批准时按新日期自动重建，见 _syncLeaveAttendance）
+const leaveUpdate = async ctx => {
+  const b = ctx.request.body || {};
+  const exists = await prisma.leaveApplication.findUnique({ where: { id: ctx.params.id } });
+  if (!exists) throw new BusinessError('NOT_FOUND', '请假申请不存在');
+  if (exists.approveStatus === 'cancelled') throw new BusinessError('VALIDATION_ERROR', '已撤回的请假单不能编辑，请删除后重新申请');
+  const data = {};
+  if (b.leaveType != null) data.leaveType = String(b.leaveType).trim();
+  if (b.dateFrom != null && b.dateFrom !== '') data.dateFrom = new Date(b.dateFrom + 'T00:00:00.000Z');
+  if (b.dateTo != null && b.dateTo !== '') data.dateTo = new Date(b.dateTo + 'T00:00:00.000Z');
+  if (b.totalDays != null) data.totalDays = Number(b.totalDays) || 1;
+  if (b.reason != null) data.reason = String(b.reason).trim();
+  if (!Object.keys(data).length) throw new BusinessError('VALIDATION_ERROR', '无可更新字段');
+  if (data.dateFrom && isNaN(data.dateFrom.getTime())) throw new BusinessError('VALIDATION_ERROR', '开始日期格式错误');
+  if (data.dateTo && isNaN(data.dateTo.getTime())) throw new BusinessError('VALIDATION_ERROR', '结束日期格式错误');
+  const f = data.dateFrom || exists.dateFrom;
+  const t = data.dateTo || exists.dateTo;
+  if (f && t && new Date(t).getTime() < new Date(f).getTime()) throw new BusinessError('VALIDATION_ERROR', '结束日期不能早于开始日期');
+  const wasApproved = exists.approveStatus === 'approved';
+  if (wasApproved) {
+    // 已批准单被编辑 → 重新走审批流（清审批人/时间，考勤同步行随之清除）
+    data.approveStatus = 'pending';
+    data.approverId = null;
+
+----------------- 第 29 页 -----------------
+    data.approverName = null;
+    data.approvedAt = null;
+    data.rejectReason = null;
+  }
+  const row = await prisma.leaveApplication.update({ where: { id: exists.id }, data });
+  try { await audit({ ctx, module: 'attendance', action: 'LEAVE_UPDATE', targetId: row.id, detail: { staffId: row.staffId, before: { type: exists.leaveType, from: exists.dateFrom, to: exists.dateTo, days: exists.totalDays }, after: { type: row.leaveType, from: row.dateFrom, to: row.dateTo, days: row.totalDays }, reapprove: wasApproved } }); } catch (_) {}
+  let syncInfo = null;
+  if (wasApproved) {
+    try {
+      const r = await prisma.attendanceV1.deleteMany({ where: { staffId: exists.staffId, remark: { startsWith: _leaveSyncPrefix + exists.id } } });
+      syncInfo = { attendanceCleared: r.count, note: '已批准假条被编辑，考勤同步行已清除，待重新批准后按新日期重建' };
+    } catch (e) { syncInfo = { error: e.message }; }
+  }
+  return success(ctx, Object.assign(_leaveToApi(row), syncInfo ? { attendanceSync: syncInfo } : {}));
+};
+
+// v20261017g：删除请假单（仅限已驳回/已撤回，供 E2E 测试数据自动清理及日常纠错）
+const leaveRemove = async ctx => {
+  const exists = await prisma.leaveApplication.findUnique({ where: { id: ctx.params.id } });
+  if (!exists) throw new BusinessError('NOT_FOUND', '请假申请不存在');
+  if (['rejected', 'cancelled'].indexOf(exists.approveStatus) < 0) {
+    throw new BusinessError('VALIDATION_ERROR', '仅已驳回/已撤回的请假单可删除');
+  }
+  await prisma.leaveApplication.delete({ where: { id: exists.id } });
+  try { await audit({ ctx, module: 'attendance', action: 'LEAVE_DELETE', targetId: exists.id, detail: { staffId: exists.staffId, status: exists.approveStatus, reason: exists.reason } }); } catch (_) {}
+  return success(ctx, { id: exists.id });
+};
+
+// ========== 补假（v20261028b）==========
+// 已批准的请假单可安排补假日期：自动生成一条 attendanceType=full 的出勤考勤（按出勤计薪，
+// 员工补上班一天拿一天天工资，弥补请假扣款；请假记录与扣款口径不变）。
+// 幂等：重复调用=改期（先删旧补假考勤再建新）；leaveMakeupCancel 取消补假并删考勤。
+const _makeupRemarkPrefix = '补假#';
+
+const leaveMakeup = async ctx => {
+  const b = ctx.request.body;
+  const exists = await prisma.leaveApplication.findUnique({ where: { id: ctx.params.id } });
+  if (!exists) throw new BusinessError('NOT_FOUND', '请假申请不存在');
+  if (exists.approveStatus !== 'approved') throw new BusinessError('VALIDATION_ERROR', '仅已批准的请假单可安排补假');
+  if (!b.makeupDate || !/^\d{4}-\d{2}-\d{2}$/.test(String(b.makeupDate))) throw new BusinessError('VALIDATION_ERROR', '补假日期格式应为 YYYY-MM-DD');
+  const makeupDay = new Date(String(b.makeupDate) + 'T00:00:00.000Z');
+  if (isNaN(makeupDay.getTime())) throw new BusinessError('VALIDATION_ERROR', '补假日期无效');
+  const dateFrom = exists.dateFrom ? new Date(exists.dateFrom).toISOString().substring(0, 10) : '';
+  const dateTo = exists.dateTo ? new Date(exists.dateTo).toISOString().substring(0, 10) : '';
+  // 改期：删除旧补假考勤（带补假#前缀防误删人工记录）
+  if (exists.makeupAttId) {
+    await prisma.attendanceV1.deleteMany({ where: { id: exists.makeupAttId, remark: { startsWith: _makeupRemarkPrefix } } });
+  }
+  // 同人同日防重：补假目标日已有其他考勤记录时拒绝（避免双份计薪）
+  const dup = await prisma.attendanceV1.findFirst({ where: { staffId: exists.staffId, attendanceDate: makeupDay, id: { not: exists.makeupAttId || '' } } });
+
+----------------- 第 30 页 -----------------
+  if (dup) throw new BusinessError('CONFLICT', '该员工 ' + String(b.makeupDate) + ' 已有考勤记录（类型：' + dup.attendanceType + '），请选择其他补假日期');
+  const att = await prisma.attendanceV1.create({
+    data: {
+      id: idByCtx('att', 12, nanoid),
+      staffId: exists.staffId,
+      staffName: exists.staffName,
+      attendanceMonth: String(b.makeupDate).substring(0, 7),
+      attendanceDate: makeupDay,
+      attendanceType: 'full',
+      remark: _makeupRemarkPrefix + exists.id + '（原请假 ' + dateFrom + '~' + dateTo + '）',
+      approveStatus: 'approved',
+      approvedBy: ctx.state.user ? (ctx.state.user.username || null) : null,
+      ts: nowMs()
+    }
+  });
+  const row = await prisma.leaveApplication.update({
+    where: { id: exists.id },
+    data: { makeupDate: makeupDay, makeupAttId: att.id }
+  });
+  try { await audit({ ctx, module: 'attendance', action: 'LEAVE_MAKEUP', targetId: row.id, detail: { staffId: row.staffId, makeupDate: String(b.makeupDate), attId: att.id } }); } catch (_) {}
+  return success(ctx, _leaveToApi(row));
+};
+
+// 取消补假：删除补假考勤并清空补假日期（请假单恢复为未安排补假状态）
+const leaveMakeupCancel = async ctx => {
+  const exists = await prisma.leaveApplication.findUnique({ where: { id: ctx.params.id } });
+  if (!exists) throw new BusinessError('NOT_FOUND', '请假申请不存在');
+  if (!exists.makeupDate && !exists.makeupAttId) throw new BusinessError('VALIDATION_ERROR', '该请假单未安排补假');
+  if (exists.makeupAttId) {
+    await prisma.attendanceV1.deleteMany({ where: { id: exists.makeupAttId, remark: { startsWith: _makeupRemarkPrefix } } });
+  }
+  const row = await prisma.leaveApplication.update({
+    where: { id: exists.id },
+    data: { makeupDate: null, makeupAttId: null }
+  });
+  try { await audit({ ctx, module: 'attendance', action: 'LEAVE_MAKEUP_CANCEL', targetId: row.id, detail: { staffId: row.staffId } }); } catch (_) {}
+  return success(ctx, _leaveToApi(row));
+};
+
+// ========== 统计 ==========
+const stats = async ctx => {
+  const month = ctx.query.month || _cnYMD(new Date()).substring(0, 7);
+  const where = { attendanceMonth: month };
+  const [total, types] = await Promise.all([
+    prisma.attendanceV1.count({ where }),
+    prisma.attendanceV1.groupBy({ by: ['attendanceType'], where, _count: true })
+  ]);
+  const pendingLeaves = await prisma.leaveApplication.count({ where: { approveStatus: 'pending' } });
+  const typeMap = {};
+  types.forEach(function (t) { typeMap[t.attendanceType] = t._count; });
+
+----------------- 第 31 页 -----------------
+                '选择「应用」→「将此站点作为应用安装」',
+                '确认应用名称',
+                '点击「安装」按钮'
+            ],
+            safari: [
+                '点击菜单栏「文件」',
+                '选择「添加到主屏幕」',
+                '确认名称后点击「添加」'
+            ],
+            firefox: [
+                '点击地址栏左侧「⋮」图标',
+                '选择「将本站添加到桌面」'
+            ],
+            other: [
+                '请查看浏览器菜单中的「创建快捷方式」或「添加到桌面」选项'
+            ]
+        };
+        return steps[browser] || steps.other;
+    }
+
+    // 创建提示弹窗 DOM
+    function createPromptDOM() {
+        var browser = getBrowser();
+        var steps = getSteps(browser);
+        var isMobile = /Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini/i.test(navigator.userAgent);
+
+        var overlay = document.createElement('div');
+        overlay.id = 'shortcutPromptOverlay';
+        overlay.style.cssText = [
+            'position:fixed', 'top:0', 'left:0', 'width:100%', 'height:100%',
+            'background:rgba(0,0,0,0.5)', 'z-index:99999', 'display:flex',
+            'align-items:center', 'justify-content:center', 'opacity:0',
+            'transition:opacity 0.3s ease'
+        ].join(';');
+
+        var modal = document.createElement('div');
+        modal.style.cssText = [
+            'background:#fff', 'border-radius:12px', 'padding:24px',
+            'max-width:400px', 'width:90%', 'box-shadow:0 8px 32px rgba(0,0,0,0.2)',
+            'transform:scale(0.9)', 'transition:transform 0.3s ease'
+        ].join(';');
+
+        var stepsHtml = steps.map(function(s, i) {
+            return '<div style="display:flex;align-items:center;margin:10px 0;font-size:14px;color:#555">' +
+                '<span style="background:#722F37;color:#fff;width:20px;height:20px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;font-size:12px;margin-right:10px;flex-shrink:0">' + (i+1) + '</span>' +
+                '<span>' + s + '</span>' +
+                '</div>';
+        }).join('');
+
+        modal.innerHTML = [
+
+----------------- 第 32 页 -----------------
+            '<div style="text-align:center;margin-bottom:20px">',
+            '  <div style="font-size:48px;margin-bottom:8px">📱</div>',
+            '  <h3 style="margin:0;font-size:18px;color:#333">添加到桌面，一键直达</h3>',
+            '  <p style="margin:8px 0 0;font-size:13px;color:#888">创建快捷方式后，无需打开浏览器输入网址</p>',
+            '</div>',
+            '<div style="background:#f8f9fa;border-radius:8px;padding:16px;margin-bottom:20px">',
+            '  <div style="font-size:12px;color:#722F37;font-weight:bold;margin-bottom:8px">操作步骤（' + (isMobile ? '手机' : '电脑') + '）：</div>',
+            stepsHtml,
+            '</div>',
+            '<div style="display:flex;gap:10px">',
+            '  <button id="shortcutCreateBtn" style="flex:1;padding:12px;background:#722F37;color:#fff;border:none;border-radius:6px;font-size:14px;cursor:pointer;font-weight:bold">我已创建</button>',
+            '  <button id="shortcutCloseBtn" style="flex:1;padding:12px;background:#f0f0f0;color:#666;border:none;border-radius:6px;font-size:14px;cursor:pointer">暂不提示</button>',
+            '</div>'
+        ].join('');
+
+        overlay.appendChild(modal);
+        return overlay;
+    }
+
+    // 埋点统计
+    function trackEvent(eventName, props) {
+        if (typeof window.QAXQJT_ANALYTICS !== 'undefined') {
+            window.QAXQJT_ANALYTICS.track(eventName, props);
+        }
+    }
+
+    // 显示弹窗
+    function showPrompt() {
+        if (isMarked()) return;
+        if (document.getElementById('shortcutPromptOverlay')) return;
+
+        var overlay = createPromptDOM();
+        document.body.appendChild(overlay);
+
+        // 埋点：弹窗展示
+        trackEvent('shortcut_prompt_show', {
+            browser: getBrowser(),
+            isMobile: /Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini/i.test(navigator.userAgent)
+        });
+
+        // 动画显示
+        setTimeout(function() {
+            overlay.style.opacity = '1';
+            overlay.firstChild.style.transform = 'scale(1)';
+        }, 50);
+
+        // 绑定事件
+        document.getElementById('shortcutCreateBtn').addEventListener('click', function() {
+            // 埋点：确认创建
+            trackEvent('shortcut_prompt_confirm', { browser: getBrowser() });
+
+----------------- 第 33 页 -----------------
+            setMark(STORAGE_KEY);
+            closePrompt(overlay);
+        });
+
+        document.getElementById('shortcutCloseBtn').addEventListener('click', function() {
+            // 埋点：暂不提示
+            trackEvent('shortcut_prompt_dismiss', { browser: getBrowser() });
+            setMark(STORAGE_CLOSED_KEY);
+            closePrompt(overlay);
+        });
+
+        // 点击遮罩层关闭（不标记，下次还会提示）
+        overlay.addEventListener('click', function(e) {
+            if (e.target === overlay) {
+                // 埋点：遮罩关闭
+                trackEvent('shortcut_prompt_close_overlay', { browser: getBrowser() });
+                closePrompt(overlay);
+            }
+        });
+    }
+
+    // 关闭弹窗
+    function closePrompt(overlay) {
+        overlay.style.opacity = '0';
+        overlay.firstChild.style.transform = 'scale(0.9)';
+        setTimeout(function() {
+            if (overlay.parentNode) {
+                overlay.parentNode.removeChild(overlay);
+            }
+        }, 300);
+    }
+
+    // 页面加载完成后延迟显示
+    if (document.readyState === 'loading') {
+        document.addEventListener('DOMContentLoaded', function() {
+            setTimeout(showPrompt, PROMPT_DELAY);
+        });
+    } else {
+        setTimeout(showPrompt, PROMPT_DELAY);
+    }
+})();
+// ===== FILE: js/site-assets.js =====
+/* ==========================================================================
+ * js/site-assets.js —— 站点图片位投放层（v20260929a）
+ * 数据来源：GET /v1/site-assets/public（无鉴权，返回 {map:{key:url}}）
+ * 用法：元素上加 data-asset-key="site.xxx"（<img>）或 data-asset-key-bg="site.xxx"（背景图容器）
+ * 原则：无投放值或接口失败时保留页面默认图；favicon 用 key=site.global.favicon。
+ * ========================================================================== */
+(function (global) {
+  'use strict';
+
+----------------- 第 34 页 -----------------
+
+  var CACHE_KEY = 'qaxqjt_site_assets_v1';
+  var CACHE_TTL = 5 * 60 * 1000; // 5 分钟
+
+  function apiBase() {
+    if (global.__QAXQJT_API_BASE__ && typeof global.__QAXQJT_API_BASE__ === 'string') {
+      return global.__QAXQJT_API_BASE__.replace(/\/+$/, '');
+    }
+    try {
+      var s = global.localStorage && global.localStorage.getItem('qaxqjt_api_base_url');
+      if (s) return String(s).replace(/\/+$/, '');
+    } catch (_) {}
+    // 同源相对：生产 HTTP / EdgeOne HTTPS / 本地预览均自动适配，避免硬编码协议导致 ERR_CONNECTION_REFUSED
+    return (global.location && global.location.origin) ? global.location.origin : '';
+  }
+
+  function fetchMap() {
+    try {
+      var raw = global.sessionStorage && global.sessionStorage.getItem(CACHE_KEY);
+      if (raw) {
+        var c = JSON.parse(raw);
+        if (c && c.t && (Date.now() - c.t) < CACHE_TTL && c.map) return Promise.resolve(c.map);
+      }
+    } catch (_) {}
+    var url = apiBase() + '/v1/site-assets/public';
+    return fetch(url, { credentials: 'omit' }).then(function (r) {
+      if (!r.ok) throw new Error('http-' + r.status);
+      return r.json();
+    }).then(function (j) {
+      var map = (j && j.data && j.data.map) || (j && j.map) || {};
+      try { global.sessionStorage && global.sessionStorage.setItem(CACHE_KEY, JSON.stringify({ t: Date.now(), map: map })); } catch (_) {}
+      return map;
+    }).catch(function () { return {}; });
+  }
+
+  function quoteUrl(u) { return "'" + String(u).replace(/\\/g, '\\\\').replace(/'/g, "\\'") + "'"; }
+
+  function applyMap(map) {
+    if (!map) return;
+    // 1) <img data-asset-key>
+    var imgs = document.querySelectorAll('img[data-asset-key]');
+    for (var i = 0; i < imgs.length; i++) {
+      var u = map[imgs[i].getAttribute('data-asset-key')];
+      if (u) imgs[i].src = u;
+    }
+    // 2) [data-asset-key-bg] 背景图（保留原有渐变层，仅替换 url(...) 部分）
+    var bgs = document.querySelectorAll('[data-asset-key-bg]');
+    for (var j = 0; j < bgs.length; j++) {
+      var el = bgs[j];
+      var u2 = map[el.getAttribute('data-asset-key-bg')];
+
+----------------- 第 35 页 -----------------
+      if (!u2) continue;
+      var cur = (el.style && el.style.backgroundImage) || '';
+      var nu = 'url(' + quoteUrl(u2) + ')';
+      if (/url\((['"]?)[\s\S]*?\1\)/.test(cur)) {
+        el.style.backgroundImage = cur.replace(/url\((['"]?)[\s\S]*?\1\)/, nu);
+      } else {
+        el.style.backgroundImage = (cur ? cur + ', ' : '') + nu;
+      }
+    }
+    // 3) favicon
+    var fv = map['site.global.favicon'];
+    if (fv) {
+      var link = document.querySelector('link[rel="icon"]');
+      if (link) link.href = fv;
+    }
+    // 4) [data-asset-text] 纯文本位（如客服微信号/公众号名，site.text.*）
+    var txts = document.querySelectorAll('[data-asset-text]');
+    for (var k = 0; k < txts.length; k++) {
+      var tv = map[txts[k].getAttribute('data-asset-text')];
+      if (tv) txts[k].textContent = tv;
+    }
+    // 5) [data-asset-html] 富文本位（后台官网内容-页面文案编辑的 HTML 块，如 site.text.home_advantages）
+    //    仅非空投放值生效；空值/无值保留页面默认标记
+    var htm = document.querySelectorAll('[data-asset-html]');
+    for (var h = 0; h < htm.length; h++) {
+      var hv = map[htm[h].getAttribute('data-asset-html')];
+      if (hv) {
+        htm[h].innerHTML = hv;
+        // 剥除后台模板自带的分页标记属性（仅管理端语义，避免前台组件误消费）
+        var pg = htm[h].querySelectorAll('[data-paginate],[data-page-size]');
+        for (var p = 0; p < pg.length; p++) {
+          try { pg[p].removeAttribute('data-paginate'); pg[p].removeAttribute('data-page-size'); } catch (_pe) {}
+        }
+      }
+    }
+  }
+
+  function boot() { fetchMap().then(applyMap); }
+
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', boot);
+  } else {
+    boot();
+  }
+
+  global.QAXSiteAssets = {
+    refresh: function () { try { global.sessionStorage && global.sessionStorage.removeItem(CACHE_KEY); } catch (_) {} return fetchMap().then(applyMap); },
+    getMap: fetchMap
+  };
+})(window);
+
+----------------- 第 36 页 -----------------
+// ===== FILE: js/tooltip.js =====
+/**
+ * js/tooltip.js —— 全站统一悬停提示（Tooltip）组件 v20261010a
+ * 自包含：自带样式注入，无需改 CSS；事件委托，兼容动态渲染内容。
+ *
+ * 行为：
+ *  - 提示来源优先级：data-tip > title（title 会被转移到 data-tip，抑制浏览器原生提示）
+ *  - 桌面端：悬停 350ms 后显示，移开/点击/滚动立即隐藏
+ *  - 移动端：长按 500ms 显示，松手/滑动/点别处隐藏；不拦截正常点按
+ *  - 位置：默认元素上方居中，空间不足自动翻转到下方，水平方向钳制在视口内
+ *  - 跳过 [data-no-tip]；空提示不显示
+ */
+(function () {
+  'use strict';
+  if (window.__QAX_TIP_V1__) return;
+  window.__QAX_TIP_V1__ = true;
+
+  var SHOW_DELAY = 350;      // 桌面悬停延迟
+  var LONG_PRESS = 500;      // 移动端长按时长
+  var GAP = 8;               // 与目标元素间距
+  var EDGE = 8;              // 距视口边缘最小距离
+
+  /* ---------- 样式注入 ---------- */
+  var css = ''
+    + '.qax-tip{position:fixed;z-index:2147483000;max-width:260px;padding:7px 12px;'
+    + 'background:rgba(40,24,12,.94);color:#fdf8ee;font-size:12px;line-height:1.55;'
+    + 'border-radius:8px;box-shadow:0 4px 14px rgba(0,0,0,.25);pointer-events:none;'
+    + 'opacity:0;transform:translateY(3px);transition:opacity .15s ease,transform .15s ease;'
+    + 'word-break:break-word;text-align:center;font-family:"Microsoft YaHei","PingFang SC",sans-serif;}'
+    + '.qax-tip.show{opacity:1;transform:translateY(0);}'
+    + '.qax-tip::after{content:"";position:absolute;left:50%;margin-left:-5px;border:5px solid transparent;}'
+    + '.qax-tip.below::after{top:-10px;border-bottom-color:rgba(40,24,12,.94);}'
+    + '.qax-tip.above::after{bottom:-10px;border-top-color:rgba(40,24,12,.94);}';
+
+  function injectStyle() {
+    if (document.getElementById('qax-tip-style')) return;
+    var st = document.createElement('style');
+    st.id = 'qax-tip-style';
+    st.textContent = css;
+    (document.head || document.documentElement).appendChild(st);
+  }
+
+  /* ---------- 提示元素 ---------- */
+  var tipEl = null;
+  function ensureTip() {
+    if (tipEl) return tipEl;
+    tipEl = document.createElement('div');
+    tipEl.className = 'qax-tip';
+    tipEl.setAttribute('role', 'tooltip');
+    document.body.appendChild(tipEl);
+
+----------------- 第 37 页 -----------------
+    return tipEl;
+  }
+
+  /* ---------- title -> data-tip 转移（抑制原生提示） ---------- */
+  function migrate(el) {
+    if (!el || el.nodeType !== 1) return;
+    if (el.hasAttribute('data-no-tip')) { el.removeAttribute('title'); return; }
+    var t = el.getAttribute('title');
+    if (t && !el.getAttribute('data-tip')) el.setAttribute('data-tip', t);
+    if (t) el.removeAttribute('title');
+  }
+  function migrateAll(root) {
+    var list = root.querySelectorAll('[title]');
+    for (var i = 0; i < list.length; i++) migrate(list[i]);
+  }
+
+  /* ---------- 查找触发元素 ---------- */
+  /* 显式提示源 + 可交互元素（自动派生提示文字） */
+  var SELECTOR = '[data-tip],[title],button,a[href],[onclick],[role="button"],.btn,.page-btn,.tab-btn,.admin-menu-item,input,select,textarea';
+  function findTrigger(target) {
+    var el = target;
+    while (el && el !== document.body) {
+      if (el.nodeType === 1 && el.matches && el.matches(SELECTOR)) return el;
+      el = el.parentElement;
+    }
+    return null;
+  }
+
+  /* 无 title/data-tip 时，从元素自身内容派生提示文字 */
+  var SYM_MAP = { '×': '关闭', '✕': '关闭', '↻': '刷新', '↺': '重置', '⟳': '刷新', '‹': '上一页', '›': '下一页', '▼': '展开 / 收起', '▶': '展开', '👁': '查看详情', '✏️': '编辑', '🗑': '删除', '🗑️': '删除' };
+  function autoText(el) {
+    var t = (el.getAttribute('aria-label') || '').replace(/^\s+|\s+$/g, '');
+    if (t) return t;
+    var tag = el.tagName;
+    if (tag === 'INPUT' || tag === 'TEXTAREA') {
+      t = (el.getAttribute('placeholder') || el.value || '').replace(/^\s+|\s+$/g, '');
+      return t.length > 40 ? '' : t;
+    }
+    if (tag === 'SELECT') return '';
+    t = (el.textContent || '').replace(/\s+/g, ' ').replace(/^\s+|\s+$/g, '');
+    if (!t || t.length > 30) return '';
+    if (SYM_MAP[t]) return SYM_MAP[t];
+    if (el.classList && el.classList.contains('page-btn') && /^\d+$/.test(t)) return '第 ' + t + ' 页';
+    /* 纯符号/纯表情（无中英数字）无描述意义，不显示 */
+    if (!/[0-9A-Za-z一-龥]/.test(t)) return '';
+    return t;
+  }
+
+  function tipText(el) {
+    if (!el) return '';
+
+----------------- 第 38 页 -----------------
+    if (el.hasAttribute('data-no-tip')) return '';
+    var t = el.getAttribute('data-tip') || el.getAttribute('title') || '';
+    t = String(t).replace(/^\s+|\s+$/g, '');
+    if (t) return t;
+    return autoText(el);
+  }
+
+  /* ---------- 定位 ---------- */
+  function place(el) {
+    var tip = ensureTip();
+    var r = el.getBoundingClientRect();
+    tip.style.visibility = 'hidden';
+    tip.classList.add('show');
+    var tw = tip.offsetWidth, th = tip.offsetHeight;
+    tip.style.visibility = '';
+
+    var left = r.left + r.width / 2 - tw / 2;
+    if (left < EDGE) left = EDGE;
+    if (left + tw > window.innerWidth - EDGE) left = window.innerWidth - EDGE - tw;
+
+    var top = r.top - th - GAP, cls = 'above';
+    if (top < EDGE) { top = r.bottom + GAP; cls = 'below'; }
+    if (top + th > window.innerHeight - EDGE) {
+      /* 上下都不够时选空间大的一侧 */
+      if (r.top > window.innerHeight - r.bottom) { top = Math.max(EDGE, r.top - th - GAP); cls = 'above'; }
+      else { top = Math.min(window.innerHeight - EDGE - th, r.bottom + GAP); cls = 'below'; }
+    }
+    tip.style.left = Math.round(left) + 'px';
+    tip.style.top = Math.round(top) + 'px';
+    tip.classList.remove('above', 'below');
+    tip.classList.add(cls);
+  }
+
+  var showTimer = null, hideTarget = null, touchTimer = null;
+
+  function show(el) {
+    var text = tipText(el);
+    if (!text) return;
+    migrate(el);
+    var tip = ensureTip();
+    if (hideTarget === el && tip.classList.contains('show')) { place(el); return; }
+    tip.textContent = text;
+    place(el);
+    hideTarget = el;
+  }
+  function hide() {
+    if (showTimer) { clearTimeout(showTimer); showTimer = null; }
+    if (touchTimer) { clearTimeout(touchTimer); touchTimer = null; }
+    if (tipEl) tipEl.classList.remove('show');
+    hideTarget = null;
+
+----------------- 第 39 页 -----------------
+  }
+  function scheduleShow(el, delay) {
+    if (showTimer) clearTimeout(showTimer);
+    showTimer = setTimeout(function () { show(el); }, delay);
+  }
+
+  /* ---------- 事件绑定（委托） ---------- */
+  function onMouseOver(e) {
+    var el = findTrigger(e.target);
+    if (!el) { return; }
+    migrate(el);
+    if (!tipText(el)) return;
+    if (el === hideTarget) return; // 同一元素内移动不重置
+    scheduleShow(el, SHOW_DELAY);
+  }
+  function onMouseOut(e) {
+    var el = findTrigger(e.target);
+    if (!el) return;
+    var to = e.relatedTarget;
+    if (to && el.contains(to)) return; // 子元素间移动不算离开
+    hide();
+  }
+
+  function onTouchStart(e) {
+    var el = findTrigger(e.target);
+    if (!el) return;
+    migrate(el);
+    if (!tipText(el)) return;
+    if (touchTimer) clearTimeout(touchTimer);
+    touchTimer = setTimeout(function () { show(el); }, LONG_PRESS);
+  }
+  function onTouchEnd() {
+    if (touchTimer) { clearTimeout(touchTimer); touchTimer = null; }
+    setTimeout(hide, 1200); // 长按看一眼后自动消失
+  }
+
+  function boot() {
+    injectStyle();
+    migrateAll(document);
+    document.addEventListener('mouseover', onMouseOver, true);
+    document.addEventListener('mouseout', onMouseOut, true);
+    document.addEventListener('mousedown', hide, true);
+    document.addEventListener('wheel', hide, true);
+    window.addEventListener('scroll', hide, true);
+    window.addEventListener('resize', hide);
+    document.addEventListener('touchstart', onTouchStart, { passive: true, capture: true });
+    document.addEventListener('touchend', onTouchEnd, { passive: true });
+    document.addEventListener('touchcancel', hide, { passive: true });
+    document.addEventListener('touchmove', function () {
+      if (touchTimer) { clearTimeout(touchTimer); touchTimer = null; }
+
+----------------- 第 40 页 -----------------
+    }, { passive: true });
+
+    /* 动态内容：新增节点的 title 及时转移 */
+    if (window.MutationObserver) {
+      var mo = new MutationObserver(function (muts) {
+        for (var i = 0; i < muts.length; i++) {
+          var m = muts[i];
+          if (m.type === 'attributes' && m.attributeName === 'title') { migrate(m.target); continue; }
+          for (var j = 0; j < m.addedNodes.length; j++) {
+            var n = m.addedNodes[j];
+            if (n.nodeType !== 1) continue;
+            migrate(n);
+            migrateAll(n);
+          }
+        }
+      });
+      mo.observe(document.documentElement, {
+        childList: true, subtree: true, attributes: true, attributeFilter: ['title']
+      });
+    }
+  }
+
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', boot);
+  } else {
+    boot();
+  }
+})();
+// ===== FILE: js/troupe-cloud-store.js =====
+/* ==========================================================================
+ * js/troupe-cloud-store.js —— cast-sheet 组团配置云端存储层
+ * ----------------------------------------------------------------------------
+ * 数据对象：
+ *   工资等级 wageGrades：{ W1..W7: { name, daily } }
+ *   模板库   templates ：[{ id, name, days, savedAt, data:[{cat,name,role,grade,daily}] }]，上限 50
+ *
+ * 策略（真实接口为主路径，本地缓存为降级，绝不造假数据）：
+ *   1. 同步读写永远先走内存+localStorage 缓存（页面零阻塞、离线可用）
+ *   2. bootstrap() 网络优先 + stale-while-revalidate（TTL 60s，后台静默刷新）
+ *   3. 云端为单一事实来源；首次发现云端为空而本机有旧数据 → 自动一次性迁移上云
+ *      云端有数据而本机存在云端没有的模板 → 合并补传一次（多设备并行不丢模板）
+ *   4. 写操作乐观更新缓存后异步 PUT；失败置 dirty 标志并友好提示，
+ *      下次 bootstrap 成功 / 页面重新可见时自动补推
+ *   5. 所有进出数据经纯函数 normalize/sanitize，损坏 JSON 与非法字段不炸页面
+ *
+ * 纯内核（normalize/sanitize/merge/meta）在 Node 下可直接 require 用于单元测试；
+ * 浏览器部分用 createStore({storage, api, report}) 依赖注入，可注入假依赖做集成级单测。
+ * ========================================================================== */
+(function (root, factory) {
+  var core = factory();
+
+----------------- 第 41 页 -----------------
+  if (typeof module === 'object' && module.exports) module.exports = core;
+  if (root) root.TroupeCloudStore = core;
+})(typeof self !== 'undefined' ? self : (typeof globalThis !== 'undefined' ? globalThis : this), function () {
+  'use strict';
+
+  /* ============================== 纯内核（无 DOM/IO） ============================== */
+
+  var GRADE_KEYS = ['W1', 'W2', 'W3', 'W4', 'W5', 'W6', 'W7'];
+  var CATS = ['actor', 'band', 'front', 'costume', 'electric'];
+  var DEFAULT_GRADES = {
+    W1: { name: '实习', daily: 80 }, W2: { name: '替补', daily: 120 },
+    W3: { name: 'C角', daily: 180 }, W4: { name: 'B角', daily: 280 },
+    W5: { name: 'A角', daily: 400 }, W6: { name: '主B', daily: 600 },
+    W7: { name: '主A角', daily: 800 }
+  };
+  var LIMITS = {
+    templates: 50, personsPerTemplate: 120, nameLen: 40, roleLen: 30,
+    idLen: 40, dailyMax: 100000, daysMin: 1, daysMax: 60, ttlMs: 60000, putDebounceMs: 700
+  };
+  var LS_GRADES = 'qaxqjt_wage_grades_v1';
+  var LS_TEMPLATES = 'troupe_templates_v1';
+  var LS_META = 'qaxqjt_troupe_cloud_meta_v1';
+
+  function _str(v, max) { return String(v == null ? '' : v).trim().slice(0, max); }
+  function _num(v, min, max, def) {
+    var n = Number(v);
+    if (!isFinite(n)) return def;
+    var r = Math.round(n * 100) / 100;
+    if (r < min) r = min;
+    if (r > max) r = max;
+    return r;
+  }
+  function _iso(v) {
+    var d = new Date(String(v == null ? '' : v));
+    return isNaN(d.getTime()) ? new Date().toISOString() : d.toISOString();
+  }
+  function _validId(v) {
+    var s = _str(v, LIMITS.idLen);
+    return /^[A-Za-z0-9_-]{1,40}$/.test(s) ? s : '';
+  }
+
+  /** 安全 JSON.parse，失败回退 def */
+  function safeParse(raw, def) {
+    if (!raw) return def;
+    try { return JSON.parse(raw); } catch (e) { return def; }
+  }
+
+  /** 归一化工资等级：缺档补默认、越界裁剪；非对象返回 null */
+  function normalizeGrades(raw) {
+    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+
+----------------- 第 42 页 -----------------
+    var out = {};
+    GRADE_KEYS.forEach(function (k) {
+      var g = raw[k] && typeof raw[k] === 'object' ? raw[k] : {};
+      out[k] = {
+        name: _str(g.name, LIMITS.nameLen) || DEFAULT_GRADES[k].name,
+        daily: _num(g.daily, 0, LIMITS.dailyMax, DEFAULT_GRADES[k].daily)
+      };
+    });
+    return out;
+  }
+
+  /** 消毒模板库：非数组→null；逐条裁剪，非法枚举补默认，丢弃非对象条目 */
+  function sanitizeTemplates(raw) {
+    if (!Array.isArray(raw)) return null;
+    var out = [];
+    raw.slice(0, LIMITS.templates).forEach(function (t, idx) {
+      if (!t || typeof t !== 'object') return;
+      var dataRaw = Array.isArray(t.data) ? t.data : [];
+      var data = [];
+      dataRaw.slice(0, LIMITS.personsPerTemplate).forEach(function (p) {
+        if (!p || typeof p !== 'object') return;
+        data.push({
+          cat: CATS.indexOf(p.cat) >= 0 ? p.cat : 'front',
+          name: _str(p.name, LIMITS.nameLen),
+          role: _str(p.role, LIMITS.roleLen),
+          grade: GRADE_KEYS.indexOf(p.grade) >= 0 ? p.grade : 'W1',
+          daily: _num(p.daily, 0, LIMITS.dailyMax, 0)
+        });
+      });
+      out.push({
+        id: _validId(t.id) || ('tp_' + Date.now().toString(36) + '_' + idx + Math.floor(Math.random() * 1e4)),
+        name: _str(t.name, LIMITS.nameLen) || ('未命名模板' + (idx + 1)),
+        days: _num(t.days, LIMITS.daysMin, LIMITS.daysMax, 3),
+        savedAt: _iso(t.savedAt),
+        data: data
+      });
+    });
+    return out;
+  }
+
+  /**
+   * 云端为主合并本机模板：云端顺序优先；本机独有的模板（按 id）追加在后；总数封顶 50
+   * @returns {{list:Array, appended:number}}
+   */
+  function mergeTemplates(cloud, local) {
+    var list = sanitizeTemplates(cloud) || [];
+    var have = {};
+    list.forEach(function (t) { have[t.id] = true; });
+    var appended = 0;
+    (sanitizeTemplates(local) || []).forEach(function (t) {
+
+----------------- 第 43 页 -----------------
+      if (list.length >= LIMITS.templates) return;
+      if (!have[t.id]) { list.push(t); have[t.id] = true; appended++; }
+    });
+    return { list: list, appended: appended };
+  }
+
+  /* ============================== 可注入 store ============================== */
+
+  /**
+   * @param {object} deps
+   *   storage: { getItem, setItem }（必填）
+   *   api    : { request(method, path, opts) -> Promise }（可选，浏览器默认取 window.QAXQJT_API）
+   *   report : { info, warn, error }（可选，默认 console）
+   *   now    : () -> number（可选）
+   */
+  function createStore(deps) {
+    deps = deps || {};
+    var storage = deps.storage;
+    var now = deps.now || function () { return Date.now(); };
+    var report = deps.report || {
+      info: function (m) { if (typeof console !== 'undefined') console.info('[troupe-cfg]', m); },
+      warn: function (m) { if (typeof console !== 'undefined') console.warn('[troupe-cfg]', m); },
+      error: function (m) { if (typeof console !== 'undefined') console.error('[troupe-cfg]', m); }
+    };
+    // 页面可在 bootstrap({report}) 中替换为友好 toast 上报器（写失败提示走它）
+    function setReport(r) { if (r && typeof r.error === 'function') report = r; }
+
+    var mem = {
+      grades: null,        // 归一化后的内存缓存
+      templates: null,
+      fetchedAt: 0,         // 最近一次成功 GET 的时间
+      inflight: null,       // bootstrap 去重
+      putInflight: 0,
+      dirty: { grades: false, templates: false },
+      migrated: false,
+      tplPutTimer: null
+    };
+
+    function _lsGet(k) { try { return storage.getItem(k); } catch (e) { return null; } }
+    function _lsSet(k, v) { try { storage.setItem(k, v); } catch (e) {} }
+    function _readMeta() {
+      var m = safeParse(_lsGet(LS_META), {});
+      mem.migrated = !!(m && m.migrated);
+      return m && typeof m === 'object' ? m : {};
+    }
+    function _writeMeta(patch) {
+      var m = safeParse(_lsGet(LS_META), {});
+      if (!m || typeof m !== 'object') m = {};
+      Object.keys(patch).forEach(function (k) { m[k] = patch[k]; });
+      _lsSet(LS_META, JSON.stringify(m));
+
+----------------- 第 44 页 -----------------
+    }
+    function _api() {
+      if (deps.api) return deps.api;
+      if (typeof window !== 'undefined' && window.QAXQJT_API && typeof window.QAXQJT_API.request === 'function') {
+        return { request: function (method, path, opts) { return window.QAXQJT_API.request(method, path, opts); } };
+      }
+      return null;
+    }
+
+    /** 启动时把本机缓存同步进内存（页面立即有数据，不依赖网络） */
+    function _hydrateFromCache() {
+      if (mem.grades === null) {
+        var g = normalizeGrades(safeParse(_lsGet(LS_GRADES), null));
+        if (g) mem.grades = g;
+      }
+      if (mem.templates === null) {
+        var t = sanitizeTemplates(safeParse(_lsGet(LS_TEMPLATES), null));
+        mem.templates = t || [];
+      }
+      _readMeta();
+    }
+
+    function getGrades() { _hydrateFromCache(); return mem.grades; }
+    function getTemplates() { _hydrateFromCache(); return mem.templates || []; }
+    function isDirty() { return !!(mem.dirty.grades || mem.dirty.templates); }
+    function hasFreshCache() { return mem.fetchedAt && (now() - mem.fetchedAt) < LIMITS.ttlMs; }
+
+    function _persistGrades(g) {
+      mem.grades = g;
+      _lsSet(LS_GRADES, JSON.stringify(g));
+    }
+    function _persistTemplates(list) {
+      var t = sanitizeTemplates(list) || [];
+      mem.templates = t;
+      _lsSet(LS_TEMPLATES, JSON.stringify(t));
+    }
+
+    function _putGrades() {
+      var api = _api();
+      if (!api || !mem.grades) return Promise.resolve(false);
+      return api.request('PUT', '/v1/troupe-config/wage-grades', {
+        body: { grades: mem.grades }, timeoutMs: 10000, showErrorToast: false
+      }).then(function () {
+        mem.dirty.grades = false;
+        return true;
+      }).catch(function (err) {
+        mem.dirty.grades = true;
+        report.error('⚠️ 工资等级云端保存失败：' + ((err && err.message) || '网络异常') + '，已暂存本机，联网后自动同步');
+        return false;
+      });
+
+----------------- 第 45 页 -----------------
+    }
+
+    function _putTemplates() {
+      var api = _api();
+      if (!api) return Promise.resolve(false);
+      mem.putInflight++;
+      var seq = mem.putInflight;
+      return api.request('PUT', '/v1/troupe-config/templates', {
+        body: { templates: mem.templates || [] }, timeoutMs: 12000, showErrorToast: false
+      }).then(function () {
+        if (seq === mem.putInflight) mem.dirty.templates = false; // 只清最新一次结果
+        return true;
+      }).catch(function (err) {
+        mem.dirty.templates = true;
+        report.error('⚠️ 组团模板云端保存失败：' + ((err && err.message) || '网络异常') + '，已暂存本机，联网后自动同步');
+        return false;
+      });
+    }
+
+    /** 工资等级保存（立即 PUT），先乐观写本机缓存 */
+    function saveGrades(grades) {
+      var g = normalizeGrades(grades);
+      if (!g) return;
+      _persistGrades(g);
+      _putGrades();
+    }
+
+    /** 模板库整包保存（乐观写本机 + 去抖 PUT，合并连续的另存/重命名/删除） */
+    function saveTemplates(list) {
+      _persistTemplates(list);
+      mem.dirty.templates = true;
+      if (typeof deps.clearTimeout === 'function' && mem.tplPutTimer) deps.clearTimeout(mem.tplPutTimer);
+      var setT = deps.setTimeout || (typeof setTimeout !== 'undefined' ? setTimeout : null);
+      if (!setT) { _putTemplates(); return; }
+      mem.tplPutTimer = setT(function () { mem.tplPutTimer = null; _putTemplates(); }, LIMITS.putDebounceMs);
+    }
+
+    /** 网络恢复后补推本机未落云的改动 */
+    function flushDirty() {
+      var jobs = [];
+      if (mem.dirty.grades && mem.grades) jobs.push(_putGrades());
+      if (mem.dirty.templates) jobs.push(_putTemplates());
+      return jobs.length ? Promise.all(jobs) : Promise.resolve([]);
+    }
+
+    /**
+     * 拉取云端配置（网络优先 + SWR）。hooks:
+     *   onApply({grades, templates, migrated, appended}) 云端数据应用后回调（可刷新 UI）
+     *   onError(err) 网络失败且无可用云端数据
+     * 立即读取本机缓存（getGrades/getTemplates 已有），页面无需 await。
+
+----------------- 第 46 页 -----------------
+     */
+    function bootstrap(hooks) {
+      hooks = hooks || {};
+      if (hooks.report) setReport(hooks.report);
+      _hydrateFromCache();
+      var api = _api();
+      if (!api) {
+        // API 未就绪（离线模式等）：保持本机数据，不报错打扰
+        if (hooks.onError) hooks.onError(new Error('API_UNAVAILABLE'));
+        return Promise.resolve({ source: 'cache', grades: mem.grades, templates: mem.templates || [] });
+      }
+      if (mem.inflight) return mem.inflight;
+
+      mem.inflight = api.request('GET', '/v1/troupe-config', { timeoutMs: 10000, showErrorToast: false })
+        .then(async function (d) {
+          mem.fetchedAt = now();
+          var cloudGrades = normalizeGrades(d && d.wageGrades);
+          var cloudTpl = sanitizeTemplates(d && d.templates) || [];
+          var info = { migrated: false, appended: 0, tplMigrated: false, gradesMigrated: false };
+          // 「本机已与云端对齐」判定：只有对齐成功后才置 migrated，
+          // 此后云端为唯一事实来源（含删除），旧缓存不再合并复活任何数据
+          var gradesAligned = false;
+          var tplAligned = false;
+
+          /* ---- 工资等级：云端权威；云端空 + 本机有旧数据 + 未对齐 → 上云（成功才标记） ---- */
+          if (cloudGrades) {
+            _persistGrades(cloudGrades);
+            gradesAligned = true;
+          } else if (mem.grades && !mem.migrated) {
+            info.gradesMigrated = await _putGrades();
+            gradesAligned = info.gradesMigrated;
+          } else {
+            gradesAligned = true; // 云端空且本机也无自定义数据（用内置默认），无需迁移
+          }
+
+          /* ---- 模板库 ----
+           * 云端非空：首次对齐时把本机独有模板合并补传一次；已对齐则云端权威（删除生效）
+           * 云端空 + 本机有 + 未对齐：整包迁移
+           * 云端空 + 本机空：对齐完成
+           */
+          if (cloudTpl.length > 0) {
+            if (!mem.migrated) {
+              var merged = mergeTemplates(cloudTpl, mem.templates || []);
+              _persistTemplates(merged.list);
+              info.appended = merged.appended;
+              tplAligned = merged.appended > 0 ? (await _putTemplates()) : true;
+            } else {
+              _persistTemplates(cloudTpl);
+              tplAligned = true;
+            }
+
+----------------- 第 47 页 -----------------
+          } else if ((mem.templates || []).length > 0 && !mem.migrated) {
+            info.tplMigrated = await _putTemplates();
+            tplAligned = info.tplMigrated;
+          } else {
+            _persistTemplates(cloudTpl);
+            tplAligned = true;
+          }
+
+          if (!mem.migrated && gradesAligned && tplAligned) {
+            info.migrated = true;
+            mem.migrated = true;
+            _writeMeta({ migrated: true, migratedAt: new Date().toISOString() });
+            if (info.gradesMigrated || info.tplMigrated) {
+              report.info('☁️ 已将本机组团配置（工资等级/模板）同步到云端，多设备共享');
+            }
+          }
+          _writeMeta({ gradesTs: cloudGrades ? (d.updatedAt && d.updatedAt.wageGrades) || null : null });
+
+          if (hooks.onApply) hooks.onApply({ grades: mem.grades, templates: mem.templates || [], info: info });
+
+          // 联网成功后补推本机未落云改动
+          return flushDirty().then(function () {
+            return { source: 'cloud', grades: mem.grades, templates: mem.templates || [], info: info };
+          });
+        })
+        .catch(function (err) {
+          if (hooks.onError) hooks.onError(err);
+          else report.warn('☁️ 云端组团配置获取失败，使用本机缓存：' + ((err && err.message) || '网络异常'));
+          return { source: 'cache', grades: mem.grades, templates: mem.templates || [], error: err };
+        })
+        .then(function (res) { mem.inflight = null; return res; });
+
+      return mem.inflight;
+    }
+
+    /** 供单测/排障查看内部状态（只读快照） */
+    function _debugState() {
+      return JSON.parse(JSON.stringify({
+        hasGrades: !!mem.grades, tplCount: (mem.templates || []).length,
+        fetchedAt: mem.fetchedAt, dirty: mem.dirty, migrated: mem.migrated
+      }));
+    }
+
+    return {
+      LS_KEYS: { grades: LS_GRADES, templates: LS_TEMPLATES, meta: LS_META },
+      LIMITS: LIMITS,
+      bootstrap: bootstrap,
+      flushDirty: flushDirty,
+      saveGrades: saveGrades,
+      saveTemplates: saveTemplates,
+
+----------------- 第 48 页 -----------------
+      getGrades: getGrades,
+      getTemplates: getTemplates,
+      isDirty: isDirty,
+      hasFreshCache: hasFreshCache,
+      _debugState: _debugState
+    };
+  }
+
+  /* ============================== 浏览器默认单例 ============================== */
+  var _singleton = null;
+  function getStore() {
+    if (typeof window === 'undefined' || !window.localStorage) return null;
+    if (!_singleton) {
+      _singleton = createStore({ storage: window.localStorage });
+      // 页面重新可见且有未落云改动 → 自动补推
+      if (typeof document !== 'undefined' && document.addEventListener) {
+        document.addEventListener('visibilitychange', function () {
+          if (document.visibilityState === 'visible' && _singleton.isDirty()) _singleton.flushDirty();
+        });
+      }
+    }
+    return _singleton;
+  }
+
+  return {
+    GRADE_KEYS: GRADE_KEYS,
+    CATS: CATS,
+    DEFAULT_GRADES: DEFAULT_GRADES,
+    LIMITS: LIMITS,
+    LS_KEYS: { grades: LS_GRADES, templates: LS_TEMPLATES, meta: LS_META },
+    safeParse: safeParse,
+    normalizeGrades: normalizeGrades,
+    sanitizeTemplates: sanitizeTemplates,
+    mergeTemplates: mergeTemplates,
+    createStore: createStore,
+    getStore: getStore
+  };
+});
+// ===== FILE: js/wechat-fallback.js =====
+/**
+ * 秦安县秦剧团文化演出有限公司云端预约系统 - 微信内置浏览器友好降级引导
+ * -------------------------------------------------------------
+ * 功能：
+ *   0. 【优先执行】在 <meta charset> 后注入 WeChat/移动端专属 meta 标签
+ *      - apple-mobile-web-app-capable / status-bar-style / title
+ *      - format-detection (禁止电话号码/邮箱自动识别)
+ *      - theme-color (顶栏配色，与蓝色国风主色一致)
+ *      - wechat:author / wechat:digest (微信卡券分享元数据)
+ *      - x5-orientation / x5-page-mode (QQ/X5 内核横屏控制)
+ *   1. 自动检测当前 UA 是否为微信内置浏览器 (MicroMessenger)
+
+----------------- 第 49 页 -----------------
+ *   2. 在「直播接口页 / 含外链跳转（快手、抖音）」等微信可能拦截的页面：
+ *      - 页面顶部插入一条可关闭的黄色提醒条，提示：
+ *        『为保障直播/预约体验，建议点击右上角【⋯】→ 选择【在浏览器打开】』
+ *   3. 在首页/任意页显示首次欢迎提示（可关闭，localStorage 记住 7 天不再弹出）
+ *   4. 监听外链跳转（target=_blank）若在微信中，尝试提示用户（避免直接弹出未经授权）
+ *
+ * 部署：所有前台 HTML 引用 <script src="js/wechat-fallback.js" defer>
+ *       后台页面引用 <script src="../js/wechat-fallback.js" defer>
+ * -------------------------------------------------------------
+ */
+(function () {
+  'use strict';
+
+  // ================================================================
+  // 【P0 优先】在 <meta charset> 之后注入 WeChat/移动端专属 meta 标签
+  // ================================================================
+  function injectMetaTags() {
+    if (!document.head) return;
+    var charsetMeta = document.querySelector('meta[charset]');
+    var refNode = charsetMeta ? charsetMeta.nextSibling : document.head.firstChild;
+
+    var metaList = [
+      // iOS WebApp 模式
+      { name: 'apple-mobile-web-app-capable', content: 'yes' },
+      { name: 'apple-mobile-web-app-status-bar-style', content: 'black-translucent' },
+      { name: 'apple-mobile-web-app-title', content: '秦安县秦剧团文化演出有限公司' },
+      // 禁止自动识别
+      { name: 'format-detection', content: 'telephone=no,email=no,address=no,date=no' },
+      // 顶栏主题色（蓝色国风主色 #0F4C81）
+      { name: 'theme-color', content: '#0F4C81' },
+      { name: 'msapplication-TileColor', content: '#0F4C81' },
+      // 微信分享专属元数据
+      { name: 'wechat:author', content: '秦安县秦剧团文化演出有限公司' },
+      { name: 'wechat:digest', content: '秦安本土老牌专业秦腔演出团体，承接乡村庙会、惠民下乡、节庆专场、企业庆典等各类戏曲演出预约' },
+      // QQ / X5 内核
+      { name: 'x5-orientation', content: 'portrait' },
+      { name: 'x5-page-mode', content: 'app' },
+      { name: 'x5-fullscreen', content: 'true' },
+      // UC 内核
+      { name: 'uc-orientation', content: 'portrait' },
+      { name: 'uc-fullscreen', content: 'yes' }
+    ];
+
+    for (var i = 0; i < metaList.length; i++) {
+      var def = metaList[i];
+      if (!def || !def.name) continue;
+      // 避免重复注入
+      var existing = document.querySelector('meta[name="' + def.name + '"]');
+      if (existing) {
+        if (def.content) existing.setAttribute('content', def.content);
+
+----------------- 第 50 页 -----------------
+        continue;
+      }
+      var m = document.createElement('meta');
+      m.setAttribute('name', def.name);
+      m.setAttribute('content', def.content);
+      if (refNode && refNode.parentNode) {
+        refNode.parentNode.insertBefore(m, refNode);
+      } else {
+        document.head.appendChild(m);
+      }
+    }
+  }
+  // 立即执行（不等待 DOMContentLoaded，保证 meta 在 <head> 解析第一时间就位）
+  if (document.head) injectMetaTags();
+  else document.addEventListener('DOMContentLoaded', injectMetaTags);
+
+  var ua = (navigator.userAgent || '').toString();
+  var isWechat = /MicroMessenger/i.test(ua);
+  var isMiniProgram = /miniProgram/i.test(ua) || window.__wxjs_environment === 'miniprogram';
+
+  // —— 非微信环境，直接退出 ——
+  if (!isWechat && !isMiniProgram) return;
+
+  var STORAGE_KEY = 'qaxqjt_wx_tip_closed_at';
+  var TIP_TTL_MS = 7 * 24 * 3600 * 1000; // 7天
+
+  function shouldShowTip() {
+    try {
+      var closedAt = parseInt(localStorage.getItem(STORAGE_KEY) || '0', 10) || 0;
+      // 直播页/外链页：每次进入都提示
+      var path = (location.pathname || '').toLowerCase();
+      var alwaysPages = ['live-api', 'booking', 'services'];
+      for (var i = 0; i < alwaysPages.length; i++) {
+        if (path.indexOf(alwaysPages[i]) !== -1) return true;
+      }
+      // 其他页 7天内不再提示
+      return Date.now() - closedAt > TIP_TTL_MS;
+    } catch (e) { return true; }
+  }
+
+  function closeTip() {
+    try {
+      var bar = document.getElementById('wx-ua-tip-bar');
+      if (bar && bar.parentNode) bar.parentNode.removeChild(bar);
+      localStorage.setItem(STORAGE_KEY, String(Date.now()));
+    } catch (e) {}
+  }
+
+  function buildTipBar() {
+    // —— 样式（内联，不依赖 CSS 文件，页面加载第一时间能看到）——
+
+----------------- 第 51 页 -----------------
+    var css = [
+      '#wx-ua-tip-bar{position:fixed;top:0;left:0;right:0;z-index:2147483647;',
+      'background:linear-gradient(90deg,#fff8e6,#ffefcc);border-bottom:2px solid #e6a23c;',
+      'padding:10px 48px 10px 16px;font-family:-apple-system,"PingFang SC","Microsoft YaHei",KaiTi,serif;',
+      'font-size:14px;line-height:1.55;color:#7d4e00;box-shadow:0 2px 14px rgba(230,162,60,0.18);}',
+      '#wx-ua-tip-bar .t1{font-weight:600;display:block;margin-bottom:2px;}',
+      '#wx-ua-tip-bar .t2{font-size:12px;color:#a56e10;}',
+      '#wx-ua-tip-bar b{color:#c0392b;}',
+      '#wx-ua-tip-bar .cls{position:absolute;top:8px;right:10px;cursor:pointer;',
+      'background:rgba(192,57,43,0.1);border:1px solid rgba(192,57,43,0.25);color:#c0392b;',
+      'padding:3px 10px;border-radius:14px;font-size:12px;user-select:none;line-height:1.4;}',
+      '#wx-ua-tip-bar .cls:active{background:rgba(192,57,43,0.2);}',
+      'body{padding-top:54px !important;}'
+    ].join('');
+
+    var style = document.createElement('style');
+    if (style.styleSheet) style.styleSheet.cssText = css;
+    else style.appendChild(document.createTextNode(css));
+    document.head.appendChild(style);
+
+    var bar = document.createElement('div');
+    bar.id = 'wx-ua-tip-bar';
+    bar.innerHTML =
+      '<span class="cls" id="wx-tip-close">知道了</span>' +
+      '<span class="t1">📱 微信访问 · 体验提示</span>' +
+      '<span class="t2">直播、预约、外链支付建议点击右上角【<b>⋯</b>】→ 选择【<b>在浏览器打开</b>】即可获得完整体验，避免出现「未经授权」。</span>';
+
+    var insert = function () {
+      if (document.body) document.body.insertBefore(bar, document.body.firstChild);
+      else document.documentElement.appendChild(bar);
+
+      var cls = document.getElementById('wx-tip-close');
+      if (cls) cls.onclick = closeTip;
+    };
+    if (document.readyState === 'loading' && !document.body) {
+      document.addEventListener('DOMContentLoaded', insert);
+    } else {
+      insert();
+    }
+  }
+
+  // —— 主入口 ——
+  if (shouldShowTip()) {
+    if (document.readyState === 'loading') {
+      document.addEventListener('DOMContentLoaded', buildTipBar);
+    } else {
+      buildTipBar();
+    }
+  }
+
+
+----------------- 第 52 页 -----------------
+  // —— 监听外链 <a target=_blank>，click 时额外提醒 ——
+  function bindExternalLinks() {
+    try {
+      var links = document.querySelectorAll('a[target="_blank"]');
+      links.forEach(function (a) {
+        if (a.__wxTipBound) return;
+        a.__wxTipBound = true;
+        a.addEventListener('click', function (ev) {
+          var href = (a.href || '').toLowerCase();
+          if (href.indexOf('http') !== 0) return;
+          // 外链（非本域）
+          if (href.indexOf(location.host) === -1) {
+            // 发出一个小的页面提示（不拦截跳转，只提醒）
+            // R22 CSP合规：使用 wx-tip-link-alert CSS class 替代 style.borderColor/style.background
+            try {
+              var tip = document.getElementById('wx-ua-tip-bar');
+              if (tip) try { tip.classList.add('wx-tip-link-alert'); } catch (_csp) {}
+            } catch (e) {}
+          }
+        }, { passive: true });
+      });
+    } catch (e) {}
+  }
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', bindExternalLinks);
+  } else {
+    bindExternalLinks();
+  }
+})();
+// ===== FILE: js/year-lite.js =====
+(function() {
+  'use strict';
+
+  function updateYearPlaceholders() {
+    var currentYear = new Date().getFullYear();
+    var yearPattern = /\{year\}/g;
+
+    function replaceInTextNodes(element) {
+      var nodes = element.childNodes;
+      for (var i = 0; i < nodes.length; i++) {
+        var node = nodes[i];
+        if (node.nodeType === Node.TEXT_NODE) {
+          if (yearPattern.test(node.nodeValue)) {
+            node.nodeValue = node.nodeValue.replace(yearPattern, currentYear);
+          }
+        } else if (node.nodeType === Node.ELEMENT_NODE) {
+          if (node.tagName !== 'SCRIPT' && node.tagName !== 'STYLE') {
+            replaceInTextNodes(node);
+          }
+        }
+
+----------------- 第 53 页 -----------------
+      }
+    }
+
+    if (document.body) {
+      replaceInTextNodes(document.body);
+    }
+
+    var allElements = document.querySelectorAll('*');
+    for (var j = 0; j < allElements.length; j++) {
+      var elem = allElements[j];
+      var attrs = elem.attributes;
+      for (var k = 0; k < attrs.length; k++) {
+        var attr = attrs[k];
+        if (yearPattern.test(attr.value)) {
+          attr.value = attr.value.replace(yearPattern, currentYear);
+        }
+      }
+    }
+
+    if (document.title && yearPattern.test(document.title)) {
+      document.title = document.title.replace(yearPattern, currentYear);
+    }
+  }
+
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', updateYearPlaceholders);
+  } else {
+    updateYearPlaceholders();
+  }
+
+  window.YearLite = {
+    getYear: function() {
+      return new Date().getFullYear();
+    },
+    update: updateYearPlaceholders
+  };
+})();
+// ===== FILE: js/year-standard.js =====
+/**
+ * year-standard.js - 标准完整版年份渲染模块
+ * 2026全年统一标准版本
+ *
+ * 功能特性：
+ * - 实现 {year} 动态年份自动渲染（标准完整版）
+ * - 优先级：服务端标准年份 > 客户端本地年份兜底
+ * - DOMContentLoaded 时执行
+ * - 全局正则 /{year}/g 批量替换
+ * - 包含日志记录和容错机制
+ *
+ * 用法：在 HTML 中需要动态年份的位置使用 {year} 占位符
+
+----------------- 第 54 页 -----------------
+ * 例：<span>版权所有 © {year} 秦安县秦剧团文化演出有限公司</span>
+ */
+
+(function (global) {
+  'use strict';
+
+  /**
+   * 模块配置
+   */
+  var CONFIG = {
+    PLACEHOLDER: '{year}',
+    REGEX: /\{year\}/g,
+    SERVER_YEAR_KEY: 'SERVER_STANDARD_YEAR',
+    FALLBACK_YEAR: 2026,
+    LOG_PREFIX: '[YearStandard]',
+    STORAGE_KEY: 'qaxqjt_standard_year_cache',
+    CACHE_TTL: 3600000
+  };
+
+  /**
+   * 日志记录器
+   */
+  var Logger = {
+    info: function (msg) {
+      if (console && typeof console.info === 'function') {
+        console.info(CONFIG.LOG_PREFIX + '[INFO] ' + msg);
+      }
+    },
+    warn: function (msg) {
+      if (console && typeof console.warn === 'function') {
+        console.warn(CONFIG.LOG_PREFIX + '[WARN] ' + msg);
+      }
+    },
+    error: function (msg, err) {
+      if (console && typeof console.error === 'function') {
+        console.error(CONFIG.LOG_PREFIX + '[ERROR] ' + msg, err || '');
+      }
+    }
+  };
+
+  /**
+   * 年份解析器
+   */
+  var YearResolver = {
+    /**
+     * 从 window 全局变量获取服务端标准年份
+     * @returns {number|null}
+     */
+    getServerGlobalYear: function () {
+      try {
+
+----------------- 第 55 页 -----------------
+        if (global[CONFIG.SERVER_YEAR_KEY]) {
+          var year = parseInt(global[CONFIG.SERVER_YEAR_KEY], 10);
+          if (!isNaN(year) && year >= 2020 && year <= 2100) {
+            Logger.info('从全局变量获取到服务端标准年份: ' + year);
+            return year;
+          }
+        }
+        return null;
+      } catch (e) {
+        Logger.error('读取全局变量年份失败', e);
+        return null;
+      }
+    },
+
+    /**
+     * 从 meta 标签获取服务端标准年份
+     * @returns {number|null}
+     */
+    getServerMetaYear: function () {
+      try {
+        var meta = document.querySelector('meta[name="standard-year"]');
+        if (meta && meta.getAttribute('content')) {
+          var year = parseInt(meta.getAttribute('content'), 10);
+          if (!isNaN(year) && year >= 2020 && year <= 2100) {
+            Logger.info('从 meta 标签获取到服务端标准年份: ' + year);
+            return year;
+          }
+        }
+        return null;
+      } catch (e) {
+        Logger.error('读取 meta 标签年份失败', e);
+        return null;
+      }
+    },
+
+    /**
+     * 从 localStorage 缓存读取年份
+     * @returns {number|null}
+     */
+    getCachedYear: function () {
+      try {
+        if (typeof localStorage !== 'undefined') {
+          var raw = localStorage.getItem(CONFIG.STORAGE_KEY);
+          if (raw) {
+            var data = JSON.parse(raw);
+            if (data && data.year && data.timestamp) {
+              var now = Date.now();
+              if (now - data.timestamp < CONFIG.CACHE_TTL) {
+                Logger.info('从缓存读取到标准年份: ' + data.year);
+                return data.year;
+
+----------------- 第 56 页 -----------------
+              }
+            }
+          }
+        }
+        return null;
+      } catch (e) {
+        Logger.warn('读取年份缓存失败', e);
+        return null;
+      }
+    },
+
+    /**
+     * 写入年份缓存
+     * @param {number} year
+     */
+    setCachedYear: function (year) {
+      try {
+        if (typeof localStorage !== 'undefined') {
+          localStorage.setItem(
+            CONFIG.STORAGE_KEY,
+            JSON.stringify({
+              year: year,
+              timestamp: Date.now()
+            })
+          );
+        }
+      } catch (e) {
+        Logger.warn('写入年份缓存失败', e);
+      }
+    },
+
+    /**
+     * 获取客户端本地年份兜底
+     * @returns {number}
+     */
+    getLocalFallbackYear: function () {
+      try {
+        var now = new Date();
+        var year = now.getFullYear();
+        if (!isNaN(year) && year >= 2020 && year <= 2100) {
+          Logger.info('使用客户端本地年份兜底: ' + year);
+          return year;
+        }
+      } catch (e) {
+        Logger.error('获取本地年份失败', e);
+      }
+      Logger.warn('使用硬编码兜底年份: ' + CONFIG.FALLBACK_YEAR);
+      return CONFIG.FALLBACK_YEAR;
+    },
+
+
+----------------- 第 57 页 -----------------
+    /**
+     * 按优先级解析最终标准年份
+     * 优先级：服务端全局变量 > 服务端meta标签 > 缓存 > 客户端本地年份 > 硬编码兜底
+     * @returns {number}
+     */
+    resolveStandardYear: function () {
+      Logger.info('开始解析标准年份...');
+
+      var year = null;
+
+      year = this.getServerGlobalYear();
+      if (year) {
+        this.setCachedYear(year);
+        return year;
+      }
+
+      year = this.getServerMetaYear();
+      if (year) {
+        this.setCachedYear(year);
+        return year;
+      }
+
+      year = this.getCachedYear();
+      if (year) {
+        return year;
+      }
+
+      year = this.getLocalFallbackYear();
+      this.setCachedYear(year);
+      return year;
+    }
+  };
+
+  /**
+   * 渲染引擎
+   */
+  var Renderer = {
+    /**
+     * 统计替换次数
+     */
+    replaceCount: 0,
+
+    /**
+     * 替换文本节点中的 {year} 占位符
+     * @param {Text} node
+     * @param {string} yearStr
+     */
+    replaceInTextNode: function (node, yearStr) {
+      if (node.nodeValue && node.nodeValue.indexOf(CONFIG.PLACEHOLDER) !== -1) {
+        var newValue = node.nodeValue.replace(CONFIG.REGEX, yearStr);
+
+----------------- 第 58 页 -----------------
+        if (newValue !== node.nodeValue) {
+          node.nodeValue = newValue;
+          this.replaceCount++;
+        }
+      }
+    },
+
+    /**
+     * 替换元素属性中的 {year} 占位符
+     * @param {Element} element
+     * @param {string} yearStr
+     */
+    replaceInAttributes: function (element, yearStr) {
+      try {
+        var attrs = element.attributes;
+        if (!attrs) return;
+
+        for (var i = 0; i < attrs.length; i++) {
+          var attr = attrs[i];
+          if (attr.value && attr.value.indexOf(CONFIG.PLACEHOLDER) !== -1) {
+            var newValue = attr.value.replace(CONFIG.REGEX, yearStr);
+            if (newValue !== attr.value) {
+              element.setAttribute(attr.name, newValue);
+              this.replaceCount++;
+            }
+          }
+        }
+      } catch (e) {
+        Logger.error('替换属性中的占位符失败', e);
+      }
+    },
+
+    /**
+     * 递归遍历 DOM 树进行替换
+     * @param {Node} node
+     * @param {string} yearStr
+     */
+    traverseAndReplace: function (node, yearStr) {
+      if (!node) return;
+
+      try {
+        if (node.nodeType === Node.TEXT_NODE) {
+          this.replaceInTextNode(node, yearStr);
+          return;
+        }
+
+        if (node.nodeType === Node.ELEMENT_NODE) {
+          var tagName = node.tagName ? node.tagName.toLowerCase() : '';
+
+          if (tagName === 'script' || tagName === 'style' || tagName === 'template') {
+
+----------------- 第 59 页 -----------------
+            return;
+          }
+
+          this.replaceInAttributes(node, yearStr);
+
+          var child = node.firstChild;
+          while (child) {
+            var nextSibling = child.nextSibling;
+            this.traverseAndReplace(child, yearStr);
+            child = nextSibling;
+          }
+        }
+      } catch (e) {
+        Logger.error('DOM遍历替换时发生异常', e);
+      }
+    },
+
+    /**
+     * 执行完整渲染流程
+     */
+    render: function () {
+      var startTime = Date.now();
+      this.replaceCount = 0;
+
+      try {
+        Logger.info('开始执行年份渲染...');
+
+        var standardYear = YearResolver.resolveStandardYear();
+        var yearStr = String(standardYear);
+
+        Logger.info('最终使用标准年份: ' + yearStr);
+
+        this.traverseAndReplace(document.documentElement, yearStr);
+
+        var duration = Date.now() - startTime;
+        Logger.info(
+          '年份渲染完成，共替换 ' + this.replaceCount + ' 处占位符，耗时 ' + duration + 'ms'
+        );
+
+        return {
+          success: true,
+          year: standardYear,
+          replaceCount: this.replaceCount,
+          duration: duration
+        };
+      } catch (e) {
+        Logger.error('年份渲染发生致命错误', e);
+        return {
+          success: false,
+          error: e.message,
+
+----------------- 第 60 页 -----------------
+          replaceCount: this.replaceCount
+        };
+      }
+    }
+  };
+
+  /**
+   * 对外暴露 API
+   */
+  var YearStandard = {
+    CONFIG: CONFIG,
+    render: function () {
+      return Renderer.render();
+    },
+    getCurrentYear: function () {
+      return YearResolver.resolveStandardYear();
+    },
+    refresh: function () {
+      return Renderer.render();
+    }
+  };
+
+  /**
+   * DOMContentLoaded 时自动执行
+   */
+  function autoInit() {
+    try {
+      if (document.readyState === 'loading') {
+        document.addEventListener('DOMContentLoaded', function () {
+          Logger.info('DOMContentLoaded 触发，自动执行年份渲染');
+          YearStandard.render();
+        }, { once: true });
+      } else {
+        Logger.info('DOM 已就绪，立即执行年份渲染');
+        YearStandard.render();
+      }
+    } catch (e) {
+      Logger.error('自动初始化失败', e);
+    }
+  }
+
+  global.YearStandard = YearStandard;
+
+  if (typeof module !== 'undefined' && module.exports) {
+    module.exports = YearStandard;
+  }
+
+  autoInit();
+
+})(typeof window !== 'undefined' ? window : this);

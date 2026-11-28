@@ -1,0 +1,91 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>部署与授权交付总结 · 2026-11-07</title>
+<style>
+  body{font-family:"Microsoft YaHei",system-ui,sans-serif;max-width:880px;margin:0 auto;padding:36px 28px;color:#1f2329;line-height:1.8;font-size:14px}
+  h1{font-size:22px;border-bottom:3px solid #1f6feb;padding-bottom:10px;margin-bottom:6px}
+  h2{font-size:17px;margin-top:34px;border-left:4px solid #1f6feb;padding-left:10px}
+  .sub{color:#86909c;font-size:13px;margin-bottom:24px}
+  table{border-collapse:collapse;width:100%;margin:12px 0}
+  th,td{border:1px solid #d0d3d9;padding:7px 10px;text-align:left;font-size:13px;vertical-align:top}
+  th{background:#f2f4f8}
+  .ok{color:#15803d;font-weight:600}
+  .warn{color:#d46b08;font-weight:600}
+  code,.mono{font-family:Consolas,monospace;background:#f5f6f8;padding:1px 5px;border-radius:4px;font-size:12px;word-break:break-all}
+  .box{background:#f7f9fc;border:1px solid #dce3ee;border-radius:8px;padding:14px 18px;margin:12px 0}
+  .lic{background:#0e1116;color:#7ee787;border-radius:8px;padding:14px 16px;font-family:Consolas,monospace;font-size:12.5px;word-break:break-all;line-height:1.7}
+  ul,ol{margin:8px 0;padding-left:24px}
+  li{margin:4px 0}
+  @media print{body{padding:0;font-size:12px}h2{page-break-after:avoid}}
+</style>
+</head>
+<body>
+
+<h1>秦安县秦剧团云端预约系统（桌面版）<br>分级授权功能上线 · 部署与授权交付总结</h1>
+<div class="sub">报告日期：2026-11-07 ｜ 交付范围：授权版本字段全链路实现、生产部署、旗舰版注册码签发</div>
+
+<h2>一、本次交付概述</h2>
+<p>按双方确认的「按年费档位分配功能」方案，完成桌面安装版三档授权（基础版 / 标准版 / 旗舰版）的全链路开发与上线：注册码载荷新增版本字段，签发工具、服务端门禁、前端菜单联动、升级提示页全部落地；本地端到端测试 <b>33/33 全部通过</b>；新版安装包与运行时已部署至官网下载通道；并为客户签发了旗舰版正式注册码。</p>
+
+<h2>二、版本与功能矩阵</h2>
+<table>
+  <tr><th>版本</th><th>档位值</th><th>年费（元/台）</th><th>开放功能模块</th></tr>
+  <tr><td>基础版</td><td>1</td><td>1200</td><td>演出预约、演出排期、剧目管理、演员表</td></tr>
+  <tr><td>标准版</td><td>2</td><td>2400</td><td>基础版全部功能 + 员工管理、考勤管理、工资管理</td></tr>
+  <tr><td>旗舰版</td><td>3</td><td>3600</td><td>标准版全部功能 + 财务管理、库存管理、统计报表</td></tr>
+</table>
+
+<h2>三、技术实现清单</h2>
+<table>
+  <tr><th>模块</th><th>内容</th></tr>
+  <tr><td>注册码载荷（license/codec.js）</td><td>26 字节载荷新增 <code>edition</code> 字段（1/2/3），含版本名映射与合法性校验；Ed25519 签名结构不变</td></tr>
+  <tr><td>签发工具（license-tool）</td><td><code>issue.js</code> 校验版本入参；<code>cli.js</code> 支持 <code>--edition</code> 并打印版本；<code>gui.js</code> 发码界面新增版本下拉（默认标准版）</td></tr>
+  <tr><td>服务端门禁（desktop-host.js）</td><td>页面门禁：员工/考勤/自助门户 ≥ 标准版，财务/库存/报表 ≥ 旗舰版；接口门禁同步生效（公共接口与演员自助注册豁免）；版本不足时页面跳转升级提示页、接口返回 <code>403 EDITION_LOCKED</code></td></tr>
+  <tr><td>前端联动</td><td>注入 <code>window.__QAXQJT_EDITION__</code>，未购买模块的菜单入口自动隐藏（服务端拦截兜底）</td></tr>
+  <tr><td>授权状态接口</td><td><code>/desktop/license/status</code> 暴露 <code>edition</code> / <code>editionName</code></td></tr>
+  <tr><td>协议文本</td><td>《软件许可使用协议（模板）》3.1 条改为三档价格表，新增 2.5 条（未购版本功能不得启用）</td></tr>
+</table>
+
+<h2>四、测试结论</h2>
+<div class="box">本地端到端测试 <span class="ok">33 / 33 全部通过</span>：三档注册码分别激活后，页面访问、接口调用、菜单显隐、升级提示、越档拦截行为均符合预期。</div>
+
+<h2>五、生产部署记录</h2>
+<p>部署通道：RDP（1.14.106.173）驱动器重定向 + 远端搬运器，源端与落盘 <b>双 SHA256 校验</b>通过后原子替换，目标目录 <code>C:\qaxqjt-frontend\downloads\</code>。部署后 3 个下载地址实测全部返回新版本：</p>
+<table>
+  <tr><th>产物</th><th>大小（字节）</th><th>SHA256</th><th>线上验证</th></tr>
+  <tr><td>qaxqjt-setup-1.0.0.exe</td><td>34,272,492</td><td class="mono">90b7d9a1…fc66ad</td><td class="ok">HTTP 200，长度一致</td></tr>
+  <tr><td>qaxqjt-desktop-runtime-1.0.0.zip</td><td>49,907,065</td><td class="mono">0eee2f24…f7ce3</td><td class="ok">HTTP 200，长度一致</td></tr>
+  <tr><td>qaxqjt-desktop-manifest-1.0.0.json</td><td>779</td><td class="mono">4888fff2…44a9e47c</td><td class="ok">HTTP 200，zipSha256 与新包一致</td></tr>
+</table>
+<p class="sub">下载地址：https://www.qaxqjt.cn/downloads/ ｜ 部署期间生产后端（PM2）未中断。</p>
+
+<h2>六、旗舰版注册码（正式签发）</h2>
+<table>
+  <tr><td>客户</td><td>秦安县秦剧团文化演出有限公司（编号 1001）</td></tr>
+  <tr><td>绑定机器码</td><td class="mono">EGBM9F0F KEG6H6P2 36DTZBF7 ZCFHVK8Y</td></tr>
+  <tr><td>授权版本</td><td><b>旗舰版</b>（全功能）</td></tr>
+  <tr><td>有效期</td><td>至 <b>2027-11-06</b>（365 天）</td></tr>
+  <tr><td>验签结果</td><td class="ok">Ed25519 签名有效，载荷 edition=3 确认无误</td></tr>
+</table>
+<div class="lic">QJT1-041G0003X4000M8V00055256-7AQ25E4RW49TT9F1232DJ87H-AN6ND651Z4BVRJR2NMEPX265-1WVT66VZ81FNJQW5DCW7GEE4-9X3D78PS76V7NCPPZW5C102F-9P1M9E3PJ445WHTJ99PTCY04</div>
+
+<h2>七、客户侧操作指引（重要）</h2>
+<ol>
+  <li>此前签发的旧码为<span class="warn">基础版（edition=1）</span>，仅开放基础功能，<b>请以本报告中的旗舰版新码替换</b>。</li>
+  <li>在已装机电脑上打开软件激活页，粘贴上方旗舰版注册码并激活。</li>
+  <li>激活后授权状态应显示「旗舰版」；财务、库存、报表等模块入口自动出现。</li>
+  <li>新装机直接从官网下载最新安装包即可，安装后以同一注册码激活（仅限绑定机器）。</li>
+</ol>
+
+<h2>八、交付物索引</h2>
+<ul>
+  <li>线上产物：官网 downloads 通道 3 个文件（见第五节）</li>
+  <li>发码台账：<code>desktop/license-tool/ledger/license-record-秦安县秦剧团文化演出有限公司-2026-11-06.json</code></li>
+  <li>协议文本：《软件许可使用协议（模板）》（已含三档价格与功能限制条款）</li>
+  <li>私钥与口令：由厂商另行安全保管，不随本报告交付</li>
+</ul>
+
+</body>
+</html>
