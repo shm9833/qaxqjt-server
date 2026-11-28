@@ -9,6 +9,7 @@ const { success, created, parsePage, pagedSuccess } = require('../utils/response
 const { idByCtx, nowMs } = require('../config');
 const { BusinessError } = require('../middleware/error-handler');
 const { audit } = require('../services/audit-service');
+const realtime = require('../services/realtime');
 
 const list = async ctx => {
   const { skip, take, page, pageSize } = parsePage(ctx.query);
@@ -57,6 +58,7 @@ const create = async ctx => {
   };
   const row = await prisma.play.create({ data });
   await audit({ ctx, module: 'plays', action: 'PLAY_CREATE', targetId: row.id, detail: { title: row.title } });
+  realtime.bump('catalog', { action: 'create', id: row.id });
   return created(ctx, row);
 };
 
@@ -86,6 +88,7 @@ const update = async ctx => {
   patch.ts = BigInt(nowMs());
   const row = await prisma.play.update({ where: { id }, data: patch });
   await audit({ ctx, module: 'plays', action: 'PLAY_UPDATE', targetId: id, detail: { from: old.title, to: patch.title || old.title } });
+  realtime.bump('catalog', { action: 'update', id });
   return success(ctx, row);
 };
 
@@ -96,6 +99,7 @@ const remove = async ctx => {
   await prisma.playCast.deleteMany({ where: { playId: id } });
   await prisma.play.delete({ where: { id } });
   await audit({ ctx, module: 'plays', action: 'PLAY_DELETE', targetId: id, detail: { title: old.title } });
+  realtime.bump('catalog', { action: 'delete', id });
   return success(ctx, { id });
 };
 

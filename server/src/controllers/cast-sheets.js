@@ -133,6 +133,8 @@ function crewToApi(row) {
     attendanceType: row.attendanceType || '',
     wageAmount: row.wageAmount != null ? Number(row.wageAmount) : 0,
     note: row.note || '',
+    sourceType: row.sourceType || '',
+    sourceRefId: row.sourceRefId || '',
     createdAt: row.createdAt ? new Date(row.createdAt).toISOString() : ''
   };
 }
@@ -182,9 +184,81 @@ function _crewCreateData(items, castSheetId) {
       attendanceType: c.attendanceType || null,
       wageAmount: c.wageAmount != null ? Number(c.wageAmount) : null,
       note: c.note || null,
+      sourceType: c.sourceType || null,
+      sourceRefId: c.sourceRefId || null,
       ts: BigInt(nowMs())
     };
   });
+}
+
+// ========== 工具：解析 crew 人员来源 + 去重 + 新增人员建待审核花名册 ==========
+// - historical_reuse / new_application：若未关联 performerId，则按身份证/手机号匹配本期花名册；
+//   未匹配则在 performers_db_v1 创建一条待审核记录（reviewStatus=pending），审核通过后自动入本期花名册。
+// - 同一阵容内同一 performerId 不允许重复（角色对照派单去重）。
+async function _resolveCrewItems(items, ctx) {
+  if (!Array.isArray(items)) return [];
+  const resolved = [];
+  const seenPid = new Set();
+  for (const c of items) {
+    const item = Object.assign({}, c);
+    let pid = item.performerId ? String(item.performerId) : null;
+    const srcType = item.sourceType || null;
+    // 新增登记 / 历史复用 且未带 performerId：尝试匹配本期花名册，未命中则建待审核记录
+    if (!pid && (srcType === 'new_application' || srcType === 'historical_reuse')) {
+      const np = item.newPerson || {};
+      const name = (np.name || item.performerName || '').trim();
+      const idCard = (np.idCardNo || item.idCardNo || '').trim();
+      const phone = (np.phone || item.phone || '').trim();
+      if (name && (idCard || phone)) {
+        const orConds = [];
+        if (idCard) orConds.push({ idCardNo: idCard });
+        if (phone) orConds.push({ phone });
+        const matched = orConds.length
+          ? await prisma.performersDbV1.findFirst({ where: { OR: orConds }, select: { id: true } })
+          : null;
+        if (matched) {
+          pid = matched.id;
+        } else {
+          const newPerf = await prisma.performersDbV1.create({
+            data: {
+              id: idByCtx('perf', 12, nanoid),
+              name,
+              idCardNo: idCard || null,
+              phone: phone || null,
+              primaryRole: np.roleName || item.roleName || null,
+              status: 'pending',
+              reviewStatus: 'pending',
+              ts: BigInt(nowMs())
+            },
+            select: { id: true }
+          });
+          pid = newPerf.id;
+        }
+        item.performerId = pid;
+        item.sourceRefId = pid;
+        if (!item.performerName) item.performerName = name;
+      }
+    }
+    // 去重：同一 performerId 在同一张阵容表只允许出现一次
+    if (pid) {
+      if (seenPid.has(pid)) {
+        throw new BusinessError('DUPLICATE_PERFORMER', `同一演出排期内人员「${item.performerName || pid}」重复登记，请合并角色后再提交`);
+      }
+      seenPid.add(pid);
+    }
+    resolved.push(item);
+  }
+  return resolved;
+}
+
+// ========== 工具：统计 crew 来源分布（用于审计日志） ==========
+function _sourceBreakdown(items) {
+  const m = { current_roster: 0, historical_reuse: 0, new_application: 0, unknown: 0 };
+  (items || []).forEach(function (c) {
+    const s = c.sourceType || 'unknown';
+    if (m[s] == null) m.unknown++; else m[s]++;
+  });
+  return m;
 }
 
 // ========== 列表 ==========
@@ -251,9 +325,10 @@ const create = async ctx => {
   };
   const row = await prisma.castSheetsV1.create({ data });
 
-  // crew 明细整体写入
-  if (Array.isArray(b.crew) && b.crew.length) {
-    await prisma.castSheetCrew.createMany({ data: _crewCreateData(b.crew, sheetId) });
+  // crew 明细整体写入（先解析人员来源/去重/新增待审核花名册）
+  const resolvedCrew = await _resolveCrewItems(b.crew || [], ctx);
+  if (resolvedCrew.length) {
+    await prisma.castSheetCrew.createMany({ data: _crewCreateData(resolvedCrew, sheetId) });
   }
 
   try {
@@ -265,7 +340,8 @@ const create = async ctx => {
       detail: {
         sheetNo: sheetNo,
         scheduleId: b.scheduleId,
-        crewCount: Array.isArray(b.crew) ? b.crew.length : 0
+        crewCount: resolvedCrew.length,
+        sourceBreakdown: _sourceBreakdown(resolvedCrew)
       }
     });
   } catch (_) {}
@@ -319,11 +395,13 @@ const update = async ctx => {
 
   await prisma.castSheetsV1.update({ where: { id }, data });
 
-  // crew 整体替换（与 orders.js items 同策略：先删后建）
+  // crew 整体替换（与 orders.js items 同策略：先删后建；先解析人员来源/去重/新增待审核花名册）
+  let resolvedCrew = [];
   if (Array.isArray(b.crew)) {
+    resolvedCrew = await _resolveCrewItems(b.crew, ctx);
     await prisma.castSheetCrew.deleteMany({ where: { castSheetId: id } });
-    if (b.crew.length) {
-      await prisma.castSheetCrew.createMany({ data: _crewCreateData(b.crew, id) });
+    if (resolvedCrew.length) {
+      await prisma.castSheetCrew.createMany({ data: _crewCreateData(resolvedCrew, id) });
     }
   }
 
@@ -336,7 +414,9 @@ const update = async ctx => {
       detail: {
         from: exists.status,
         to: data.status || exists.status,
-        crewReplaced: Array.isArray(b.crew)
+        crewReplaced: Array.isArray(b.crew),
+        crewCount: resolvedCrew.length,
+        sourceBreakdown: _sourceBreakdown(resolvedCrew)
       }
     });
   } catch (_) {}
@@ -525,6 +605,77 @@ const rollback = async ctx => {
   return success(ctx, toApi(result));
 };
 
+// ========== 历史花名册（只读）：来源于历史订单参演人员 order_roster_v1，按身份证/手机号去重 ==========
+// 用于「角色对照派单」中复用已登记人员；只读，不可修改。
+const historicalRoster = async ctx => {
+  const ROSTER_READ_ROLES = ['super_admin', 'admin', 'ops', 'director'];
+  if (!ctx.state.user || ROSTER_READ_ROLES.indexOf(ctx.state.user.role) === -1) {
+    throw new BusinessError('FORBIDDEN', '无权限查看历史花名册');
+  }
+  const q = ctx.query || {};
+  const page = Math.max(1, parseInt(q.page, 10) || 1);
+  const pageSize = Math.min(100, Math.max(1, parseInt(q.pageSize, 10) || 50));
+  const keyword = (q.keyword || '').trim();
+  const onlyNotInCurrent = q.onlyNotInCurrent === '1' || q.onlyNotInCurrent === 'true';
+
+  // 取全部历史参演人员（按身份证或手机号去重，取最近一条）
+  const all = await prisma.orderRosterV1.findMany({
+    orderBy: { createdAt: 'desc' }
+  });
+  const seen = new Set();
+  const rows = [];
+  for (const r of all) {
+    const key = (r.idCardNo && r.idCardNo.trim()) || (r.phone && r.phone.trim()) || r.id;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    if (keyword) {
+      const kw = keyword.toLowerCase();
+      const hay = (r.name + ' ' + (r.idCardNo || '') + ' ' + (r.phone || '') + ' ' + (r.roleName || '')).toLowerCase();
+      if (hay.indexOf(kw) < 0) continue;
+    }
+    rows.push({
+      id: r.id,
+      name: r.name || '',
+      idCardNo: r.idCardNo || '',
+      phone: r.phone || '',
+      roleName: r.roleName || '',
+      orderId: r.orderId,
+      scheduleId: r.scheduleId,
+      lastPerformedAt: r.createdAt ? new Date(r.createdAt).toISOString() : ''
+    });
+  }
+
+  // 标注是否已在本期花名册（performers_db_v1）
+  let currentMap = {};
+  {
+    const ids = rows.map(r => r.idCardNo).filter(Boolean);
+    const phones = rows.map(r => r.phone).filter(Boolean);
+    const orConds = [];
+    if (ids.length) orConds.push({ idCardNo: { in: ids } });
+    if (phones.length) orConds.push({ phone: { in: phones } });
+    const matched = orConds.length
+      ? await prisma.performersDbV1.findMany({
+          where: { OR: orConds },
+          select: { id: true, idCardNo: true, phone: true, name: true }
+        })
+      : [];
+    matched.forEach(p => {
+      if (p.idCardNo) currentMap['id:' + p.idCardNo] = p.id;
+      if (p.phone) currentMap['ph:' + p.phone] = p.id;
+    });
+  }
+  const enriched = rows.map(r => {
+    const inCurrent = (r.idCardNo && currentMap['id:' + r.idCardNo]) || (r.phone && currentMap['ph:' + r.phone]) || null;
+    return Object.assign({}, r, { inCurrentRoster: !!inCurrent, currentPerformerId: inCurrent });
+  });
+  const filtered = onlyNotInCurrent ? enriched.filter(r => !r.inCurrentRoster) : enriched;
+
+  const total = filtered.length;
+  const start = (page - 1) * pageSize;
+  const paged = filtered.slice(start, start + pageSize);
+  return success(ctx, { list: paged, total, page, pageSize });
+};
+
 module.exports = {
   list,
   detail,
@@ -535,6 +686,7 @@ module.exports = {
   listVersions,
   getVersion,
   rollback,
+  historicalRoster,
   toApi,
   crewToApi
 };

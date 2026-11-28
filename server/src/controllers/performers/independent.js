@@ -121,7 +121,8 @@ const stats = async ctx => {
     prisma.attendanceV1.groupBy({ by: ['attendanceType'], where: { attendanceMonth: month }, _count: true }),
     prisma.castSheetCrew.findMany({
       where: { castSheet: { performanceDate: { gte: yearStart, lt: yearEnd } } },
-      select: { id: true, castSheet: { select: { playId: true } } }
+      // playId 在生产数据中可能为空，需同时带出剧组单上的剧目名做兜底
+      select: { id: true, castSheet: { select: { playId: true, playTitle: true } } }
     })
   ]).catch(() => [[], [], [], [], []]);
 
@@ -150,21 +151,22 @@ const stats = async ctx => {
 
   // 3) 本年度累计参演（按 cast_sheet_crew 人次统计）
   const totalPerformances = castCrewYear.length;
-  // 本戏/折子拆分：查 play 表按 category 归类
+  // 本戏/折子拆分：优先用剧目 genre/title；playId 为空时回退到剧组单 playTitle
   let benxi = 0, zhezi = 0;
   try {
     const playIds = [...new Set(castCrewYear.map(c => c.castSheet?.playId).filter(Boolean))];
+    const playCatMap = {};
     if (playIds.length) {
-      const plays = await prisma.play.findMany({ where: { id: { in: playIds } }, select: { id: true, category: true } });
-      const playCatMap = {};
-      plays.forEach(p => { playCatMap[p.id] = p.category; });
-      castCrewYear.forEach(c => {
-        const cat = playCatMap[c.castSheet?.playId] || '';
-        if (/本戏/.test(cat)) benxi++;
-        else if (/折子/.test(cat)) zhezi++;
-      });
+      const plays = await prisma.play.findMany({ where: { id: { in: playIds } }, select: { id: true, genre: true, title: true } });
+      plays.forEach(p => { playCatMap[p.id] = `${p.genre || ''} ${p.title || ''}`; });
     }
-  } catch (_) { /* ignore */ }
+    castCrewYear.forEach(c => {
+      const cs = c.castSheet || {};
+      const cat = playCatMap[cs.playId] || cs.playTitle || '';
+      if (/折子/.test(cat)) zhezi++;
+      else benxi++;
+    });
+  } catch (_) { benxi = castCrewYear.length; zhezi = 0; }
 
   // 4) 待考勤异常 = 本月异常类型记录数
   const pendingExceptions = absent + late + leave;

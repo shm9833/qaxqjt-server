@@ -11,12 +11,14 @@ const { success } = require('../utils/response');
 const { idByCtx, nowMs } = require('../config');
 const { BusinessError } = require('../middleware/error-handler');
 const { audit } = require('../services/audit-service');
+const realtime = require('../services/realtime');
 
 const GROUP = 'site_assets';
 const KEY_RE = /^site\.[a-z0-9_.-]{1,80}$/i;
 
 // 公开接口（无鉴权）：返回 { key: url } 映射（仅已投放的非空值）
 const publicMap = async ctx => {
+  ctx.set('Cache-Control', 'no-store, no-cache, must-revalidate');
   const rows = await prisma.setting.findMany({
     where: { group: GROUP, isPublic: true },
     select: { key: true, value: true, updatedAt: true }
@@ -57,7 +59,7 @@ const upsert = async ctx => {
   // site.text.* / site.contact.* 为纯文本配置位，其余 key 仍要求图片 URL
   const isTextKey = key.indexOf('site.text.') === 0 || key.indexOf('site.contact.') === 0;
   if (isTextKey) {
-    if (value.length > 2000) throw new BusinessError('VALIDATION_ERROR', '文本值不能超过 2000 字');
+    if (value.length > 10000) throw new BusinessError('VALIDATION_ERROR', '文本值不能超过 10000 字');
   } else if (value && !/^(https?:\/\/|\/|data:image\/)/i.test(value)) {
     throw new BusinessError('VALIDATION_ERROR', 'value 必须是图片 URL');
   }
@@ -82,6 +84,7 @@ const upsert = async ctx => {
     }
   });
   try { await audit({ ctx, module: 'setting', action: 'SITE_ASSET_UPSERT', targetId: row.id, detail: { key, hasValue: !!value } }); } catch (_) {}
+  realtime.bump('content', { key });
   return success(ctx, { key: row.key, value: row.value, updatedAt: row.updatedAt ? new Date(row.updatedAt).toISOString() : '' });
 };
 

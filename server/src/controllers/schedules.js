@@ -18,6 +18,7 @@ const { idByCtx, nowMs } = require('../config');
 const { BusinessError } = require('../middleware/error-handler');
 const { audit } = require('../services/audit-service');
 const { invalidateSchedulesCache } = require('./public');
+const realtime = require('../services/realtime');
 
 // ========== 纯函数（可单测）==========
 
@@ -76,6 +77,12 @@ function toApi(row) {
     venueDistrict: row.venueDistrict || '',
     venueAddress: row.venueAddress || '',
     audienceSize: row.audienceSize || 0,
+    // 线上可预约票池：capacity=null 表示不限制，booked 为已占名额
+    ticketCapacity: row.ticketCapacity ?? null,
+    ticketBooked: row.ticketBooked || 0,
+    ticketRemaining: row.ticketCapacity == null
+      ? null
+      : Math.max(row.ticketCapacity - (row.ticketBooked || 0), 0),
     weatherForecast: row.weatherForecast || '',
     actualAttendance: row.actualAttendance || 0,
     feeAmount: row.feeAmount ? Number(row.feeAmount) : 0,
@@ -121,6 +128,8 @@ const LIST_SELECT = {
   venueDistrict: true,
   venueAddress: true,
   audienceSize: true,
+  ticketCapacity: true,
+  ticketBooked: true,
   weatherForecast: true,
   actualAttendance: true,
   feeAmount: true,
@@ -305,6 +314,9 @@ const create = async ctx => {
     venueDistrict: venueDistrict || null,
     venueAddress: venueAddress || null,
     audienceSize: b.audienceSize ? parseInt(b.audienceSize, 10) : null,
+    ticketCapacity: b.ticketCapacity !== undefined && b.ticketCapacity !== ''
+      ? parseInt(b.ticketCapacity, 10)
+      : null,
     feeAmount: b.feeAmount ? parseFloat(b.feeAmount) : null,
     castSheetId: b.castSheetId || null,
     remark: remarkStr || null,
@@ -326,6 +338,7 @@ const create = async ctx => {
   } catch (_) {}
 
   invalidateSchedulesCache();
+  realtime.bumpMany(['schedule', 'catalog']);
   return created(ctx, toApi(row));
 };
 
@@ -353,6 +366,11 @@ const update = async ctx => {
   if (b.venueDistrict) data.venueDistrict = b.venueDistrict;
   if (b.venueAddress) data.venueAddress = b.venueAddress;
   if (b.audienceSize !== undefined) data.audienceSize = parseInt(b.audienceSize, 10) || null;
+  if (b.ticketCapacity !== undefined) {
+    data.ticketCapacity = b.ticketCapacity === '' || b.ticketCapacity === null
+      ? null
+      : (parseInt(b.ticketCapacity, 10) || 0);
+  }
   if (b.actualAttendance !== undefined) data.actualAttendance = parseInt(b.actualAttendance, 10) || null;
   if (b.feeAmount !== undefined) data.feeAmount = parseFloat(b.feeAmount) || null;
   if (b.remark !== undefined || b.type !== undefined) {
@@ -382,6 +400,7 @@ const update = async ctx => {
   } catch (_) {}
 
   invalidateSchedulesCache();
+  realtime.bumpMany(['schedule', 'catalog']);
   return success(ctx, toApi(row));
 };
 
@@ -390,7 +409,28 @@ const remove = async ctx => {
   const id = ctx.params.id;
   const exists = await prisma.scheduleV2.findUnique({ where: { id } });
   if (!exists) throw new BusinessError('NOT_FOUND', '排期不存在');
-  await prisma.scheduleV2.delete({ where: { id } });
+
+  // FIX(DEF-挂单删除500)：排期被阵容单(CastSheetsV1.scheduleId)与场馆记录(ScheduleVenue.scheduleId)
+  // 必填外键引用，直接 delete 触发约束冲突 500；而阵容单软删后行仍占位、外键依旧阻断，
+  // 「先删阵容单再删排期」实际不可行 → 事务内级联清理从属数据后再删排期（审计留痕）
+  const sheets = await prisma.castSheetsV1.findMany({
+    where: { scheduleId: id },
+    select: { id: true, sheetNo: true }
+  });
+  const sheetIds = sheets.map(s => s.id);
+
+  await prisma.$transaction(async tx => {
+    if (sheetIds.length) {
+      await tx.castSheetCrew.deleteMany({ where: { castSheetId: { in: sheetIds } } });
+      await tx.castSheetVersions.deleteMany({ where: { castSheetId: { in: sheetIds } } });
+      await tx.castSheetsV1.deleteMany({ where: { id: { in: sheetIds } } });
+      // 其他排期若仍指向被级联删除的阵容单，解除悬空引用（cast_sheet_id 为普通列、无外键）
+      await tx.scheduleV2.updateMany({ where: { castSheetId: { in: sheetIds } }, data: { castSheetId: null } });
+    }
+    await tx.scheduleVenue.deleteMany({ where: { scheduleId: id } });
+    await tx.scheduleV2.delete({ where: { id } });
+  });
+
   try {
     await audit({
       ctx,
@@ -398,10 +438,14 @@ const remove = async ctx => {
       action: 'SCHEDULE_DELETE',
       targetId: id,
       targetType: 'schedule',
-      detail: { scheduleNo: exists.scheduleNo || id }
+      detail: {
+        scheduleNo: exists.scheduleNo || id,
+        cascadedCastSheets: sheets.map(s => s.sheetNo || s.id)
+      }
     });
   } catch (_) {}
   invalidateSchedulesCache();
+  realtime.bumpMany(['schedule', 'catalog']);
   return noContent(ctx);
 };
 

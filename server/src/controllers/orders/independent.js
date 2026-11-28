@@ -23,11 +23,10 @@ const { autoCompleteExpiredOrders } = require('./helpers');
 // v20261029b 演出结束自动完结（惰性触发，失败隔离不阻塞查询）
 const _autoCompleteSafely = async () => { try { await autoCompleteExpiredOrders(); } catch (_) {} };
 
-const list = async ctx => {
-  await _autoCompleteSafely();
-  const { skip, take, page, pageSize } = parsePage(ctx.query);
+// v20261129a：列表与统计共用同一套筛选条件，保证统计卡与列表口径一致
+const _buildOrderWhere = (q = {}) => {
   const where = {};
-  const kw = (ctx.query.keyword || '').trim();
+  const kw = (q.keyword || '').trim();
   if (kw) {
     where.OR = [
       { orderNo: { contains: kw } },
@@ -36,13 +35,21 @@ const list = async ctx => {
       { phone: { contains: kw } }
     ];
   }
-  if (ctx.query.status) where.status = ctx.query.status;
-  if (ctx.query.orderType) where.orderType = ctx.query.orderType;
-  if (ctx.query.customerId) where.customerId = ctx.query.customerId;
-  if (ctx.query.fromDate) where.orderDate = { gte: new Date(ctx.query.fromDate) };
-  if (ctx.query.toDate) {
-    where.orderDate = { ...(where.orderDate || {}), lte: new Date(ctx.query.toDate) };
-  }
+  const statuses = String(q.statuses || '').split(',').map(s => s.trim()).filter(Boolean);
+  if (statuses.length) where.status = { in: statuses };
+  else if (q.status) where.status = q.status;
+  if (String(q.includeArchived || '') !== '1') where.archivedAt = null;
+  if (q.orderType) where.orderType = q.orderType;
+  if (q.customerId) where.customerId = q.customerId;
+  if (q.fromDate) where.orderDate = { gte: new Date(q.fromDate) };
+  if (q.toDate) where.orderDate = { ...(where.orderDate || {}), lte: new Date(q.toDate) };
+  return where;
+};
+
+const list = async ctx => {
+  await _autoCompleteSafely();
+  const { skip, take, page, pageSize } = parsePage(ctx.query);
+  const where = _buildOrderWhere(ctx.query);
   const [rows, total] = await Promise.all([
     prisma.order.findMany({
       where,
@@ -62,10 +69,12 @@ const list = async ctx => {
 
 const stats = async ctx => {
   await _autoCompleteSafely();
+  const where = _buildOrderWhere(ctx.query);
   const [byStatus, total, agg] = await Promise.all([
-    prisma.order.groupBy({ by: ['status'], _count: { id: true } }),
-    prisma.order.count(),
+    prisma.order.groupBy({ by: ['status'], where, _count: { id: true } }),
+    prisma.order.count({ where }),
     prisma.order.aggregate({
+      where,
       _sum: { totalAmount: true, finalAmount: true, paidAmount: true }
     })
   ]);

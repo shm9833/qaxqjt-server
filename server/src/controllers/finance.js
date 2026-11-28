@@ -221,11 +221,16 @@ const voidVoucher = async ctx => {
 };
 
 /**
- * 月度汇总 GET /v1/fin/summary?months=6
- * 返回近 N 个月：{ month, totalIncome, totalExpense, staffCost, propCost, travelCost, otherCost, netProfit, margin, orderCount }
+ * 月度汇总 GET /v1/fin/summary?months=6[&confirmedOnly=1]
+ * 返回近 N 个月：{ month, totalIncome, totalExpense, staffCost, propCost, travelCost, otherCost,
+ *                 unconfirmedIncome, unconfirmedExpense, netProfit, margin, orderCount }
+ * 口径（IF-1 修正 v20261102）：仅已复核（checked）凭证计入 totalIncome/totalExpense 及分类成本；
+ * 草稿（draft）凭证金额单列 unconfirmedIncome/unconfirmedExpense 供核对，不混入确认收支；
+ * confirmedOnly=1 时结果中完全不包含草稿数据；作废（void）任何口径下均排除。
  */
 const summary = async ctx => {
   const months = Math.min(24, Math.max(1, Number(ctx.query.months) || 6));
+  const confirmedOnly = ctx.query.confirmedOnly === '1' || ctx.query.confirmedOnly === 'true';
   const start = new Date();
   start.setDate(1);
   start.setHours(0, 0, 0, 0);
@@ -233,8 +238,11 @@ const summary = async ctx => {
 
   const [ledgers, orderAgg] = await Promise.all([
     prisma.finLedgerV1.findMany({
-      where: { voucherDate: { gte: start }, status: { not: 'void' } }, // 作废凭证不计入收支汇总
-      select: { voucherDate: true, voucherCategory: true, debitAmount: true, creditAmount: true }
+      where: {
+        voucherDate: { gte: start },
+        status: confirmedOnly ? 'checked' : { not: 'void' } // 作废凭证不计入收支汇总
+      },
+      select: { voucherDate: true, voucherCategory: true, debitAmount: true, creditAmount: true, status: true }
     }),
     prisma.order.findMany({
       where: { orderDate: { gte: start } },
@@ -262,12 +270,20 @@ const summary = async ctx => {
       otherCost: 0,
       netProfit: 0,
       margin: 0,
+      unconfirmedIncome: 0,
+      unconfirmedExpense: 0,
       orderCount: 0
     };
   }
   ledgers.forEach(l => {
     const k = _key(l.voucherDate);
     if (!bucket[k]) return;
+    // IF-1：草稿凭证未经复核，不计入确认收支/分类成本，单列 unconfirmed* 供核对
+    if (l.status === 'draft') {
+      bucket[k].unconfirmedIncome += Number(l.creditAmount || 0);
+      bucket[k].unconfirmedExpense += Number(l.debitAmount || 0);
+      return;
+    }
     bucket[k].totalIncome += Number(l.creditAmount || 0);
     bucket[k].totalExpense += Number(l.debitAmount || 0);
     const cat = l.voucherCategory || '其他';
@@ -286,6 +302,8 @@ const summary = async ctx => {
     r.margin = r.totalIncome > 0 ? Number(((r.netProfit / r.totalIncome) * 100).toFixed(1)) : 0;
     r.totalIncome = Number(r.totalIncome.toFixed(2));
     r.totalExpense = Number(r.totalExpense.toFixed(2));
+    r.unconfirmedIncome = Number(r.unconfirmedIncome.toFixed(2));
+    r.unconfirmedExpense = Number(r.unconfirmedExpense.toFixed(2));
     r.netProfit = Number(r.netProfit.toFixed(2));
     return r;
   });

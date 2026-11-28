@@ -30,6 +30,7 @@ const plays = async ctx => {
       durationMinutes: true,
       author: true,
       posterUrl: true,
+      images: true, // 轮播图/剧照 JSON（生产库已有数据），前端解析为绝对 URL 数组
       synopsis: true,
       castSummary: true,
       difficultyLevel: true
@@ -128,7 +129,9 @@ const schedules = async ctx => {
       venueProvince: true,
       venueCity: true,
       venueDistrict: true,
-      venueAddress: true
+      venueAddress: true,
+      ticketCapacity: true,
+      ticketBooked: true
     }
   });
   const weeks = ['星期日', '星期一', '星期二', '星期三', '星期四', '星期五', '星期六'];
@@ -152,7 +155,11 @@ const schedules = async ctx => {
       venue: [r.venueDistrict, r.venueAddress].filter(Boolean).join(' · '),
       venueCity: r.venueCity || '',
       venueDistrict: r.venueDistrict || '',
-      venueAddress: r.venueAddress || ''
+      venueAddress: r.venueAddress || '',
+      // 票池：capacity 为 null 表示线上不限制；remaining 为剩余可约名额
+      capacity: r.ticketCapacity ?? null,
+      booked: r.ticketBooked || 0,
+      remaining: r.ticketCapacity == null ? null : Math.max(r.ticketCapacity - (r.ticketBooked || 0), 0)
     };
   });
 

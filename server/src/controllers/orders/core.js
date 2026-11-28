@@ -17,7 +17,9 @@ const { success, created, noContent } = require('../../utils/response');
 const { idByCtx, nowMs } = require('../../config');
 const { BusinessError } = require('../../middleware/error-handler');
 const { audit } = require('../../services/audit-service');
+const notify = require('../../services/notify');
 const { syncOrderPayments } = require('../../services/order-payment-sync');
+const retention = require('../../services/data-retention');
 const { _normalizeAmounts, _mapOrderItems, _genOrderNo, _syncOrderSchedules, _checkFlow, MONEY_FIELDS, _syncDispatchToCastSheet, round2, _cnStamp } = require('./helpers');
 const { detail } = require('./independent');
 
@@ -262,6 +264,12 @@ const transition = async ctx => {
   }
   if (to === 'completed') patch.completedDate = new Date();
   const row = await prisma.order.update({ where: { id }, data: patch });
+  // 作废即归档：默认视图立即隐藏，保留期后由清理任务物理删除（有资金流水则只归档）
+  if (to === 'cancelled' || to === 'expired') {
+    await retention.archiveOrder(prisma, id);
+    row.archivedAt = new Date();
+    row.purgeAfter = new Date(Date.now() + retention.retentionMs());
+  }
   // v20261003 P3-7：退款原因不再丢弃——登记退款单（金额=订单已收余额，含原因/审批人）
   if (to === 'refunded') {
     const refundAmt = round2(Math.max(0, Number(old.paidAmount || 0)));
@@ -285,6 +293,23 @@ const transition = async ctx => {
   // 取消/完成订单时同步排期状态
   await _syncOrderSchedules(row);
   await audit({ ctx, module: 'order', action: 'ORDER_TRANSITION', targetId: id, detail: { from: old.status, to, reason: reason || null } });
+  // 订单取消站内消息（模板缺失时 notify 内部跳过并 warn，不影响主流程）
+  if (to === 'cancelled' && old.customerId) {
+    try {
+      const userId = (await notify.resolveCustomerUserId(old.phone)) || old.customerId;
+      await notify.emit({
+        code: 'order_cancelled',
+        userType: 'customer',
+        userId,
+        vars: { orderNo: old.orderNo || '', reason: reason || '' },
+        biz: { type: 'order', id },
+        dedupeKey: `order_cancelled:${id}`,
+        category: 'order'
+      });
+    } catch (err) {
+      console.error('[orders] notify failed:', err && err.message);
+    }
+  }
   return success(ctx, row);
 };
 

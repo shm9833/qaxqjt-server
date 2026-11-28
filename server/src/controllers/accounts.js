@@ -69,7 +69,15 @@ const list = async ctx => {
     }),
     prisma.accountsV2.count({ where })
   ]);
-  return pagedSuccess(ctx, rows, count, page, pageSize);
+  // AC-6：lastLoginIp/failedLoginCount/lockedUntil 属敏感运维字段，仅 super_admin 可见
+  const isSuper = ctx.state.user?.role === 'super_admin';
+  const safeRows = isSuper
+    ? rows
+    : rows.map(r => {
+        const { lastLoginIp, failedLoginCount, lockedUntil, ...rest } = r;
+        return rest;
+      });
+  return pagedSuccess(ctx, safeRows, count, page, pageSize);
 };
 
 const create = async ctx => {
@@ -102,8 +110,15 @@ const detail = async ctx => {
     include: { userRoles: { include: { role: true } } }
   });
   if (!row) throw new BusinessError('NOT_FOUND', '账号不存在');
+  const data = { ..._stripPwd(row) };
+  // AC-6：敏感运维字段仅 super_admin 可见
+  if (ctx.state.user?.role !== 'super_admin') {
+    delete data.lastLoginIp;
+    delete data.failedLoginCount;
+    delete data.lockedUntil;
+  }
   return success(ctx, {
-    ..._stripPwd(row),
+    ...data,
     roles: (row.userRoles || []).map(ur => ({ id: ur.role.id, name: ur.role.name }))
   });
 };

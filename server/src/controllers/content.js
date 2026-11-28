@@ -9,6 +9,7 @@ const { success, created, noContent, parsePage, pagedSuccess } = require('../uti
 const { idByCtx, nowMs } = require('../config');
 const { BusinessError } = require('../middleware/error-handler');
 const { audit } = require('../services/audit-service');
+const realtime = require('../services/realtime');
 
 const list = async ctx => {
   const { skip, take, page, pageSize } = parsePage(ctx.query);
@@ -71,6 +72,7 @@ const create = async ctx => {
   };
   const row = await prisma.contentV2.create({ data });
   await audit({ ctx, module: 'content', action: 'CONTENT_CREATE', targetId: row.id, detail: { title: row.title } });
+  if (row.publishStatus === 'published') realtime.bump('content', { action: 'create', id: row.id });
   return created(ctx, row);
 };
 
@@ -95,6 +97,9 @@ const update = async ctx => {
   patch.ts = BigInt(nowMs());
   const row = await prisma.contentV2.update({ where: { id }, data: patch });
   await audit({ ctx, module: 'content', action: 'CONTENT_UPDATE', targetId: id, detail: { title: old.title } });
+  if (old.publishStatus === 'published' || row.publishStatus === 'published') {
+    realtime.bump('content', { action: 'update', id });
+  }
   return success(ctx, row);
 };
 
@@ -104,6 +109,7 @@ const remove = async ctx => {
   if (!old) throw new BusinessError('NOT_FOUND', '内容不存在');
   await prisma.contentV2.delete({ where: { id } });
   await audit({ ctx, module: 'content', action: 'CONTENT_DELETE', targetId: id, detail: { title: old.title } });
+  realtime.bump('content', { action: 'delete', id });
   return success(ctx, { id });
 };
 

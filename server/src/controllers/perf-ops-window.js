@@ -17,6 +17,7 @@ const publicWindow = async ctx => {
   const w = await svc.computeWindow();
   return success(ctx, {
     enabled: w.enabled,
+    forceOpen: !!w.forceOpen,
     registerOpen: w.registerOpen,
     message: w.registerOpen ? '' : w.message,
     nextOpenDate: w.nextOpenDate
@@ -28,10 +29,11 @@ const opsWindow = async ctx => {
   const ctl = w.control || { mode: 'open' };
   return success(ctx, {
     enabled: w.enabled,
+    forceOpen: !!w.forceOpen,
     opsOpen: w.opsOpen,
     registerOpen: w.registerOpen,
-    // v20261017：休假/暂停进行中时优先返回总控文案，否则维持原演出窗口文案
-    message: w.opsOpen ? '' : (ctl.mode !== 'open' ? w.message : `演职操作通道已关闭（演出正式开始后开放，结束后${w.params.closeHoursAfter}小时自动关闭）`),
+    // 关闭原因优先取服务端文案（时限关闭 / 休假暂停 / 未到开放时段）
+    message: w.opsOpen ? '' : (w.message || `演职操作通道已关闭（演出正式开始后开放，结束后${w.params.closeHoursAfter}小时自动关闭）`),
     nextOpenDate: w.nextOpenDate,
     control: ctl
   });
@@ -40,7 +42,16 @@ const opsWindow = async ctx => {
 const getParamsCtrl = async ctx => {
   const p = await svc.getParams();
   const w = await svc.computeWindow();
-  return success(ctx, { params: p, registerOpen: w.registerOpen, opsOpen: w.opsOpen, nextOpenDate: w.nextOpenDate, runs: w.runs });
+  return success(ctx, {
+    params: p,
+    enabled: p.enabled,
+    forceOpen: p.forceOpen,
+    registerOpen: w.registerOpen,
+    opsOpen: w.opsOpen,
+    nextOpenDate: w.nextOpenDate,
+    runs: w.runs,
+    message: w.registerOpen ? '' : w.message
+  });
 };
 
 const saveParamsCtrl = async ctx => {
