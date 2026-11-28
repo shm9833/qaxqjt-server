@@ -1,0 +1,2134 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <!-- 轻量前置鉴权：无后台 session 或角色不足时在加载 CSS/JS 前跳登录页 -->
+  <script>
+  (function () {
+    try {
+      // file:// 本地静态预览不做跳转，便于直接查看页面骨架（接口失败会显示错误态）
+      if (String(location.protocol || '').indexOf('file') === 0) return;
+      var raw = null, s = null;
+      try { raw = localStorage.getItem('qaxqjt_admin_session'); s = raw ? JSON.parse(raw) : null; } catch (_e) {}
+      var okSession = !!(s && s.id && (!s.expiresAt || Date.now() < parseInt(s.expiresAt, 10)));
+      var role = s && s.role;
+      // 本页接口要求 super_admin / ops（admin 与 super_admin 同级）
+      var okRole = role === 'super_admin' || role === 'admin' || role === 'ops';
+      if (!okSession || !okRole) location.replace('login.html');
+    } catch (e) {
+      try { location.replace('login.html'); } catch (_e2) {}
+    }
+  })();
+  </script>
+
+  <meta http-equiv="X-UA-Compatible" content="IE=edge,chrome=1">
+  <meta name="renderer" content="webkit">
+  <meta name="force-rendering" content="webkit">
+  <meta name="referrer" content="never">
+  <meta name="format-detection" content="telephone=no,email=no,address=no">
+  <meta name="applicable-device" content="pc,mobile">
+
+  <link rel="icon" type="image/svg+xml" href="../favicon.svg">
+  <script src="../js/favicon-inject.js?v=20261126a" defer></script>
+  <script src="../js/year-lite.js?v=20261126a"></script>
+  <script src="../js/api-config.js?v=20261126a"></script>
+  <script src="../js/api-request.js?v=20261126a"></script>
+  <script src="../js/admin-global-search.js?v=20261126a"></script>
+  <script src="../js/app.js?v=20261127a"></script>
+  <script src="../js/tooltip.js?v=20261126a"></script>
+  <script src="../js/admin-notifications.js?v=20261126a"></script>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>审批与消息配置 - 秦安县秦剧团文化演出有限公司云端预约管理系统 {year}</title>
+  <link rel="stylesheet" href="../css/style.css?v=20261126a">
+  <style>
+    /* ============================================================
+       基础防溢出（与其它后台页保持一致）
+       ============================================================ */
+    html, body {
+      overflow-x: hidden !important;
+      max-width: 100vw !important;
+      width: 100%;
+    }
+    * { box-sizing: border-box; }
+    .admin-main, .admin-content, main, .page-wrap { max-width: 100%; overflow-x: hidden; }
+
+    .admin-user-dropdown { position: relative; }
+    .admin-user-dropdown .user-toggle {
+      display: flex; align-items: center; gap: 10px;
+      padding: 6px 12px 6px 6px; border-radius: 25px;
+      background: var(--bg-light); cursor: pointer;
+      transition: var(--transition); border: 1px solid transparent;
+    }
+    .admin-user-dropdown .user-toggle:hover { background: var(--cream); border-color: var(--gold); }
+    .admin-user-dropdown .user-avatar {
+      width: 36px; height: 36px; border-radius: 50%;
+      background: linear-gradient(135deg, var(--gold), var(--gold-dark));
+      display: flex; align-items: center; justify-content: center;
+      color: var(--primary-dark); font-weight: 700; font-size: 0.95rem; flex-shrink: 0;
+    }
+    .admin-user-dropdown .user-info-text { line-height: 1.2; }
+    .admin-user-dropdown .user-name-text { font-size: 0.88rem; font-weight: 600; color: var(--text-dark); }
+    .admin-user-dropdown .user-role-text { font-size: 0.75rem; color: var(--gold-dark); }
+    .admin-user-dropdown .dropdown-arrow { font-size: 0.7rem; color: var(--text-light); transition: transform 0.3s ease; }
+    .admin-user-dropdown.open .dropdown-arrow { transform: rotate(180deg); }
+    .admin-user-dropdown .dropdown-menu {
+      position: absolute; top: calc(100% + 8px); right: 0; min-width: 200px;
+      background: var(--cream); border: 1px solid var(--border-light); border-radius: var(--radius);
+      box-shadow: 0 8px 25px rgba(0, 0, 0, 0.12); overflow: hidden;
+      opacity: 0; visibility: hidden; transform: translateY(-8px);
+      transition: all 0.25s ease; z-index: 200;
+    }
+    .admin-user-dropdown.open .dropdown-menu { opacity: 1; visibility: visible; transform: translateY(0); }
+    .dropdown-menu .dropdown-header {
+      padding: 15px 18px; border-bottom: 1px solid var(--border-light);
+      background: linear-gradient(135deg, rgba(15, 76, 129, 0.05), rgba(201, 169, 98, 0.06));
+    }
+    .dropdown-menu .dropdown-header .dh-name { font-weight: 600; color: var(--primary-dark); font-size: 0.95rem; margin-bottom: 3px; }
+    .dropdown-menu .dropdown-header .dh-email { font-size: 0.8rem; color: var(--text-light); }
+    .dropdown-menu .dropdown-item {
+      display: flex; align-items: center; gap: 10px; padding: 11px 18px;
+      font-size: 0.88rem; color: var(--text-dark); cursor: pointer; transition: var(--transition);
+    }
+    .dropdown-menu .dropdown-item:hover { background: rgba(15, 76, 129, 0.05); color: var(--primary); padding-left: 22px; }
+    .dropdown-menu .dropdown-item .di-icon { width: 18px; text-align: center; color: var(--gold-dark); }
+    .dropdown-menu .dropdown-divider { height: 1px; background: var(--border-light); margin: 4px 0; }
+
+    .admin-sidebar-overlay { display: none; position: fixed; top: 0; left: 0; right: 0; bottom: 0; background: rgba(0, 0, 0, 0.5); z-index: 90; }
+    .admin-sidebar-overlay.active { display: block; }
+    @media (max-width: 900px) {
+      .admin-sidebar { transform: translateX(-100%); }
+      .admin-sidebar.mobile-open { transform: translateX(0); }
+      .admin-main { margin-left: 0 !important; }
+      .admin-sidebar-toggle { display: flex !important; }
+      .admin-search { display: none; }
+      .admin-content { padding: 20px 15px !important; }
+    }
+
+    /* ==================== 本页专用样式（复用现有 CSS 变量） ==================== */
+    .apv-head {
+      display: flex; justify-content: space-between; align-items: flex-start;
+      flex-wrap: wrap; gap: 16px; margin-bottom: 20px;
+    }
+    .apv-head h1 { font-size: 1.55rem; margin: 0 0 6px; color: var(--primary-dark); }
+    .apv-head .apv-desc { font-size: 0.88rem; color: var(--text-light); line-height: 1.7; }
+
+    .apv-tabs {
+      display: flex; gap: 2px; flex-wrap: nowrap; overflow-x: auto;
+      border-bottom: 2px solid var(--border-light); margin-bottom: 20px;
+    }
+    .apv-tab {
+      padding: 12px 22px; background: none; border: none; border-bottom: 3px solid transparent;
+      margin-bottom: -2px; font-family: inherit; font-size: 0.92rem; color: var(--text-light);
+      cursor: pointer; white-space: nowrap; display: inline-flex; align-items: center; gap: 8px;
+      transition: var(--transition);
+    }
+    .apv-tab:hover { color: var(--primary); background: rgba(15, 76, 129, 0.03); }
+    .apv-tab.active { color: var(--primary); font-weight: 600; border-bottom-color: var(--gold); }
+    .apv-count {
+      padding: 1px 8px; border-radius: 10px; font-size: 0.72rem; font-weight: 600;
+      background: rgba(15, 76, 129, 0.1); color: var(--primary);
+    }
+    .apv-tab.active .apv-count { background: var(--primary); color: var(--cream); }
+
+    .apv-pane { display: none; }
+    .apv-pane.active { display: block; }
+
+    .apv-card {
+      background: var(--cream); border: 1px solid var(--border-light);
+      border-radius: var(--radius-lg); box-shadow: var(--shadow);
+      padding: 20px 22px; margin-bottom: 20px;
+    }
+    .apv-card-head {
+      display: flex; justify-content: space-between; align-items: center;
+      flex-wrap: wrap; gap: 10px; margin-bottom: 16px;
+    }
+    .apv-card-title { margin: 0; font-size: 1.02rem; color: var(--primary-dark); }
+    .apv-card-sub { font-size: 0.8rem; color: var(--text-light); margin-top: 4px; }
+    .apv-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+    .apv-hint {
+      padding: 10px 14px; margin-bottom: 14px; border-radius: var(--radius);
+      background: #fffbeb; border: 1px solid #fde68a; color: #78350f;
+      font-size: 0.82rem; line-height: 1.6;
+    }
+
+    .apv-btn {
+      padding: 8px 15px; border-radius: var(--radius); border: 1px solid var(--border-light);
+      background: var(--cream); color: var(--primary-dark); font-family: inherit; font-size: 0.85rem;
+      cursor: pointer; display: inline-flex; align-items: center; gap: 6px;
+      transition: var(--transition); text-decoration: none;
+    }
+    .apv-btn:hover:not(:disabled) { border-color: var(--gold); background: rgba(201, 169, 98, 0.1); }
+    .apv-btn:disabled { opacity: 0.55; cursor: not-allowed; }
+    .apv-btn-primary {
+      background: linear-gradient(135deg, var(--primary), var(--primary-dark));
+      color: var(--cream); border: none; box-shadow: 0 4px 12px rgba(15, 76, 129, 0.22);
+    }
+    .apv-btn-primary:hover:not(:disabled) { transform: translateY(-1px); box-shadow: 0 6px 16px rgba(15, 76, 129, 0.3); }
+    .apv-btn-gold {
+      background: linear-gradient(135deg, var(--gold), var(--gold-dark));
+      color: var(--primary-dark); border: none; box-shadow: 0 4px 12px rgba(201, 169, 98, 0.3);
+    }
+    .apv-btn-gold:hover:not(:disabled) { transform: translateY(-1px); box-shadow: 0 6px 16px rgba(201, 169, 98, 0.4); }
+    .apv-btn-danger { background: linear-gradient(135deg, #b33a3a, #8b0000); color: #fff; border: none; }
+    .apv-btn-sm { padding: 4px 10px; font-size: 0.78rem; }
+
+    .apv-flow-layout { display: grid; grid-template-columns: 300px minmax(0, 1fr); gap: 18px; }
+    @media (max-width: 900px) { .apv-flow-layout { grid-template-columns: 1fr; } }
+
+    .apv-list-title { font-size: 0.78rem; color: var(--text-light); margin-bottom: 8px; }
+    .apv-flow-list {
+      border: 1px solid var(--border-light); border-radius: var(--radius);
+      background: #fff; max-height: 560px; overflow-y: auto;
+    }
+    .apv-flow-item {
+      padding: 11px 14px; border-bottom: 1px dashed var(--border-light);
+      cursor: pointer; transition: var(--transition);
+    }
+    .apv-flow-item:last-child { border-bottom: none; }
+    .apv-flow-item:hover { background: rgba(201, 169, 98, 0.08); }
+    .apv-flow-item.active { background: rgba(15, 76, 129, 0.06); box-shadow: inset 3px 0 0 var(--primary); }
+    .apv-flow-item .apv-fname { font-size: 0.9rem; font-weight: 600; color: var(--primary-dark); margin-bottom: 3px; }
+    .apv-flow-item .apv-fcode {
+      font-family: Consolas, 'Courier New', monospace; font-size: 0.76rem;
+      color: var(--text-light); margin-bottom: 6px; word-break: break-all;
+    }
+
+    .apv-form-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+    @media (max-width: 720px) { .apv-form-grid { grid-template-columns: 1fr; } }
+    .apv-field { display: flex; flex-direction: column; gap: 6px; margin-bottom: 12px; }
+    .apv-field > label { font-size: 0.79rem; color: var(--text-light); font-weight: 600; }
+    .apv-input, .apv-select {
+      padding: 8px 10px; border: 1px solid var(--border-light); border-radius: var(--radius);
+      background: #fff; color: var(--text-dark); font-family: inherit; font-size: 0.85rem; width: 100%;
+    }
+    .apv-input:focus, .apv-select:focus {
+      outline: none; border-color: var(--gold); box-shadow: 0 0 0 3px rgba(201, 169, 98, 0.15);
+    }
+    .apv-input[readonly] { background: var(--bg-light); color: var(--text-light); }
+    .apv-meta { font-size: 0.79rem; color: var(--text-light); line-height: 1.7; margin-bottom: 4px; }
+
+    .apv-json {
+      width: 100%; min-height: 330px; resize: vertical; padding: 14px;
+      font-family: Consolas, 'Courier New', monospace; font-size: 0.79rem; line-height: 1.55;
+      background: #0f172a; color: #e2e8f0; border: 1px solid #1e293b; border-radius: 10px;
+      white-space: pre; overflow: auto; tab-size: 2;
+    }
+    .apv-json:focus { outline: none; border-color: var(--gold); box-shadow: 0 0 0 3px rgba(201, 169, 98, 0.18); }
+    .apv-json-err {
+      display: none; margin-top: 8px; padding: 8px 12px; border-radius: 8px;
+      background: #fef2f2; border: 1px solid #fecaca; color: #b91c1c; font-size: 0.8rem; line-height: 1.6;
+      word-break: break-all;
+    }
+    .apv-json-err.show { display: block; }
+
+    .apv-rules {
+      margin-top: 14px; border: 1px solid var(--border-light); border-radius: var(--radius);
+      background: #fff; padding: 0 16px;
+    }
+    .apv-rules > summary {
+      cursor: pointer; padding: 12px 0; font-size: 0.88rem; font-weight: 600;
+      color: var(--primary-dark); list-style: none;
+    }
+    .apv-rules > summary::-webkit-details-marker { display: none; }
+    .apv-rules > summary::before { content: '▸ '; color: var(--gold-dark); }
+    .apv-rules[open] > summary::before { content: '▾ '; }
+    .apv-rules-body {
+      padding: 2px 0 16px; border-top: 1px dashed var(--border-light);
+      font-size: 0.82rem; line-height: 1.85; color: var(--text-light);
+    }
+    .apv-kv { display: grid; grid-template-columns: 96px minmax(0, 1fr); gap: 6px 14px; margin-top: 10px; }
+    @media (max-width: 640px) { .apv-kv { grid-template-columns: 1fr; } }
+    .apv-kv > .k { color: var(--primary-dark); font-weight: 600; }
+    .apv-code {
+      font-family: Consolas, 'Courier New', monospace; background: #f1f5f9;
+      border-radius: 4px; padding: 1px 5px; color: #0f4c81; font-size: 0.78rem;
+    }
+    .apv-pre {
+      margin: 8px 0 0; padding: 12px; background: #0f172a; color: #e2e8f0;
+      border-radius: 8px; font-size: 0.76rem; line-height: 1.6; overflow: auto;
+      white-space: pre; max-height: 320px;
+    }
+
+    .apv-table-wrap { overflow-x: auto; border: 1px solid var(--border-light); border-radius: var(--radius); background: #fff; }
+    .apv-table { width: 100%; border-collapse: collapse; font-size: 0.84rem; }
+    .apv-table th {
+      padding: 11px 12px; text-align: left; white-space: nowrap; font-weight: 600;
+      color: var(--primary-dark); border-bottom: 2px solid var(--border-light);
+      background: linear-gradient(135deg, rgba(15, 76, 129, 0.05), rgba(201, 169, 98, 0.06));
+    }
+    .apv-table td { padding: 10px 12px; border-bottom: 1px solid var(--border-light); vertical-align: middle; }
+    .apv-table tbody tr:hover { background: rgba(201, 169, 98, 0.05); }
+    .apv-table tbody tr:last-child td { border-bottom: none; }
+
+    /* ==================== 影子对比 ==================== */
+    .apv-kpi-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; margin: 6px 0 10px; }
+    @media (max-width: 900px) { .apv-kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+    .apv-kpi { border: 1px solid var(--border-light); border-radius: var(--radius); background: #fff; padding: 14px 16px; }
+    .apv-kpi-label { font-size: 0.78rem; color: var(--text-light); }
+    .apv-kpi-value { font-size: 1.5rem; font-weight: 700; color: var(--primary-dark); margin-top: 4px; line-height: 1.2; }
+    .apv-kpi-value.ok { color: #1a7f4b; }
+    .apv-kpi-value.warn { color: #9a6a00; }
+    .apv-kpi-sub { font-size: 0.75rem; color: var(--text-light); margin-top: 4px; }
+    .apv-subline { font-size: 0.82rem; color: var(--text-dark); margin: 4px 0 10px; }
+    .apv-chip-row { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
+    .apv-chip { padding: 5px 12px; border-radius: 14px; font-size: 0.78rem; border: 1px solid var(--border-light); background: #fff; color: var(--text-dark); }
+    .apv-chip b { color: var(--primary); }
+    .apv-empty-tip { padding: 18px; text-align: center; color: var(--text-light); font-size: 0.85rem; border: 1px dashed var(--border-light); border-radius: var(--radius); background: #fff; }
+    .apv-mono { font-family: Consolas, 'Courier New', monospace; font-size: 0.78rem; word-break: break-all; }
+    .apv-nowrap { white-space: nowrap; }
+    .apv-empty { padding: 32px 16px; text-align: center; color: var(--text-light); font-size: 0.85rem; line-height: 1.8; }
+    .apv-empty.err { color: #b91c1c; }
+
+    .tag { display: inline-block; padding: 2px 9px; border-radius: 10px; font-size: 0.72rem; font-weight: 600; white-space: nowrap; }
+    .tag-on { background: rgba(40, 167, 69, 0.13); color: #1e7e34; }
+    .tag-off { background: rgba(108, 117, 125, 0.16); color: #5a6268; }
+    .tag-run { background: rgba(23, 162, 184, 0.13); color: #117a8b; }
+    .tag-ok { background: rgba(40, 167, 69, 0.13); color: #1e7e34; }
+    .tag-bad { background: rgba(139, 0, 0, 0.1); color: #8b0000; }
+    .tag-warn { background: rgba(217, 119, 6, 0.15); color: #b45309; }
+    .tag-plain { background: #f1f5f9; color: #475569; }
+
+    .apv-filter { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+    .apv-filter label { font-size: 0.8rem; color: var(--text-light); }
+    .apv-filter .apv-select { width: auto; min-width: 130px; }
+
+    .apv-pager { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; justify-content: flex-end; margin-top: 14px; }
+    .apv-pager .page-btn {
+      min-width: 34px; height: 32px; padding: 0 10px; border: 1px solid var(--border-light);
+      background: var(--cream); border-radius: 8px; font-family: inherit; font-size: 0.8rem;
+      color: var(--text-dark); cursor: pointer;
+    }
+    .apv-pager .page-btn:hover:not(:disabled) { border-color: var(--gold); color: var(--primary); }
+    .apv-pager .page-btn.active { background: var(--primary); border-color: var(--primary); color: var(--cream); }
+    .apv-pager .page-btn:disabled { opacity: 0.45; cursor: not-allowed; }
+    .apv-pg-info { font-size: 0.78rem; color: var(--text-light); margin: 0 6px; }
+
+    .apv-mask {
+      position: fixed; top: 0; left: 0; right: 0; bottom: 0; z-index: 1000;
+      background: rgba(0, 0, 0, 0.55); display: none; align-items: center; justify-content: center; padding: 20px;
+    }
+    .apv-mask.show { display: flex; }
+    .apv-modal {
+      background: var(--cream); border-radius: var(--radius-lg); width: 100%;
+      max-width: 680px; max-height: 88vh; display: flex; flex-direction: column;
+      box-shadow: 0 20px 60px rgba(0, 0, 0, 0.3);
+    }
+    .apv-modal-head {
+      display: flex; justify-content: space-between; align-items: center; gap: 12px;
+      padding: 16px 20px; border-bottom: 2px solid var(--border-light);
+      background: linear-gradient(135deg, rgba(15, 76, 129, 0.04), rgba(201, 169, 98, 0.06));
+    }
+    .apv-modal-head h3 { margin: 0; font-size: 1.02rem; color: var(--primary-dark); }
+    .apv-modal-close {
+      width: 32px; height: 32px; border: none; border-radius: 8px; cursor: pointer;
+      background: var(--bg-light); color: var(--text-light); font-size: 1rem;
+    }
+    .apv-modal-close:hover { background: var(--primary); color: var(--cream); }
+    .apv-modal-body { padding: 18px 20px; overflow-y: auto; }
+    .apv-modal-foot {
+      display: flex; justify-content: flex-end; gap: 10px;
+      padding: 14px 20px; border-top: 1px solid var(--border-light);
+    }
+    .apv-sub-title { margin: 16px 0 8px; font-size: 0.86rem; font-weight: 600; color: var(--primary-dark); }
+    .apv-chk-group { display: flex; flex-wrap: wrap; gap: 14px; padding: 4px 0; }
+    .apv-chk { display: inline-flex; align-items: center; gap: 6px; font-size: 0.84rem; cursor: pointer; }
+    .apv-chk input { width: 16px; height: 16px; accent-color: var(--primary); }
+  </style>
+</head>
+<body>
+  <div class="admin-layout">
+    <div class="admin-sidebar-overlay" id="sidebarOverlay"></div>
+
+    <aside class="admin-sidebar" id="adminSidebar">
+      <div class="admin-sidebar-header">
+        <div class="logo-icon"><svg viewBox="0 0 100 100" xmlns="http://www.w3.org/2000/svg" width="100%" height="100%" aria-label="秦安县秦剧团文化演出有限公司Logo">
+  <defs>
+    <radialGradient id="logoBgGrad" cx="50%" cy="40%" r="60%">
+      <stop offset="0%" stop-color="#1869AD"/>
+      <stop offset="100%" stop-color="#0F4C81"/>
+    </radialGradient>
+    <linearGradient id="goldGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#E8C989"/>
+      <stop offset="50%" stop-color="#C9A962"/>
+      <stop offset="100%" stop-color="#A9883F"/>
+    </linearGradient>
+  </defs>
+  <circle cx="50" cy="50" r="48" fill="url(#logoBgGrad)" stroke="url(#goldGrad)" stroke-width="2.5"/>
+  <circle cx="50" cy="50" r="42" fill="none" stroke="rgba(201,169,98,0.4)" stroke-width="1"/>
+  <path d="M18,20 Q22,14 28,16 Q24,20 22,26 Q16,26 18,20 Z" fill="url(#goldGrad)" opacity="0.85"/>
+  <path d="M82,20 Q78,14 72,16 Q76,20 78,26 Q84,26 82,20 Z" fill="url(#goldGrad)" opacity="0.85"/>
+  <path d="M18,80 Q22,86 28,84 Q24,80 22,74 Q16,74 18,80 Z" fill="url(#goldGrad)" opacity="0.85"/>
+  <path d="M82,80 Q78,86 72,84 Q76,80 78,74 Q84,74 82,80 Z" fill="url(#goldGrad)" opacity="0.85"/>
+  <path d="M16,50 Q10,44 8,36 Q14,42 16,48 Q14,54 8,64 Q12,58 16,52 Q18,56 22,54 Q20,52 16,50 Z" fill="url(#goldGrad)" opacity="0.75"/>
+  <path d="M84,50 Q90,44 92,36 Q86,42 84,48 Q86,54 92,64 Q88,58 84,52 Q82,56 78,54 Q80,52 84,50 Z" fill="url(#goldGrad)" opacity="0.75"/>
+  <g transform="translate(50,52)" font-family="'STXingkai','华文行楷','KaiTi','STKaiti',serif;" font-weight="900" text-anchor="middle" fill="url(#goldGrad)">
+    <rect x="-20" y="-22" width="40" height="3.2" rx="1.5" fill="url(#goldGrad)"/>
+    <rect x="-24" y="-13" width="48" height="3.2" rx="1.5" fill="url(#goldGrad)"/>
+    <rect x="-20" y="-4" width="40" height="3.2" rx="1.5" fill="url(#goldGrad)"/>
+    <rect x="-1.8" y="-22" width="3.6" height="26" rx="1.5" fill="url(#goldGrad)"/>
+    <path d="M-1.8,-12 Q-14,-6 -22,4 Q-16,0 -10,-2 Q-6,-6 -1.8,-12 Z" fill="url(#goldGrad)"/>
+    <path d="M1.8,-12 Q14,-6 22,4 Q16,0 10,-2 Q6,-6 1.8,-12 Z" fill="url(#goldGrad)"/>
+    <rect x="-1.8" y="6" width="3.6" height="22" rx="1.5" fill="url(#goldGrad)"/>
+    <path d="M-1.8,10 Q-14,14 -20,22 Q-14,18 -10,16 Q-6,13 -1.8,10 Z" fill="url(#goldGrad)"/>
+    <path d="M1.8,10 Q14,14 20,22 Q14,18 10,16 Q6,13 1.8,10 Z" fill="url(#goldGrad)"/>
+    <rect x="-16" y="26" width="32" height="3.2" rx="1.5" fill="url(#goldGrad)"/>
+  </g>
+</svg></div>
+        <div class="logo-text">秦安县秦剧团文化演出有限公司<br/>文化演出管理系统</div>
+      </div>
+
+      <nav class="admin-sidebar-menu">
+        <div class="admin-menu-group">
+          <div class="admin-menu-group-title">小程序运营</div>
+          <a href="wx-users.html" data-role-level="700" class="admin-menu-item">
+            <span class="menu-icon">📱</span>
+            <span>小程序用户管理</span>
+            <span class="menu-badge">NEW</span>
+          </a>
+        </div>
+        <div class="admin-menu-group">
+          <a href="index.html" data-role-level="100" class="admin-menu-item">
+            <span class="menu-icon">📊</span>
+            <span>数据看板</span>
+          </a>
+          <a href="accounts.html" data-role-level="999" class="admin-menu-item">
+            <span class="menu-icon">👥</span>
+            <span>账号权限管理</span>
+          </a>
+          <a href="schedule.html" data-role-level="100" class="admin-menu-item">
+            <span class="menu-icon">📅</span>
+            <span>演出档期排班</span>
+          </a>
+          <a href="cast-sheet.html" data-role-level="800" class="admin-menu-item">
+            <span class="menu-icon">🎭</span>
+            <span>演出演员表</span>
+          </a>
+          <a href="orders.html" data-role-level="800" class="admin-menu-item">
+            <span class="menu-icon">📋</span>
+            <span>订单预约管理</span>
+          </a>
+          <a href="tickets.html" data-role-level="800" class="admin-menu-item">
+            <span class="menu-icon">🎫</span>
+            <span>演出票务管理</span>
+          </a>
+          <a href="operas.html" data-role-level="800" class="admin-menu-item">
+            <span class="menu-icon">🎭</span>
+            <span>剧目资源管理</span>
+          </a>
+          <a href="staff.html" data-role-level="800" class="admin-menu-item">
+            <span class="menu-icon">👨‍🎤</span>
+            <span>演职人员管理</span>
+          </a>
+          <a href="attendance.html" data-role-level="700" class="admin-menu-item">
+            <span class="menu-icon">💵</span>
+            <span>考勤与薪酬</span>
+          </a>
+          <a href="inventory.html" data-role-level="800" class="admin-menu-item">
+            <span class="menu-icon">📦</span>
+            <span>道具服装库存</span>
+          </a>
+          <a href="finance.html" data-role-level="500" class="admin-menu-item">
+            <span class="menu-icon">💰</span>
+            <span>财务收支台账</span>
+          </a>
+          <a href="software-customers.html" data-role-level="500" class="admin-menu-item">
+            <span class="menu-icon">💻</span>
+            <span>软件购买客户</span>
+          </a>
+          <a href="license-codes.html" data-role-level="500" class="admin-menu-item">
+            <span class="menu-icon">🔑</span>
+            <span>注册码管理</span>
+          </a>
+          <a href="auto-issue.html" data-role-level="500" class="admin-menu-item">
+            <span class="menu-icon">📮</span>
+            <span>自动发码</span>
+          </a>
+          <a href="content.html" data-role-level="800" class="admin-menu-item">
+            <span class="menu-icon">📝</span>
+            <span>官网内容管理</span>
+          </a>
+          <a href="assets.html" data-role-level="800" class="admin-menu-item">
+            <span class="menu-icon">🖼️</span>
+            <span>站点图片投放</span>
+          </a>
+          <a href="reports.html" data-role-level="700" class="admin-menu-item">
+            <span class="menu-icon">📈</span>
+            <span>数据统计报表</span>
+          </a>
+          <a href="system.html" data-role-level="999" class="admin-menu-item">
+            <span class="menu-icon">🔧</span>
+            <span>系统日志备份</span>
+          </a>
+          <a href="system-config.html" data-role-level="999" class="admin-menu-item">
+            <span class="menu-icon">⚙️</span>
+            <span>系统参数配置</span>
+          </a>
+          <a href="approval.html" data-role-level="800" class="admin-menu-item active">
+            <span class="menu-icon">🛡️</span>
+            <span>审批与消息配置</span>
+            <span class="menu-badge">NEW</span>
+          </a>
+        </div>
+        <div class="admin-menu-group">
+          <div class="admin-menu-group-title" style="padding:12px 16px 6px;font-size:0.72rem;color:rgba(255,250,240,0.55);letter-spacing:1.5px;text-transform:uppercase;">📜 项目文档（仅后台可见）</div>
+          <a href="../architecture.html" data-role-level="100" class="admin-menu-item">
+            <span class="menu-icon">📋</span>
+            <span>架构验收报告</span>
+          </a>
+          <a href="../delivery.html" data-role-level="100" class="admin-menu-item">
+            <span class="menu-icon">📦</span>
+            <span>最终交付总结</span>
+          </a>
+          <a href="../deploy.html" data-role-level="100" class="admin-menu-item">
+            <span class="menu-icon">🚀</span>
+            <span>EdgeOne Pages 部署教程</span>
+          </a>
+        </div>
+      </nav>
+
+      <div class="admin-sidebar-footer">
+        <div style="display:flex;flex-direction:column;gap:8px;">
+          <a href="../index.html" style="display:flex;align-items:center;gap:10px;padding:11px 14px;border-radius:8px;color:rgba(255,250,240,0.8);font-size:0.88rem;text-decoration:none;transition:all 0.3s ease;background:rgba(255,250,240,0.05);border:1px solid rgba(212,175,55,0.2);">
+            <span>🏠</span><span>返回前台首页</span>
+          </a>
+          <a href="docs/admin-manual.html" target="_blank" rel="noopener" style="display:flex;align-items:center;gap:10px;padding:11px 14px;border-radius:8px;color:rgba(255,250,240,0.8);font-size:0.88rem;text-decoration:none;transition:all 0.3s ease;background:rgba(255,250,240,0.05);border:1px solid rgba(212,175,55,0.2);">
+            <span>📖</span><span>操作手册</span>
+          </a>
+          <a href="javascript:;" id="logoutBtnSidebar" style="display:flex;align-items:center;gap:10px;padding:11px 14px;border-radius:8px;color:rgba(255,250,240,0.8);font-size:0.88rem;text-decoration:none;transition:all 0.3s ease;background:rgba(139,0,0,0.3);border:1px solid rgba(212,175,55,0.15);">
+            <span>🚪</span><span>退出登录</span>
+          </a>
+        </div>
+      </div>
+    </aside>
+
+    <main class="admin-main">
+      <header class="admin-header">
+        <div class="admin-header-left">
+          <button class="admin-sidebar-toggle" id="sidebarToggle" aria-label="菜单">
+            <span>☰</span>
+          </button>
+          <div class="admin-breadcrumb">
+            <a href="index.html">首页</a>
+            <span class="separator">/</span>
+            <span class="current">审批与消息配置</span>
+          </div>
+        </div>
+
+        <div class="admin-header-right">
+          <div class="admin-search">
+            <span class="search-icon">🔍</span>
+            <input type="text" placeholder="搜索配置..." />
+          </div>
+          <button class="admin-header-btn" title="通知">
+            <span>🔔</span>
+            <span class="notify-dot"></span>
+          </button>
+          <button class="admin-header-btn" title="全屏" onclick="toggleFullscreen()">
+            <span>⛶</span>
+          </button>
+          <div class="admin-user-dropdown" id="userDropdown">
+            <div class="user-toggle" id="userToggle">
+              <div class="user-avatar" id="userAvatar">A</div>
+              <div class="user-info-text">
+                <div class="user-name-text" id="userName">管理员</div>
+                <div class="user-role-text" id="userRole">超级管理员</div>
+              </div>
+              <span class="dropdown-arrow">▼</span>
+            </div>
+            <div class="dropdown-menu" id="dropdownMenu">
+              <div class="dropdown-header">
+                <div class="dh-name" id="dhName">系统管理员</div>
+                <div class="dh-email">admin@qinxian-opera.com</div>
+              </div>
+              <div class="dropdown-item" onclick="location.href='accounts.html'">
+                <span class="di-icon">👤</span><span>个人资料</span>
+              </div>
+              <div class="dropdown-item" onclick="location.href='system-config.html'">
+                <span class="di-icon">⚙️</span><span>系统设置</span>
+              </div>
+              <div class="dropdown-divider"></div>
+              <div class="dropdown-item" id="logoutBtnDropdown" style="color:var(--primary);">
+                <span class="di-icon">🚪</span><span>退出登录</span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </header>
+
+      <section class="admin-content">
+        <div class="apv-head">
+          <div>
+            <h1>🛡️ 审批与消息配置</h1>
+            <div class="apv-desc">
+              审批流程定义（规则 / guard 保护）、消息模板文案 · 仅 super_admin / ops 可访问 ·
+              保存草稿不生效，发布后对新事件生效
+            </div>
+          </div>
+          <div class="apv-actions">
+            <a class="apv-btn" href="system-config.html">⚙️ 系统参数配置</a>
+            <a class="apv-btn" href="system.html">🔧 系统日志备份</a>
+          </div>
+        </div>
+
+        <div class="apv-tabs" role="tablist">
+          <button type="button" class="apv-tab active" data-tab="flows" id="tabFlows">
+            🛡️ 审批流程 <span class="apv-count" id="countFlows">—</span>
+          </button>
+          <button type="button" class="apv-tab" data-tab="templates" id="tabTemplates">
+            ✉️ 消息模板 <span class="apv-count" id="countTemplates">—</span>
+          </button>
+          <button type="button" class="apv-tab" data-tab="deliveries" id="tabDeliveries">
+            📮 投递记录 <span class="apv-count" id="countDeliveries">—</span>
+          </button>
+          <button type="button" class="apv-tab" data-tab="shadowstats" id="tabShadowStats">
+            🔍 影子对比 <span class="apv-count" id="countShadow">—</span>
+          </button>
+        </div>
+
+        <!-- ==================== Tab 1：审批流程 ==================== -->
+        <div class="apv-pane active" id="pane-flows">
+          <div class="apv-card">
+            <div class="apv-card-head">
+              <div>
+                <h3 class="apv-card-title">审批流程定义</h3>
+                <div class="apv-card-sub">左侧选择流程 → 编辑右侧 JSON → 保存草稿 → 二次确认后发布</div>
+              </div>
+              <div class="apv-actions">
+                <button class="apv-btn" id="btnNewTemplate" type="button">➕ 新建模板</button>
+                <button class="apv-btn" id="btnFlowsRefresh" type="button">🔄 刷新列表</button>
+              </div>
+            </div>
+
+            <div class="apv-flow-layout">
+              <div>
+                <div class="apv-list-title">流程列表（flowCode / 名称 / 状态 / 生效版本）</div>
+                <div class="apv-flow-list" id="flowList">
+                  <div class="apv-empty">正在加载审批流程…</div>
+                </div>
+              </div>
+
+              <div>
+                <div class="apv-form-grid">
+                  <div class="apv-field">
+                    <label for="flowCode">流程编码 flowCode</label>
+                    <input class="apv-input" id="flowCode" type="text" readonly placeholder="如 appointment_confirm">
+                  </div>
+                  <div class="apv-field">
+                    <label for="flowName">流程名称</label>
+                    <input class="apv-input" id="flowName" type="text" maxlength="100" placeholder="如 预约确认审批">
+                  </div>
+                  <div class="apv-field">
+                    <label for="flowBizType">业务类型 bizType</label>
+                    <input class="apv-input" id="flowBizType" type="text" maxlength="40" placeholder="如 appointment">
+                  </div>
+                </div>
+
+                <div class="apv-meta" id="flowMeta">请从左侧选择流程，或点击「➕ 新建模板」填入示例定义。</div>
+
+                <div class="apv-field" style="margin-top:10px;">
+                  <label for="flowJson">流程定义（JSON，保存即新增一个草稿版本）</label>
+                  <textarea class="apv-json" id="flowJson" spellcheck="false" placeholder='{ "rules": [], "defaultAction": "manual" }'></textarea>
+                </div>
+                <div class="apv-json-err" id="flowJsonError"></div>
+
+                <div class="apv-actions" style="margin-top:12px;">
+                  <button class="apv-btn" id="btnFormatJson" type="button">🧹 格式化</button>
+                  <button class="apv-btn apv-btn-primary" id="btnSaveFlow" type="button">💾 保存草稿</button>
+                  <button class="apv-btn apv-btn-gold" id="btnPublishFlow" type="button">🚀 发布</button>
+                  <button class="apv-btn" id="btnFlowInstances" type="button">🔍 查看该流程实例</button>
+                </div>
+
+                <details class="apv-rules">
+                  <summary>规则说明：字段路径示例 / 操作符 / guard 上限</summary>
+                  <div class="apv-rules-body">
+                    <div class="apv-kv">
+                      <span class="k">字段路径示例（预约白名单）</span>
+                      <span>
+                        <code class="apv-code">appointment.ticketCount</code> 预约票数 ·
+                        <code class="apv-code">appointment.estimatedBudget</code> 预估预算 ·
+                        <code class="apv-code">appointment.performanceCount</code> 演出场次 ·
+                        <code class="apv-code">appointment.customerType</code> 客户类型 ·
+                        <code class="apv-code">appointment.source</code> 来源 ·
+                        <code class="apv-code">cashAmount</code> / <code class="apv-code">appointment.cashAmount</code> 现金金额 ·
+                        <code class="apv-code">creatorId</code> / <code class="apv-code">appointment.creatorId</code> 制单人
+                      </span>
+                      <span class="k">操作符</span>
+                      <span>
+                        <code class="apv-code">=</code> <code class="apv-code">!=</code>
+                        <code class="apv-code">&gt;</code> <code class="apv-code">&gt;=</code>
+                        <code class="apv-code">&lt;</code> <code class="apv-code">&lt;=</code>
+                        <code class="apv-code">in</code> <code class="apv-code">notIn</code>
+                        <code class="apv-code">exists</code><br>
+                        <code>in</code> / <code>notIn</code> 的 value 必须是数组；<code>exists</code> 仅判断字段存在且非空（可省略 value）。
+                      </span>
+                      <span class="k">组合逻辑</span>
+                      <span>
+                        <code class="apv-code">all</code>（全部满足）/ <code class="apv-code">any</code>（任一满足）/ <code class="apv-code">not</code>（取反）；
+                        规则数 ≤ 10，嵌套深度 ≤ 5；任一规则语法错误 → 整单降级人工（不会误自动通过）。
+                      </span>
+                      <span class="k">guard 保护</span>
+                      <span>
+                        <code class="apv-code">maxCashAmount</code>：现金/流水金额上限，超出强制人工（默认 0，即有任何现金金额都转人工）；
+                        <code class="apv-code">makerChecker</code>：默认 true，即「制单人与审批人必须不同人」（等价于 requireDifferentFromCreator），设为 false 可关闭该保护。
+                      </span>
+                      <span class="k">defaultAction</span>
+                      <span>
+                        <code class="apv-code">manual</code>（默认，未命中规则转人工）/
+                        <code class="apv-code">approve</code>（未命中规则也自动通过，请谨慎使用）。
+                      </span>
+                      <span class="k">结构示例</span>
+                      <span>
+<pre class="apv-pre">{
+  "rules": [
+    { "id": "small-ticket", "when": { "all": [
+      { "field": "appointment.ticketCount", "op": "&lt;=", "value": 5 },
+      { "field": "schedule.remain", "op": "&gt;=", "value": 10 }
+    ] } },
+    { "id": "low-risk", "when": { "field": "customer.riskLevel", "op": "in", "value": ["low", "normal"] } }
+  ],
+  "defaultAction": "manual",
+  "guard": { "maxCashAmount": 0, "makerChecker": true },
+  "match": { "field": "appointment.ticketCount", "op": "exists" }
+}</pre>
+                      </span>
+                    </div>
+                  </div>
+                </details>
+              </div>
+            </div>
+          </div>
+
+          <div class="apv-card">
+            <div class="apv-card-head">
+              <div>
+                <h3 class="apv-card-title">审批实例</h3>
+                <div class="apv-card-sub">规则判定留痕（facts / tasks / ruleLogs），点击「详情」查看</div>
+              </div>
+              <div class="apv-actions">
+                <span class="tag tag-plain" id="instFlowFilter" style="display:none;"></span>
+                <button class="apv-btn" id="btnClearFlowFilter" type="button" style="display:none;">✖ 清除流程筛选</button>
+                <div class="apv-filter">
+                  <label for="instStatus">状态</label>
+                  <select class="apv-select" id="instStatus">
+                    <option value="">全部</option>
+                    <option value="shadow">影子判定 shadow</option>
+                    <option value="running">待审批 running</option>
+                    <option value="approved">已通过 approved</option>
+                    <option value="rejected">已驳回 rejected</option>
+                    <option value="error">异常 error</option>
+                    <option value="cancelled">已取消 cancelled</option>
+                  </select>
+                </div>
+                <button class="apv-btn" id="btnInstRefresh" type="button">🔄 刷新</button>
+              </div>
+            </div>
+            <div class="apv-table-wrap">
+              <table class="apv-table">
+                <thead>
+                  <tr>
+                    <th style="width:170px;">实例 ID</th>
+                    <th>业务对象</th>
+                    <th style="width:180px;">流程 / 版本</th>
+                    <th style="width:100px;">状态</th>
+                    <th style="width:150px;">发起时间</th>
+                    <th style="width:80px;">操作</th>
+                  </tr>
+                </thead>
+                <tbody id="instTbody">
+                  <tr><td colspan="6" class="apv-empty">正在加载审批实例…</td></tr>
+                </tbody>
+              </table>
+            </div>
+            <div class="apv-pager" id="instPager"></div>
+          </div>
+        </div>
+
+        <!-- ==================== Tab 2：消息模板 ==================== -->
+        <div class="apv-pane" id="pane-templates">
+          <div class="apv-card">
+            <div class="apv-card-head">
+              <div>
+                <h3 class="apv-card-title">消息模板</h3>
+                <div class="apv-card-sub">支持占位符变量；渠道仅 inapp（站内）/ wx（微信）</div>
+              </div>
+              <div class="apv-actions">
+                <button class="apv-btn" id="btnTplRefresh" type="button">🔄 刷新</button>
+              </div>
+            </div>
+            <div class="apv-hint">提示：未配置的消息模板在发送时使用系统内置兜底模板；已配置的模板修改后立即生效（无需重启）。</div>
+            <div class="apv-table-wrap">
+              <table class="apv-table">
+                <thead>
+                  <tr>
+                    <th style="width:210px;">模板编码 code</th>
+                    <th style="width:120px;">分类 category</th>
+                    <th>标题模板</th>
+                    <th style="width:150px;">渠道</th>
+                    <th style="width:80px;">启用</th>
+                    <th style="width:80px;">操作</th>
+                  </tr>
+                </thead>
+                <tbody id="tplTbody">
+                  <tr><td colspan="6" class="apv-empty">正在加载消息模板…</td></tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+        <!-- ==================== Tab 3：投递记录 ==================== -->
+        <div class="apv-pane" id="pane-deliveries">
+          <div class="apv-card">
+            <div class="apv-card-head">
+              <div>
+                <h3 class="apv-card-title">渠道投递记录</h3>
+                <div class="apv-card-sub">微信订阅消息投递状态、重试次数与最后错误；失败可按 1/5/30 分钟退避重试，dead 后可手工重投</div>
+              </div>
+              <div class="apv-actions">
+                <select class="apv-input" id="dlvStatus" style="width:130px;">
+                  <option value="">全部状态</option>
+                  <option value="pending">待投递 pending</option>
+                  <option value="sent">已发送 sent</option>
+                  <option value="failed">重试中 failed</option>
+                  <option value="dead">死信 dead</option>
+                  <option value="skipped">已降级 skipped</option>
+                </select>
+                <select class="apv-input" id="dlvChannel" style="width:130px;">
+                  <option value="">全部渠道</option>
+                  <option value="wx">微信 wx</option>
+                  <option value="inapp">站内 inapp</option>
+                </select>
+                <input class="apv-input" id="dlvFrom" type="date" style="width:150px;" title="开始日期">
+                <input class="apv-input" id="dlvTo" type="date" style="width:150px;" title="结束日期">
+                <button class="apv-btn" id="btnDlvQuery" type="button">🔎 查询</button>
+                <button class="apv-btn" id="btnDlvRefresh" type="button">🔄 刷新</button>
+              </div>
+            </div>
+            <div class="apv-hint">降级规则：一次性订阅配额为 0、无 openid 或订阅模板未配置时，记录置 skipped，仅发送站内消息。</div>
+            <div class="apv-table-wrap">
+              <table class="apv-table">
+                <thead>
+                  <tr>
+                    <th style="width:150px;">创建时间</th>
+                    <th>消息</th>
+                    <th style="width:80px;">渠道</th>
+                    <th style="width:100px;">状态</th>
+                    <th style="width:70px;">重试次数</th>
+                    <th>最后错误</th>
+                    <th style="width:80px;">操作</th>
+                  </tr>
+                </thead>
+                <tbody id="dlvTbody">
+                  <tr><td colspan="7" class="apv-empty">正在加载投递记录…</td></tr>
+                </tbody>
+              </table>
+            </div>
+            <div class="apv-pager" id="dlvPager"></div>
+          </div>
+        </div>
+
+        <!-- ==================== Tab 4：影子对比 ==================== -->
+        <div class="apv-pane" id="pane-shadowstats">
+          <div class="apv-card">
+            <div class="apv-card-head">
+              <div>
+                <h3 class="apv-card-title">影子对比统计</h3>
+                <div class="apv-card-sub">仅统计 shadow 版本判定，不改业务状态；一致率 = 影子建议与人工最终结果吻合的比例</div>
+              </div>
+              <div class="apv-actions">
+                <input class="apv-input" id="ssFlowCode" type="text" style="width:190px;" value="appointment_created" placeholder="flowCode">
+                <input class="apv-input" id="ssFrom" type="date" style="width:150px;" title="开始日期">
+                <input class="apv-input" id="ssTo" type="date" style="width:150px;" title="结束日期">
+                <button class="apv-btn" id="btnSsQuery" type="button">🔎 查询</button>
+                <button class="apv-btn" id="btnSsRefresh" type="button">🔄 刷新</button>
+              </div>
+            </div>
+            <div class="apv-hint">影子模式只记录判定结果，不会自动通过或改动预约状态；保护项（金额阈值 / 同人复核 / 规则异常）命中时一律计入「会转人工」。</div>
+
+            <div class="apv-kpi-grid" id="ssCards">
+              <div class="apv-kpi"><div class="apv-kpi-label">影子样本</div><div class="apv-kpi-value" id="ssSamples">—</div><div class="apv-kpi-sub">shadow 判定实例数</div></div>
+              <div class="apv-kpi"><div class="apv-kpi-label">影子「会通过」</div><div class="apv-kpi-value ok" id="ssApprove">—</div><div class="apv-kpi-sub">命中自动通过规则</div></div>
+              <div class="apv-kpi"><div class="apv-kpi-label">影子「会转人工」</div><div class="apv-kpi-value warn" id="ssManual">—</div><div class="apv-kpi-sub">未命中 / 保护项拦截</div></div>
+              <div class="apv-kpi"><div class="apv-kpi-label">一致率</div><div class="apv-kpi-value" id="ssAgreeRate">—</div><div class="apv-kpi-sub" id="ssAgreeSub">—（无已决样本）</div></div>
+            </div>
+            <div class="apv-subline" id="ssSubline">—</div>
+            <div class="apv-chip-row" id="ssGuards"></div>
+            <div id="ssEmpty"></div>
+          </div>
+
+          <div class="apv-card">
+            <div class="apv-card-head">
+              <div><h3 class="apv-card-title">命中规则分布</h3><div class="apv-card-sub">按 shadow 样本中 matched=true 的规则计数</div></div>
+            </div>
+            <div class="apv-table-wrap">
+              <table class="apv-table">
+                <thead><tr><th>规则 ID</th><th style="width:120px;">命中次数</th><th style="width:140px;">占会通过比</th></tr></thead>
+                <tbody id="ssRuleTbody"><tr><td colspan="3" class="apv-empty">正在加载…</td></tr></tbody>
+              </table>
+            </div>
+          </div>
+
+          <div class="apv-card">
+            <div class="apv-card-head">
+              <div>
+                <h3 class="apv-card-title">分歧明细</h3>
+                <div class="apv-card-sub">高危＝影子会通过但人工驳回；保守＝影子转人工但人工通过</div>
+              </div>
+            </div>
+            <div class="apv-table-wrap">
+              <table class="apv-table">
+                <thead>
+                  <tr>
+                    <th style="width:150px;">判定时间</th>
+                    <th>预约</th>
+                    <th style="width:110px;">影子建议</th>
+                    <th>命中规则</th>
+                    <th style="width:110px;">人工结果</th>
+                    <th style="width:200px;">驳回原因</th>
+                    <th style="width:110px;">分歧类型</th>
+                  </tr>
+                </thead>
+                <tbody id="ssDisputeTbody"><tr><td colspan="7" class="apv-empty">正在加载…</td></tr></tbody>
+              </table>
+            </div>
+            <div class="apv-pager" id="ssPager"></div>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <!-- 通用弹窗：消息模板编辑 / 审批实例详情共用 -->
+  <div class="apv-mask" id="modalMask">
+    <div class="apv-modal" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
+      <div class="apv-modal-head">
+        <h3 id="modalTitle">操作</h3>
+        <button type="button" class="apv-modal-close" id="modalClose" aria-label="关闭">✕</button>
+      </div>
+      <div class="apv-modal-body" id="modalBody"></div>
+      <div class="apv-modal-foot">
+        <button type="button" class="apv-btn" id="modalCancel">取消</button>
+        <button type="button" class="apv-btn apv-btn-primary" id="modalOk">确认</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+  /* ==========================================================================
+   * admin/approval.html —— 审批与消息配置（内联脚本，不引入新框架）
+   * 接口：/v1/approval/flows（GET/PUT/POST publish）· /v1/approval/instances
+   *       /v1/message-templates（GET/PUT）
+   * 说明：列表接口返回 { ok, data, meta:{page,pageSize,total,pageCount} }，
+   *       而 QAXQJT_API.get 只回 data 会丢 meta，故分页列表走「信封级」fetch
+   *       （与 js/admin-pages/orders.js 的 _envFetch 同款，沿用同一 token 与 resolveUrl）。
+   * ========================================================================== */
+  (function () {
+    'use strict';
+
+    /* ---------------- 状态 ---------------- */
+    var state = {
+      tab: 'flows',
+      flows: [],
+      currentFlowCode: '',
+      currentFlow: null,
+      inst: { page: 1, pageSize: 10, total: 0, status: '', flowCode: '', loaded: false, loading: false },
+      tpl: { rows: [], loaded: false, loading: false },
+      dlv: { page: 1, pageSize: 20, total: 0, loaded: false, loading: false },
+      ss: { page: 1, pageSize: 20, total: 0, loaded: false, loading: false, data: null },
+      modal: { onOk: null }
+    };
+
+    // appointment_created 示例定义（结构与后端 approval-engine 一致：
+    // { mode, rules:[{id,priority,when}], defaultAction, guard, match }）
+    // mode=shadow 时只记录影子判定，不改真实状态；确认规则稳定后改为 enforce 再发布
+    var SAMPLE_DEFINITION = {
+      mode: 'shadow',
+      rules: [
+        {
+          id: 'small-ticket',
+          priority: 20,
+          when: { field: 'appointment.ticketCount', op: '<=', value: 5 }
+        },
+        {
+          id: 'low-budget',
+          priority: 10,
+          when: {
+            all: [
+              { field: 'appointment.estimatedBudget', op: '<', value: 10000 },
+              { field: 'appointment.customerType', op: 'in', value: ['personal', 'enterprise'] }
+            ]
+          }
+        }
+      ],
+      defaultAction: 'manual',
+      guard: { maxCashAmount: 0, makerChecker: true }
+    };
+
+    /* ---------------- 基础工具 ---------------- */
+    function $(id) { return document.getElementById(id); }
+
+    function esc(v) {
+      if (v === null || v === undefined) return '';
+      return String(v).replace(/[&<>"']/g, function (c) {
+        return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+      });
+    }
+
+    function toast(msg, type) {
+      try {
+        if (window.Utils && typeof window.Utils.toast === 'function') {
+          window.Utils.toast(msg, type || 'info');
+          return;
+        }
+      } catch (_e) {}
+      try {
+        if (window.console && console.warn) console.warn('[approval][' + (type || 'info') + '] ' + msg);
+      } catch (_e2) {}
+    }
+    // 供 js/api-request.js 统一错误提示使用（注意：toast 内部不再回调 window.showToast，避免递归）
+    window.showToast = toast;
+
+    /**
+     * 防劫持标记：app.js 的 initAdminActionButtons 会在 document 上兜底拦截
+     * 含「审批 / 发布 / 新建 / 编辑 / 删除 / 通过」等文字的按钮并弹出演示弹窗。
+     * 本页按钮均已有真实 handler，必须打上 __deadBtnChecked 让兜底逻辑早退
+     * （项目既有契约，见 js/admin-pages/*.js 同名标记）。
+     */
+    function shieldButtons() {
+      var list = document.querySelectorAll('.admin-content button, .apv-tabs button, #modalMask button');
+      for (var i = 0; i < list.length; i++) {
+        list[i].__superPatchBound = 1;
+        list[i].__deadBtnChecked = 1;
+      }
+    }
+
+    function errMsg(e) {
+      if (!e) return '未知错误';
+      if (e.status === 401) return '登录状态已失效，请重新登录';
+      if (e.status === 403) return '当前账号无权限（需要 super_admin / ops）';
+      return e.message || String(e);
+    }
+
+    function fmtTime(v) {
+      if (v === null || v === undefined || v === '') return '—';
+      try {
+        var d = new Date(v);
+        if (isNaN(d.getTime())) return String(v).replace('T', ' ').slice(0, 19);
+        var p = function (n) { return n < 10 ? '0' + n : '' + n; };
+        return d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate()) + ' ' +
+          p(d.getHours()) + ':' + p(d.getMinutes());
+      } catch (_e) { return String(v); }
+    }
+
+    function qs(obj) {
+      if (!obj) return '';
+      var parts = [];
+      Object.keys(obj).forEach(function (k) {
+        var v = obj[k];
+        if (v === undefined || v === null || v === '') return;
+        parts.push(encodeURIComponent(k) + '=' + encodeURIComponent(String(v)));
+      });
+      return parts.length ? '?' + parts.join('&') : '';
+    }
+
+    function api() {
+      var A = window.QAXQJT_API;
+      if (!A || typeof A.get !== 'function') throw new Error('请求封装未加载（js/api-request.js）');
+      return A;
+    }
+
+    /** 信封级 GET：保留 meta（分页 total），沿用同一 resolveUrl / token */
+    async function fetchEnvelope(path, query) {
+      var CFG = window.QAXQJT_API_CONFIG || {};
+      var url = (typeof CFG.resolveUrl === 'function' ? CFG.resolveUrl(path) : path) + qs(query);
+      var headers = { 'Accept': 'application/json' };
+      var token = CFG.getAccessToken && CFG.getAccessToken();
+      if (token) headers['Authorization'] = 'Bearer ' + token;
+      var res = await fetch(url, { headers: headers, credentials: CFG.BASE ? 'include' : 'same-origin' });
+      var body = null;
+      try { body = await res.json(); } catch (_e) { body = null; }
+      if (!res.ok || (body && body.ok === false)) {
+        var err = new Error((body && body.error && body.error.message) || ('HTTP ' + res.status));
+        err.status = res.status;
+        throw err;
+      }
+      return {
+        data: body && body.data !== undefined ? body.data : (body || []),
+        meta: (body && body.meta) || {}
+      };
+    }
+
+    function normalizeItems(data) {
+      if (Array.isArray(data)) return data;
+      if (data && Array.isArray(data.items)) return data.items;
+      if (data && Array.isArray(data.rows)) return data.rows;
+      return [];
+    }
+
+    /** 按钮防重复点击：执行期间禁用并替换文案 */
+    async function withBusy(btn, busyText, fn) {
+      if (btn && btn.disabled) return undefined;
+      var oldHtml = btn ? btn.innerHTML : '';
+      if (btn) { btn.disabled = true; btn.innerHTML = esc(busyText || '处理中…'); }
+      try {
+        return await fn();
+      } finally {
+        if (btn) { btn.disabled = false; btn.innerHTML = oldHtml; }
+      }
+    }
+
+    /* ---------------- 标签渲染 ---------------- */
+    function tag(text, cls) {
+      return '<span class="tag ' + cls + '">' + esc(text) + '</span>';
+    }
+
+    function flowStatusTag(s) {
+      return s === 'disabled' ? tag('停用', 'tag-off') : tag('启用', 'tag-on');
+    }
+
+    function instanceStatusTag(s) {
+      var map = {
+        shadow: ['影子判定', 'tag-run'],
+        running: ['待审批', 'tag-run'],
+        approved: ['已通过', 'tag-ok'],
+        rejected: ['已驳回', 'tag-bad'],
+        error: ['异常', 'tag-warn'],
+        cancelled: ['已取消', 'tag-off']
+      };
+      var it = map[s] || [s || '—', 'tag-plain'];
+      return tag(it[0], it[1]);
+    }
+
+    function categoryText(c) {
+      var map = {
+        appointment: '预约',
+        finance: '财务',
+        system: '系统',
+        approval: '审批',
+        ticket: '票务',
+        wage: '薪酬'
+      };
+      return map[c] || c || '—';
+    }
+
+    function channelBadges(channels) {
+      var list = String(channels || '').split(',').filter(function (x) { return x; });
+      if (!list.length) return tag('站内', 'tag-plain');
+      return list.map(function (c) {
+        if (c === 'wx') return tag('微信 wx', 'tag-run');
+        if (c === 'inapp') return tag('站内 inapp', 'tag-plain');
+        return tag(c, 'tag-plain');
+      }).join(' ');
+    }
+
+    /* ---------------- 通用弹窗 ---------------- */
+    function openModal(cfg) {
+      cfg = cfg || {};
+      state.modal.onOk = cfg.onOk || null;
+      $('modalTitle').textContent = cfg.title || '操作';
+      $('modalBody').innerHTML = cfg.body || '';
+      var okBtn = $('modalOk');
+      var cancelBtn = $('modalCancel');
+      if (cfg.okText) {
+        okBtn.hidden = false;
+        okBtn.textContent = cfg.okText;
+        okBtn.className = 'apv-btn ' + (cfg.okClass || 'apv-btn-primary');
+      } else {
+        okBtn.hidden = true;
+      }
+      if (cfg.cancelText) cancelBtn.textContent = cfg.cancelText;
+      else cancelBtn.textContent = '关闭';
+      $('modalMask').classList.add('show');
+      shieldButtons();
+    }
+
+    function closeModal() {
+      $('modalMask').classList.remove('show');
+      state.modal.onOk = null;
+    }
+
+    async function onModalOk() {
+      var fn = state.modal.onOk;
+      if (!fn) { closeModal(); return; }
+      var btn = $('modalOk');
+      var result = await withBusy(btn, '提交中…', fn);
+      if (result !== false) closeModal();
+    }
+
+    /* ---------------- 通用分页条 ---------------- */
+    function pageNumbers(page, pageCount) {
+      var nums = [];
+      if (pageCount <= 7) {
+        for (var i = 1; i <= pageCount; i++) nums.push(i);
+        return nums;
+      }
+      nums.push(1);
+      var s = Math.max(2, page - 2);
+      var e = Math.min(pageCount - 1, page + 2);
+      if (s > 2) nums.push('...');
+      for (var j = s; j <= e; j++) nums.push(j);
+      if (e < pageCount - 1) nums.push('...');
+      nums.push(pageCount);
+      return nums;
+    }
+
+    function renderPager(boxId, page, pageSize, total, handlers) {
+      var box = $(boxId);
+      if (!box) return;
+      handlers = handlers || {};
+      var pageCount = Math.max(1, Math.ceil((Number(total) || 0) / (pageSize || 10)));
+      if (page > pageCount) page = pageCount;
+      var html = '';
+      html += '<button type="button" class="page-btn" data-pg="' + Math.max(1, page - 1) + '"' +
+        (page <= 1 ? ' disabled' : '') + '>« 上一页</button>';
+      pageNumbers(page, pageCount).forEach(function (p) {
+        if (p === '...') {
+          html += '<span class="page-btn" style="border:none;background:transparent;cursor:default;">…</span>';
+        } else {
+          html += '<button type="button" class="page-btn' + (p === page ? ' active' : '') +
+            '" data-pg="' + p + '">' + p + '</button>';
+        }
+      });
+      html += '<button type="button" class="page-btn" data-pg="' + Math.min(pageCount, page + 1) + '"' +
+        (page >= pageCount ? ' disabled' : '') + '>下一页 »</button>';
+      html += '<span class="apv-pg-info">共 ' + (Number(total) || 0) + ' 条</span>';
+      html += '<select class="page-btn" data-ps="1" title="每页条数">' +
+        [10, 20, 50].map(function (n) {
+          return '<option value="' + n + '"' + (n === pageSize ? ' selected' : '') + '>' + n + ' 条/页</option>';
+        }).join('') + '</select>';
+      box.innerHTML = html;
+      box.__apvHandlers = handlers;
+
+      if (!box.__apvBound) {
+        box.__apvBound = true;
+        box.addEventListener('click', function (ev) {
+          var b = ev.target && ev.target.closest ? ev.target.closest('button[data-pg]') : null;
+          if (!b || b.disabled) return;
+          var p = parseInt(b.getAttribute('data-pg'), 10);
+          var h = box.__apvHandlers || {};
+          if (p && typeof h.onPage === 'function') h.onPage(p);
+        });
+        box.addEventListener('change', function (ev) {
+          if (!ev.target || !ev.target.getAttribute('data-ps')) return;
+          var n = parseInt(ev.target.value, 10) || 10;
+          var h = box.__apvHandlers || {};
+          if (typeof h.onSize === 'function') h.onSize(n);
+        });
+      }
+    }
+
+    /* ---------------- Tab 切换 ---------------- */
+    function switchTab(name) {
+      state.tab = name;
+      var tabs = document.querySelectorAll('.apv-tab');
+      for (var i = 0; i < tabs.length; i++) {
+        tabs[i].classList.toggle('active', tabs[i].getAttribute('data-tab') === name);
+      }
+      var panes = document.querySelectorAll('.apv-pane');
+      for (var j = 0; j < panes.length; j++) {
+        panes[j].classList.toggle('active', panes[j].id === 'pane-' + name);
+      }
+      if (name === 'templates' && !state.tpl.loaded) loadTemplates();
+      if (name === 'deliveries' && !state.dlv.loaded) loadDeliveries(1, state.dlv.pageSize);
+      if (name === 'shadowstats' && !state.ss.loaded) loadShadowStats(1, state.ss.pageSize);
+      if (name === 'flows' && !state.inst.loaded) {
+        loadInstances(state.inst.page, state.inst.pageSize, state.inst.status);
+      }
+    }
+
+    /* ==================== 审批流程 ==================== */
+    async function loadFlows() {
+      var box = $('flowList');
+      if (box) box.innerHTML = '<div class="apv-empty">正在加载审批流程…</div>';
+      try {
+        var data = await api().get('/v1/approval/flows', { showErrorToast: false });
+        state.flows = normalizeItems(data);
+        var cnt = $('countFlows');
+        if (cnt) cnt.textContent = String(state.flows.length);
+        renderFlowList();
+        // 首次进入自动选中第一条（不覆盖用户已选/正在编辑的流程）
+        if (!state.currentFlowCode && state.flows.length) {
+          selectFlow(state.flows[0].flowCode);
+        } else if (!state.flows.length) {
+          if ($('flowMeta')) $('flowMeta').textContent = '暂无审批流程，点击「➕ 新建模板」创建 appointment_confirm 示例。';
+        }
+      } catch (e) {
+        state.flows = [];
+        if ($('countFlows')) $('countFlows').textContent = '0';
+        if (box) {
+          box.innerHTML = '<div class="apv-empty err">⚠️ 流程列表加载失败：' + esc(errMsg(e)) +
+            '<br>（后端未连通或当前账号无 super_admin / ops 权限时会出现此提示）</div>';
+        }
+      }
+    }
+
+    function renderFlowList() {
+      var box = $('flowList');
+      if (!box) return;
+      if (!state.flows.length) {
+        box.innerHTML = '<div class="apv-empty">暂无审批流程<br>点击「➕ 新建模板」填入 appointment_confirm 示例定义。</div>';
+        return;
+      }
+      var html = state.flows.map(function (f) {
+        var latest = f.latestVersion !== undefined && f.latestVersion !== null
+          ? f.latestVersion
+          : (f.activeVersion || 0);
+        var mode = f.mode || (f.activeDefinition && f.activeDefinition.mode) || null;
+        var modeTag = mode
+          ? tag(mode === 'enforce' ? '正式 enforce' : '影子 shadow', mode === 'enforce' ? 'tag-ok' : 'tag-run')
+          : tag('未发布', 'tag-off');
+        return '<div class="apv-flow-item' + (f.flowCode === state.currentFlowCode ? ' active' : '') +
+          '" data-code="' + esc(f.flowCode) + '">' +
+          '<div class="apv-fname">' + esc(f.name || f.flowCode) + '</div>' +
+          '<div class="apv-fcode">' + esc(f.flowCode) + '</div>' +
+          '<div>' + flowStatusTag(f.status) + ' ' + modeTag +
+          ' ' + tag('生效 v' + (f.activeVersion || 0), 'tag-plain') +
+          ' ' + tag('最新 v' + latest, 'tag-plain') +
+          ' ' + tag(f.bizType || '—', 'tag-plain') +
+          '</div></div>';
+      }).join('');
+      box.innerHTML = html;
+      shieldButtons();
+    }
+
+    function selectFlow(code) {
+      if (!code) return;
+      state.currentFlowCode = code;
+      renderFlowList();
+      loadFlowDetail(code);
+    }
+
+    /** 兼容两种详情返回：{definition} 或 {versions:[...], activeDefinition} */
+    function pickDefinition(detail) {
+      if (detail && detail.definition && typeof detail.definition === 'object') return detail.definition;
+      var versions = (detail && Array.isArray(detail.versions)) ? detail.versions : [];
+      var latest = null;
+      versions.forEach(function (v) {
+        if (!latest || Number(v.version) > Number(latest.version)) latest = v;
+      });
+      if (latest && latest.definition && typeof latest.definition === 'object') return latest.definition;
+      if (detail && detail.activeDefinition && typeof detail.activeDefinition === 'object') {
+        return detail.activeDefinition;
+      }
+      return null;
+    }
+
+    function latestVersionOf(detail) {
+      if (detail && detail.latestVersion !== undefined && detail.latestVersion !== null) {
+        return Number(detail.latestVersion);
+      }
+      var max = Number(detail && detail.activeVersion) || 0;
+      var versions = (detail && Array.isArray(detail.versions)) ? detail.versions : [];
+      versions.forEach(function (v) {
+        var n = Number(v.version) || 0;
+        if (n > max) max = n;
+      });
+      return max;
+    }
+
+    async function loadFlowDetail(code) {
+      var meta = $('flowMeta');
+      if (meta) meta.textContent = '正在加载流程详情…';
+      try {
+        var d = await api().get('/v1/approval/flows/' + encodeURIComponent(code), { showErrorToast: false });
+        fillEditor(d || {}, code);
+      } catch (e) {
+        state.currentFlow = null;
+        showJsonError('流程详情加载失败：' + errMsg(e));
+        if ($('flowMeta')) $('flowMeta').textContent = '';
+      }
+    }
+
+    function fillEditor(detail, code) {
+      state.currentFlow = detail;
+      $('flowCode').value = code;
+      $('flowCode').readOnly = true;
+      $('flowName').value = detail.name || '';
+      $('flowBizType').value = detail.bizType || '';
+
+      var def = pickDefinition(detail);
+      $('flowJson').value = def
+        ? JSON.stringify(def, null, 2)
+        : '{\n  "rules": [],\n  "defaultAction": "manual"\n}';
+
+      var parts = [];
+      parts.push('状态：' + (detail.status === 'disabled' ? '停用' : '启用'));
+      parts.push('模式：' + (def && def.mode === 'enforce' ? '正式 enforce（可自动通过）' : '影子 shadow（只记录）'));
+      parts.push('生效版本：v' + (Number(detail.activeVersion) || 0));
+      parts.push('最新版本：v' + latestVersionOf(detail));
+      if (detail.updatedBy) parts.push('最近更新：' + detail.updatedBy);
+      if (detail.updatedAt) parts.push(fmtTime(detail.updatedAt));
+      if ($('flowMeta')) $('flowMeta').textContent = parts.join(' · ');
+      showJsonError('');
+    }
+
+    function showJsonError(msg) {
+      var box = $('flowJsonError');
+      if (!box) return;
+      box.textContent = msg || '';
+      box.classList.toggle('show', !!msg);
+    }
+
+    /** 从 JSON.parse 报错信息推算行号（Node/V8 的 position 提示） */
+    function jsonErrorLine(raw, msg) {
+      var m = /position\s+(\d+)/i.exec(String(msg || ''));
+      if (!m) return 0;
+      var pos = Math.min(Number(m[1]), raw.length);
+      return raw.slice(0, pos).split('\n').length;
+    }
+
+    function formatJson() {
+      var raw = $('flowJson').value;
+      if (!String(raw || '').trim()) {
+        showJsonError('JSON 为空，无法格式化。');
+        toast('JSON 为空，无法格式化', 'warn');
+        return;
+      }
+      try {
+        var obj = JSON.parse(raw);
+        $('flowJson').value = JSON.stringify(obj, null, 2);
+        showJsonError('');
+        toast('已格式化（2 空格缩进）', 'success');
+      } catch (e) {
+        var line = jsonErrorLine(raw, e.message);
+        showJsonError('JSON 语法错误：' + e.message + (line ? '（第 ' + line + ' 行附近）' : ''));
+        toast('JSON 语法错误，未格式化', 'error');
+      }
+    }
+
+    function readEditorJson() {
+      var raw = String($('flowJson').value || '').trim();
+      if (!raw) {
+        showJsonError('流程定义不能为空，请填写 JSON 对象。');
+        return null;
+      }
+      try {
+        var obj = JSON.parse(raw);
+        if (!obj || typeof obj !== 'object' || Array.isArray(obj)) {
+          showJsonError('流程定义必须是 JSON 对象（以 { 开头、} 结尾）。');
+          return null;
+        }
+        showJsonError('');
+        return obj;
+      } catch (e) {
+        var line = jsonErrorLine(raw, e.message);
+        showJsonError('JSON 语法错误：' + e.message + (line ? '（第 ' + line + ' 行附近）' : ''));
+        return null;
+      }
+    }
+
+    function newFlowTemplate() {
+      state.currentFlowCode = '';
+      state.currentFlow = null;
+      renderFlowList();
+      $('flowCode').value = 'appointment_confirm';
+      $('flowCode').readOnly = false;
+      $('flowName').value = '预约确认审批';
+      $('flowBizType').value = 'appointment';
+      $('flowJson').value = JSON.stringify(SAMPLE_DEFINITION, null, 2);
+      if ($('flowMeta')) {
+        $('flowMeta').textContent = '新建模式：保存草稿时后端按 flowCode 创建/追加版本；发布后对新事件生效。';
+      }
+      showJsonError('');
+      toast('已填入 appointment_confirm 示例定义，可修改后保存草稿', 'info');
+    }
+
+    async function onSaveFlow(btn) {
+      var code = String($('flowCode').value || '').trim();
+      if (!code) { toast('请先选择流程或填写流程编码 flowCode', 'error'); $('flowCode').focus(); return; }
+      var name = String($('flowName').value || '').trim();
+      if (!name) { toast('请填写流程名称', 'error'); $('flowName').focus(); return; }
+      var bizType = String($('flowBizType').value || '').trim();
+      var definition = readEditorJson();
+      if (!definition) return;
+
+      await withBusy(btn, '保存中…', async function () {
+        try {
+          var r = await api().put('/v1/approval/flows/' + encodeURIComponent(code), {
+            name: name,
+            bizType: bizType,
+            definition: definition
+          }, { showErrorToast: false });
+          toast('草稿已保存' + (r && r.version ? '（版本 v' + r.version + '）' : ''), 'success');
+          state.currentFlowCode = code;
+          await loadFlows();
+          await loadFlowDetail(code);
+        } catch (e) {
+          toast('保存失败：' + errMsg(e), 'error');
+        }
+      });
+    }
+
+    async function onPublishFlow(btn) {
+      var code = String($('flowCode').value || '').trim();
+      if (!code) { toast('请先选择要发布的流程', 'error'); return; }
+      var latest = state.currentFlow ? latestVersionOf(state.currentFlow) : '';
+      var msg = '发布后将立即对新的业务事件生效，当前生效版本会被替换。\n\n流程：' + code +
+        (latest ? '\n待发布版本：v' + latest : '') + '\n\n确认发布？';
+      if (typeof window.confirm === 'function' && !window.confirm(msg)) return;
+
+      await withBusy(btn, '发布中…', async function () {
+        try {
+          var r = await api().post('/v1/approval/flows/' + encodeURIComponent(code) + '/publish', {}, { showErrorToast: false });
+          toast('已发布，生效版本 v' + ((r && r.activeVersion) || '—'), 'success');
+          await loadFlows();
+          await loadFlowDetail(code);
+        } catch (e) {
+          toast('发布失败：' + errMsg(e), 'error');
+        }
+      });
+    }
+
+    /* ==================== 审批实例 ==================== */
+    async function loadInstances(page, pageSize, status, flowCode) {
+      if (state.inst.loading) return;
+      state.inst.loading = true;
+      state.inst.page = page || 1;
+      state.inst.pageSize = pageSize || state.inst.pageSize || 10;
+      state.inst.status = status === undefined ? state.inst.status : status;
+      state.inst.flowCode = flowCode === undefined ? state.inst.flowCode : flowCode;
+
+      var chip = $('instFlowFilter');
+      var clearBtn = $('btnClearFlowFilter');
+      if (chip) {
+        chip.style.display = state.inst.flowCode ? '' : 'none';
+        chip.textContent = state.inst.flowCode ? '流程：' + state.inst.flowCode : '';
+      }
+      if (clearBtn) clearBtn.style.display = state.inst.flowCode ? '' : 'none';
+
+      var tb = $('instTbody');
+      if (tb) tb.innerHTML = '<tr><td colspan="6" class="apv-empty">正在加载审批实例…</td></tr>';
+
+      try {
+        var env = await fetchEnvelope('/v1/approval/instances', {
+          page: state.inst.page,
+          pageSize: state.inst.pageSize,
+          status: state.inst.status,
+          flowCode: state.inst.flowCode
+        });
+        var items = normalizeItems(env.data);
+        state.inst.total = env.meta && env.meta.total !== undefined && env.meta.total !== null
+          ? Number(env.meta.total)
+          : items.length;
+        state.inst.loaded = true;
+        state.inst.loading = false;
+
+        if (!items.length) {
+          if (tb) tb.innerHTML = '<tr><td colspan="6" class="apv-empty">暂无审批实例</td></tr>';
+        } else {
+          if (tb) {
+            tb.innerHTML = items.map(function (it) {
+              return '<tr>' +
+                '<td><span class="apv-mono">' + esc(it.id) + '</span></td>' +
+                '<td>' + esc(it.bizType || '—') + ' / <span class="apv-mono">' + esc(it.bizId || '—') + '</span></td>' +
+                '<td>' + esc(it.flowCode || '—') + ' <span class="tag tag-plain">v' + esc(it.flowVersion || 0) + '</span></td>' +
+                '<td>' + instanceStatusTag(it.status) + '</td>' +
+                '<td class="apv-nowrap">' + esc(fmtTime(it.startedAt)) + '</td>' +
+                '<td><button type="button" class="apv-btn apv-btn-sm" data-inst="' + esc(it.id) + '">详情</button></td>' +
+                '</tr>';
+            }).join('');
+          }
+        }
+        renderPager('instPager', state.inst.page, state.inst.pageSize, state.inst.total, {
+          onPage: function (p) { loadInstances(p, state.inst.pageSize, state.inst.status, state.inst.flowCode); },
+          onSize: function (n) { loadInstances(1, n, state.inst.status, state.inst.flowCode); }
+        });
+        shieldButtons();
+      } catch (e) {
+        state.inst.loading = false;
+        state.inst.loaded = true;
+        if (tb) {
+          tb.innerHTML = '<tr><td colspan="6" class="apv-empty err">⚠️ 加载失败：' + esc(errMsg(e)) + '</td></tr>';
+        }
+        var pager = $('instPager');
+        if (pager) pager.innerHTML = '';
+      }
+    }
+
+    function buildInstanceDetail(d) {
+      var tasks = Array.isArray(d.tasks) ? d.tasks : [];
+      var logs = Array.isArray(d.ruleLogs) ? d.ruleLogs : [];
+      var html = '';
+
+      function row(k, v) {
+        return '<div class="apv-kv"><span class="k">' + esc(k) + '</span><span>' + v + '</span></div>';
+      }
+      html += '<div class="apv-kv">' +
+        row('实例 ID', '<span class="apv-mono">' + esc(d.id) + '</span>') +
+        row('流程 / 版本', esc(d.flowCode || '—') + ' · v' + esc(d.flowVersion || 0)) +
+        row('业务对象', esc(d.bizType || '—') + ' / <span class="apv-mono">' + esc(d.bizId || '—') + '</span>') +
+        row('状态', instanceStatusTag(d.status)) +
+        row('判定模式', d.snapshot && d.snapshot.mode === 'enforce'
+          ? '正式 enforce（命中即执行）'
+          : (d.status === 'shadow' ? '影子 shadow（仅记录，未执行）' : '—')) +
+        row('业务查看', d.bizType === 'appointment'
+          ? '<a class="apv-btn apv-btn-sm" href="schedule.html" target="_blank" rel="noopener">前往订单预约管理</a> ' +
+            '<span class="apv-mono">' + esc(d.bizId || '') + '</span>'
+          : '—') +
+        row('当前节点', esc(d.currentNode || '—')) +
+        row('发起时间', esc(fmtTime(d.startedAt))) +
+        row('完成时间', esc(fmtTime(d.finishedAt))) +
+        '</div>';
+
+      html += '<div class="apv-sub-title">判定事实 facts</div>' +
+        '<pre class="apv-pre">' + esc(JSON.stringify(d.facts || {}, null, 2)) + '</pre>';
+
+      html += '<div class="apv-sub-title">审批任务 tasks（' + tasks.length + '）</div>';
+      if (!tasks.length) {
+        html += '<div class="apv-empty">无任务记录</div>';
+      } else {
+        html += '<div class="apv-table-wrap"><table class="apv-table"><thead><tr>' +
+          '<th>节点</th><th>模式</th><th>规则</th><th>决定</th><th>处理人</th><th>时间</th><th>备注</th>' +
+          '</tr></thead><tbody>' + tasks.map(function (t) {
+            return '<tr>' +
+              '<td>' + esc(t.nodeKey || '—') + '</td>' +
+              '<td>' + esc(t.mode || '—') + '</td>' +
+              '<td class="apv-mono">' + esc(t.ruleId || '—') + '</td>' +
+              '<td>' + esc(t.decision || '—') + '</td>' +
+              '<td>' + esc(t.actor || '—') + '</td>' +
+              '<td class="apv-nowrap">' + esc(fmtTime(t.ts || t.createdAt)) + '</td>' +
+              '<td>' + esc(t.comment || t.errorMsg || '—') + '</td>' +
+              '</tr>';
+          }).join('') + '</tbody></table></div>';
+      }
+
+      html += '<div class="apv-sub-title">规则日志 ruleLogs（' + logs.length + '）</div>';
+      if (!logs.length) {
+        html += '<div class="apv-empty">无规则判定记录</div>';
+      } else {
+        html += '<div class="apv-table-wrap"><table class="apv-table"><thead><tr>' +
+          '<th>规则</th><th style="width:70px;">命中</th><th>条件</th><th style="width:70px;">耗时</th><th>错误 / 说明</th>' +
+          '</tr></thead><tbody>' + logs.map(function (l) {
+            return '<tr>' +
+              '<td class="apv-mono">' + esc(l.ruleId || '—') + '</td>' +
+              '<td>' + (l.matched ? tag('命中', 'tag-ok') : tag('未命中', 'tag-plain')) + '</td>' +
+              '<td><span class="apv-mono">' + esc(l.conditionJson || '—') + '</span></td>' +
+              '<td>' + esc(l.evalMs || 0) + ' ms</td>' +
+              '<td>' + esc(l.errorMsg || '—') + '</td>' +
+              '</tr>';
+          }).join('') + '</tbody></table></div>';
+      }
+      return html;
+    }
+
+    async function openInstanceDetail(id) {
+      openModal({ title: '审批实例详情', body: '<div class="apv-empty">正在加载实例详情…</div>', okText: '' });
+      try {
+        var d = await api().get('/v1/approval/instances/' + encodeURIComponent(id), { showErrorToast: false });
+        $('modalBody').innerHTML = buildInstanceDetail(d || {});
+      } catch (e) {
+        $('modalBody').innerHTML = '<div class="apv-empty err">⚠️ 详情加载失败：' + esc(errMsg(e)) + '</div>';
+      }
+    }
+
+    /* ==================== 消息模板 ==================== */
+    async function loadTemplates() {
+      if (state.tpl.loading) return;
+      state.tpl.loading = true;
+      var tb = $('tplTbody');
+      if (tb) tb.innerHTML = '<tr><td colspan="6" class="apv-empty">正在加载消息模板…</td></tr>';
+      try {
+        var data = await api().get('/v1/message-templates', { showErrorToast: false });
+        state.tpl.rows = normalizeItems(data);
+        state.tpl.loaded = true;
+        state.tpl.loading = false;
+        if ($('countTemplates')) $('countTemplates').textContent = String(state.tpl.rows.length);
+
+        if (!state.tpl.rows.length) {
+          if (tb) {
+            tb.innerHTML = '<tr><td colspan="6" class="apv-empty">' +
+              '暂无消息模板配置<br>未配置时使用系统内置兜底模板</td></tr>';
+          }
+          return;
+        }
+        if (tb) {
+          tb.innerHTML = state.tpl.rows.map(function (t) {
+            return '<tr>' +
+              '<td class="apv-mono">' + esc(t.code) + '</td>' +
+              '<td>' + esc(categoryText(t.category)) + '</td>' +
+              '<td>' + esc(t.titleTpl || '—') + '</td>' +
+              '<td>' + channelBadges(t.channels) + '</td>' +
+              '<td>' + (t.enabled ? tag('启用', 'tag-on') : tag('停用', 'tag-off')) + '</td>' +
+              '<td><button type="button" class="apv-btn apv-btn-sm" data-tpl="' + esc(t.code) + '">编辑</button></td>' +
+              '</tr>';
+          }).join('');
+          shieldButtons();
+        }
+      } catch (e) {
+        state.tpl.loading = false;
+        state.tpl.loaded = true;
+        if ($('countTemplates')) $('countTemplates').textContent = '0';
+        if (tb) {
+          tb.innerHTML = '<tr><td colspan="6" class="apv-empty err">⚠️ 加载失败：' + esc(errMsg(e)) + '</td></tr>';
+        }
+      }
+    }
+
+    function openTemplateEditor(code) {
+      var tpl = null;
+      state.tpl.rows.forEach(function (t) { if (t.code === code) tpl = t; });
+      if (!tpl) { toast('未找到该模板，请先刷新列表', 'error'); return; }
+      var channels = String(tpl.channels || 'inapp').split(',');
+
+      var body = '' +
+        '<div class="apv-field"><label>模板编码 code</label>' +
+        '<input class="apv-input" id="tplCode" type="text" readonly value="' + esc(tpl.code) + '"></div>' +
+        '<div class="apv-field"><label for="tplCategory">分类 category</label>' +
+        '<input class="apv-input" id="tplCategory" type="text" maxlength="40" value="' + esc(tpl.category || '') + '" placeholder="如 appointment / finance / system"></div>' +
+        '<div class="apv-field"><label for="tplTitle">标题模板 titleTpl（必填）</label>' +
+        '<input class="apv-input" id="tplTitle" type="text" maxlength="200" value="' + esc(tpl.titleTpl || '') + '" placeholder="如 预约 {code} 已确认"></div>' +
+        '<div class="apv-field"><label for="tplBody">正文模板 bodyTpl</label>' +
+        '<textarea class="apv-input" id="tplBody" rows="5" placeholder="支持 {变量} 占位符">' + esc(tpl.bodyTpl || '') + '</textarea></div>' +
+        '<div class="apv-field"><label>发送渠道 channels</label>' +
+        '<div class="apv-chk-group">' +
+        '<label class="apv-chk"><input type="checkbox" name="tplChannel" value="inapp"' + (channels.indexOf('inapp') >= 0 ? ' checked' : '') + '>站内消息 inapp</label>' +
+        '<label class="apv-chk"><input type="checkbox" name="tplChannel" value="wx"' + (channels.indexOf('wx') >= 0 ? ' checked' : '') + '>微信 wx</label>' +
+        '</div></div>' +
+        '<div class="apv-field"><label for="tplPagePath">跳转页面 pagePath（可空）</label>' +
+        '<input class="apv-input" id="tplPagePath" type="text" maxlength="200" value="' + esc(tpl.pagePath || '') + '" placeholder="如 /pages/orders/detail?id={orderId}"></div>' +
+        '<div class="apv-field"><label>启用状态</label>' +
+        '<label class="apv-chk"><input type="checkbox" id="tplEnabled"' + (tpl.enabled ? ' checked' : '') + '>启用该模板</label></div>';
+
+      openModal({
+        title: '编辑消息模板',
+        body: body,
+        okText: '保存',
+        onOk: function (btn) { return saveTemplate(btn, code); }
+      });
+    }
+
+    async function saveTemplate(btn, code) {
+      var title = String(($('tplTitle') && $('tplTitle').value) || '').trim();
+      if (!title) { toast('标题模板 titleTpl 不能为空（后端要求必填）', 'error'); return false; }
+      var channels = [];
+      var boxes = document.querySelectorAll('input[name="tplChannel"]');
+      for (var i = 0; i < boxes.length; i++) {
+        if (boxes[i].checked) channels.push(boxes[i].value);
+      }
+      if (!channels.length) channels = ['inapp'];
+
+      var payload = {
+        category: String(($('tplCategory') && $('tplCategory').value) || '').trim() || 'system',
+        titleTpl: title,
+        bodyTpl: String(($('tplBody') && $('tplBody').value) || ''),
+        channels: channels,
+        pagePath: String(($('tplPagePath') && $('tplPagePath').value) || '').trim(),
+        enabled: !!($('tplEnabled') && $('tplEnabled').checked)
+      };
+      var ok = await withBusy(btn, '保存中…', async function () {
+        try {
+          await api().put('/v1/message-templates/' + encodeURIComponent(code), payload, { showErrorToast: false });
+          toast('消息模板已保存', 'success');
+          await loadTemplates();
+          return true;
+        } catch (e) {
+          toast('保存失败：' + errMsg(e), 'error');
+          return false;
+        }
+      });
+      return ok;
+    }
+
+    /* ==================== 投递记录 ==================== */
+    function fmtWhen(v) {
+      if (!v) return '—';
+      var d = new Date(v);
+      return isNaN(d.getTime()) ? '—' : d.toLocaleString('zh-CN', { hour12: false });
+    }
+
+    function dlvStatusTag(status) {
+      var map = {
+        pending: ['待投递', 'tag-run'],
+        sent: ['已发送', 'tag-ok'],
+        failed: ['重试中', 'tag-run'],
+        dead: ['死信', 'tag-off'],
+        skipped: ['已降级', 'tag-plain']
+      };
+      var it = map[status] || [status || '—', 'tag-plain'];
+      return tag(it[0], it[1]);
+    }
+
+    async function loadDeliveries(page, pageSize) {
+      if (state.dlv.loading) return;
+      state.dlv.loading = true;
+      state.dlv.page = page || 1;
+      state.dlv.pageSize = pageSize || state.dlv.pageSize || 20;
+      var tb = $('dlvTbody');
+      if (tb) tb.innerHTML = '<tr><td colspan="7" class="apv-empty">正在加载投递记录…</td></tr>';
+      var q = { page: state.dlv.page, pageSize: state.dlv.pageSize };
+      var st = $('dlvStatus') ? $('dlvStatus').value : '';
+      var ch = $('dlvChannel') ? $('dlvChannel').value : '';
+      var from = $('dlvFrom') ? $('dlvFrom').value : '';
+      var to = $('dlvTo') ? $('dlvTo').value : '';
+      if (st) q.status = st;
+      if (ch) q.channel = ch;
+      if (from) q.from = from + 'T00:00:00';
+      if (to) q.to = to + 'T23:59:59';
+      try {
+        var env = await fetchEnvelope('/v1/message-deliveries', q);
+        var rows = normalizeItems(env.data);
+        state.dlv.loaded = true;
+        state.dlv.total = env.meta && env.meta.total !== undefined ? env.meta.total : rows.length;
+        if ($('countDeliveries')) $('countDeliveries').textContent = String(state.dlv.total);
+        if (!rows.length) {
+          if (tb) tb.innerHTML = '<tr><td colspan="7" class="apv-empty">当前筛选条件下暂无投递记录</td></tr>';
+        } else {
+          tb.innerHTML = rows.map(function (d) {
+            var m = d.message || {};
+            var action = d.channel === 'wx' && d.status !== 'sent'
+              ? '<button class="apv-btn apv-btn-sm" data-retry="' + esc(d.id) + '" type="button">重投</button>'
+              : '—';
+            return '<tr data-id="' + esc(d.id) + '">' +
+              '<td>' + esc(fmtWhen(d.createdAt)) + '</td>' +
+              '<td><div>' + esc(m.title || m.type || d.messageId) + '</div>' +
+              '<div class="apv-fcode">' + esc(m.type || '—') + ' · ' + esc(m.userId || '—') + '</div></td>' +
+              '<td>' + esc(d.channel) + '</td>' +
+              '<td>' + dlvStatusTag(d.status) + '</td>' +
+              '<td>' + esc(String(d.attempts || 0)) + '</td>' +
+              '<td class="apv-err-cell" title="' + esc(d.lastError || '') + '">' + esc(d.lastError || '—') + '</td>' +
+              '<td>' + action + '</td></tr>';
+          }).join('');
+        }
+        renderPager('dlvPager', state.dlv.page, state.dlv.pageSize, state.dlv.total, {
+          onPage: function (p) { loadDeliveries(p, state.dlv.pageSize); },
+          onSize: function (n) { loadDeliveries(1, n); }
+        });
+      } catch (e) {
+        state.dlv.loaded = false;
+        if ($('countDeliveries')) $('countDeliveries').textContent = '0';
+        if (tb) tb.innerHTML = '<tr><td colspan="7" class="apv-empty err">⚠️ 投递记录加载失败：' + esc(errMsg(e)) + '</td></tr>';
+      } finally {
+        state.dlv.loading = false;
+      }
+    }
+
+    async function retryDlv(btn, id) {
+      btn.disabled = true;
+      var old = btn.textContent;
+      btn.textContent = '重投中…';
+      try {
+        var res = await api().post('/v1/message-deliveries/' + encodeURIComponent(id) + '/retry', {}, { showErrorToast: false });
+        var ok = res && (res.ok === true || res.status === 'sent');
+        toast(ok ? '重投成功，已发送' : '重投已执行，未成功：' + ((res && (res.error || res.reason)) || '见最后错误'), ok ? 'success' : 'warn');
+        await loadDeliveries(state.dlv.page, state.dlv.pageSize);
+      } catch (e) {
+        toast('重投失败：' + errMsg(e), 'error');
+        btn.disabled = false;
+        btn.textContent = old;
+      }
+    }
+
+    /* ==================== 影子对比 ==================== */
+    function ssActionLabel(a) {
+      return a === 'approve' ? '会通过' : '会转人工';
+    }
+
+    function ssDisputeTag(type) {
+      return type === 'FP' ? tag('高危 FP', 'tag-off') : tag('保守 FN', 'tag-run');
+    }
+
+    async function loadShadowStats(page, pageSize) {
+      if (state.ss.loading) return;
+      state.ss.loading = true;
+      state.ss.page = page || 1;
+      state.ss.pageSize = pageSize || state.ss.pageSize || 20;
+      var q = { page: state.ss.page, pageSize: state.ss.pageSize };
+      var fc = $('ssFlowCode') ? String($('ssFlowCode').value || '').trim() : '';
+      if (fc) q.flowCode = fc;
+      var from = $('ssFrom') ? $('ssFrom').value : '';
+      var to = $('ssTo') ? $('ssTo').value : '';
+      if (from) q.from = from + 'T00:00:00';
+      if (to) q.to = to + 'T23:59:59';
+      var rt = $('ssRuleTbody');
+      var dt = $('ssDisputeTbody');
+      if (rt) rt.innerHTML = '<tr><td colspan="3" class="apv-empty">正在加载…</td></tr>';
+      if (dt) dt.innerHTML = '<tr><td colspan="7" class="apv-empty">正在加载…</td></tr>';
+      try {
+        var env = await fetchEnvelope('/v1/approval/shadow-stats', q);
+        state.ss.loaded = true;
+        state.ss.data = env.data || {};
+        renderShadowStats(state.ss.data);
+      } catch (e) {
+        state.ss.loaded = false;
+        if ($('countShadow')) $('countShadow').textContent = '0';
+        if ($('ssEmpty')) $('ssEmpty').innerHTML = '<div class="apv-empty err">⚠️ 影子统计加载失败：' + esc(errMsg(e)) + '</div>';
+        if (rt) rt.innerHTML = '<tr><td colspan="3" class="apv-empty err">加载失败</td></tr>';
+        if (dt) dt.innerHTML = '<tr><td colspan="6" class="apv-empty err">加载失败</td></tr>';
+      } finally {
+        state.ss.loading = false;
+      }
+    }
+
+    function renderShadowStats(d) {
+      var s = (d && d.summary) || {};
+      var samples = Number(s.samples) || 0;
+      if ($('countShadow')) $('countShadow').textContent = String(samples);
+      if ($('ssSamples')) $('ssSamples').textContent = samples + ' 条';
+      if ($('ssApprove')) $('ssApprove').textContent = (Number(s.wouldApprove) || 0) + ' 条';
+      if ($('ssManual')) $('ssManual').textContent = (Number(s.wouldManual) || 0) + ' 条';
+      if ($('ssAgreeRate')) {
+        $('ssAgreeRate').textContent = s.agreeRate === null || s.agreeRate === undefined ? '—' : s.agreeRate + '%';
+      }
+      if ($('ssAgreeSub')) {
+        $('ssAgreeSub').textContent = s.decided
+          ? '已决 ' + s.decided + ' 条，一致 ' + s.agree + ' / 分歧 ' + s.disagree
+          : '—（无已决样本）';
+      }
+      if ($('ssSubline')) {
+        $('ssSubline').innerHTML = '人工已决 <b>' + (s.decided || 0) + '</b> 条 · 未决 <b>' + (s.undecided || 0) +
+          '</b> 条 · 分歧 <b>' + (s.disagree || 0) + '</b> 条（高危 ' + (s.highRisk || 0) + ' · 保守 ' + (s.conservative || 0) + '）';
+      }
+      var g = s.guard || {};
+      if ($('ssGuards')) {
+        $('ssGuards').innerHTML =
+          '<span class="apv-chip">金额阈值拦截 <b>' + (g.cashAmount || 0) + '</b></span>' +
+          '<span class="apv-chip">同人复核拦截 <b>' + (g.makerChecker || 0) + '</b></span>' +
+          '<span class="apv-chip">规则异常降级 <b>' + (g.ruleError || 0) + '</b></span>';
+      }
+      if ($('ssEmpty')) {
+        $('ssEmpty').innerHTML = samples === 0
+          ? '<div class="apv-empty-tip">暂无影子判定样本。产生预约后系统会自动按 shadow 版本记录判定结果，本报表随之汇总。</div>'
+          : '';
+      }
+
+      var rt = $('ssRuleTbody');
+      var rules = Array.isArray(d.rules) ? d.rules : [];
+      if (rt) {
+        if (!rules.length) {
+          rt.innerHTML = '<tr><td colspan="3" class="apv-empty">暂无命中规则</td></tr>';
+        } else {
+          var base = Number(s.wouldApprove) || 0;
+          rt.innerHTML = rules.map(function (r) {
+            var pct = base ? Math.round((r.hits / base) * 1000) / 10 : 0;
+            return '<tr><td>' + esc(r.ruleId || '—') + '</td><td>' + (r.hits || 0) + '</td><td>' +
+              (base ? pct + '%' : '—') + '</td></tr>';
+          }).join('');
+        }
+      }
+
+      var dt = $('ssDisputeTbody');
+      var list = Array.isArray(d.disputes) ? d.disputes : [];
+      if (dt) {
+        if (!list.length) {
+          dt.innerHTML = '<tr><td colspan="7" class="apv-empty">暂无分歧样本</td></tr>';
+        } else {
+          dt.innerHTML = list.map(function (x) {
+            return '<tr>' +
+              '<td>' + esc(fmtWhen(x.startedAt)) + '</td>' +
+              '<td><div>' + esc(x.appointmentNo || x.bizId) + '</div><div class="apv-fcode">' +
+              esc(x.appointmentStatus || '—') + '</div></td>' +
+              '<td>' + esc(ssActionLabel(x.shadowAction)) + '</td>' +
+              '<td>' + esc(x.ruleId || (x.guardType ? '保护项：' + x.guardType : '默认转人工')) + '</td>' +
+              '<td>' + esc(x.humanDecision === 'approve' ? '人工通过' : '人工驳回') + '</td>' +
+              '<td>' + esc(x.rejectReason || '—') + '</td>' +
+              '<td>' + ssDisputeTag(x.disputeType) + '</td>' +
+              '</tr>';
+          }).join('');
+        }
+      }
+
+      var meta = d.meta || {};
+      state.ss.total = Number(meta.total) || 0;
+      renderPager('ssPager', state.ss.page, state.ss.pageSize, state.ss.total, {
+        onPage: function (p) { loadShadowStats(p, state.ss.pageSize); },
+        onSize: function (n) { loadShadowStats(1, n); }
+      });
+    }
+
+    /* ==================== 会话与退出 ==================== */
+    function applySession() {
+      try {
+        var raw = localStorage.getItem('qaxqjt_admin_session');
+        var s = raw ? JSON.parse(raw) : null;
+        if (!s) return;
+        var name = s.realName || s.username || '管理员';
+        var roles = {
+          super_admin: '超级管理员',
+          admin: '超级管理员',
+          ops: '运维管理员',
+          director: '团长'
+        };
+        if ($('userName')) $('userName').textContent = name;
+        if ($('userRole')) $('userRole').textContent = roles[s.role] || s.role || '管理员';
+        if ($('userAvatar')) $('userAvatar').textContent = String(name).slice(0, 1).toUpperCase();
+        if ($('dhName')) $('dhName').textContent = name;
+      } catch (_e) {}
+    }
+
+    function logout() {
+      try {
+        [
+          'qaxqjt_admin_session', 'admin_session', 'qaxqjt_admin_sess_v2', 'admin_sess_v2',
+          'qaxqjt_admin_remember', 'qaxqjt_admin_token', 'qaxqjt_admin_info',
+          'qaxqjt_admin_permissions', 'qaxqjt_auth_permissions_v1',
+          'qaxqjt_access_token', 'qaxqjt_refresh_token', 'qaxqjt_current_user'
+        ].forEach(function (k) { try { localStorage.removeItem(k); } catch (_e) {} });
+      } catch (_e2) {}
+      location.href = 'login.html';
+    }
+
+    /* ==================== 事件绑定与初始化 ==================== */
+    function bindEvents() {
+      // Tab
+      var tabs = document.querySelectorAll('.apv-tab');
+      for (var i = 0; i < tabs.length; i++) {
+        tabs[i].addEventListener('click', function () {
+          switchTab(this.getAttribute('data-tab'));
+        });
+      }
+
+      // 审批流程：左侧列表（事件委托）
+      var flowList = $('flowList');
+      if (flowList) {
+        flowList.addEventListener('click', function (ev) {
+          var item = ev.target && ev.target.closest ? ev.target.closest('.apv-flow-item') : null;
+          if (!item) return;
+          selectFlow(item.getAttribute('data-code'));
+        });
+      }
+      if ($('btnNewTemplate')) $('btnNewTemplate').addEventListener('click', newFlowTemplate);
+      if ($('btnFlowsRefresh')) {
+        $('btnFlowsRefresh').addEventListener('click', function (ev) {
+          var btn = ev.currentTarget;
+          withBusy(btn, '刷新中…', async function () { await loadFlows(); })
+            .then(function () { toast('流程列表已刷新', 'info'); });
+        });
+      }
+      if ($('btnFormatJson')) $('btnFormatJson').addEventListener('click', formatJson);
+      if ($('btnSaveFlow')) $('btnSaveFlow').addEventListener('click', function () { onSaveFlow(this); });
+      if ($('btnPublishFlow')) $('btnPublishFlow').addEventListener('click', function () { onPublishFlow(this); });
+      // 流程配置 → 实例查看联动：按当前流程过滤实例列表
+      if ($('btnFlowInstances')) {
+        $('btnFlowInstances').addEventListener('click', function () {
+          var code = String($('flowCode').value || '').trim();
+          if (!code) { toast('请先选择或填写流程编码', 'warn'); return; }
+          switchTab('flows');
+          loadInstances(1, state.inst.pageSize, state.inst.status, code);
+          var box = $('instTbody');
+          if (box && box.scrollIntoView) box.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        });
+      }
+      if ($('btnClearFlowFilter')) {
+        $('btnClearFlowFilter').addEventListener('click', function () {
+          loadInstances(1, state.inst.pageSize, state.inst.status, '');
+        });
+      }
+
+      // 投递记录
+      if ($('btnDlvRefresh')) {
+        $('btnDlvRefresh').addEventListener('click', function (ev) {
+          var btn = ev.currentTarget;
+          withBusy(btn, '刷新中…', async function () { await loadDeliveries(1, state.dlv.pageSize); })
+            .then(function () { toast('投递记录已刷新', 'info'); });
+        });
+      }
+      if ($('btnDlvQuery')) {
+        $('btnDlvQuery').addEventListener('click', function () {
+          loadDeliveries(1, state.dlv.pageSize);
+        });
+      }
+      ['dlvStatus', 'dlvChannel'].forEach(function (id) {
+        if ($(id)) {
+          $(id).addEventListener('change', function () {
+            loadDeliveries(1, state.dlv.pageSize);
+          });
+        }
+      });
+      if ($('dlvTbody')) {
+        $('dlvTbody').addEventListener('click', function (ev) {
+          var btn = ev.target && ev.target.closest ? ev.target.closest('[data-retry]') : null;
+          if (!btn) return;
+          retryDlv(btn, btn.getAttribute('data-retry'));
+        });
+      }
+
+      // 影子对比
+      if ($('btnSsQuery')) {
+        $('btnSsQuery').addEventListener('click', function () {
+          loadShadowStats(1, state.ss.pageSize);
+        });
+      }
+      if ($('btnSsRefresh')) {
+        $('btnSsRefresh').addEventListener('click', function (ev) {
+          var btn = ev.currentTarget;
+          withBusy(btn, '刷新中…', async function () {
+            state.ss.loaded = false;
+            await loadShadowStats(1, state.ss.pageSize);
+          }).then(function () { toast('影子统计已刷新', 'info'); });
+        });
+      }
+
+      // 审批实例
+      if ($('instStatus')) {
+        $('instStatus').addEventListener('change', function () {
+          loadInstances(1, state.inst.pageSize, this.value, state.inst.flowCode);
+        });
+      }
+      if ($('btnInstRefresh')) {
+        $('btnInstRefresh').addEventListener('click', function (ev) {
+          var btn = ev.currentTarget;
+          withBusy(btn, '刷新中…', async function () {
+            await loadInstances(state.inst.page, state.inst.pageSize, state.inst.status);
+          }).then(function () { toast('审批实例已刷新', 'info'); });
+        });
+      }
+      if ($('instTbody')) {
+        $('instTbody').addEventListener('click', function (ev) {
+          var b = ev.target && ev.target.closest ? ev.target.closest('button[data-inst]') : null;
+          if (!b) return;
+          openInstanceDetail(b.getAttribute('data-inst'));
+        });
+      }
+
+      // 消息模板
+      if ($('btnTplRefresh')) {
+        $('btnTplRefresh').addEventListener('click', function (ev) {
+          var btn = ev.currentTarget;
+          state.tpl.loaded = false;
+          withBusy(btn, '刷新中…', async function () { await loadTemplates(); })
+            .then(function () { toast('消息模板已刷新', 'info'); });
+        });
+      }
+      if ($('tplTbody')) {
+        $('tplTbody').addEventListener('click', function (ev) {
+          var b = ev.target && ev.target.closest ? ev.target.closest('button[data-tpl]') : null;
+          if (!b) return;
+          openTemplateEditor(b.getAttribute('data-tpl'));
+        });
+      }
+
+      // 弹窗
+      if ($('modalClose')) $('modalClose').addEventListener('click', closeModal);
+      if ($('modalCancel')) $('modalCancel').addEventListener('click', closeModal);
+      if ($('modalOk')) $('modalOk').addEventListener('click', onModalOk);
+      if ($('modalMask')) {
+        $('modalMask').addEventListener('click', function (ev) {
+          if (ev.target === this) closeModal();
+        });
+      }
+      document.addEventListener('keydown', function (ev) {
+        if (ev.key === 'Escape' && $('modalMask') && $('modalMask').classList.contains('show')) closeModal();
+      });
+
+      // 退出登录
+      if ($('logoutBtnSidebar')) $('logoutBtnSidebar').addEventListener('click', logout);
+      if ($('logoutBtnDropdown')) $('logoutBtnDropdown').addEventListener('click', logout);
+    }
+
+    function init() {
+      bindEvents();
+      shieldButtons();
+      applySession();
+      loadFlows();
+      loadInstances(1, state.inst.pageSize, '');
+    }
+
+    if (document.readyState === 'loading') {
+      document.addEventListener('DOMContentLoaded', init);
+    } else {
+      init();
+    }
+  })();
+  </script>
+  <script src="../js/admin-mobile-sidebar.js?v=20261126a"></script>
+</body>
+</html>

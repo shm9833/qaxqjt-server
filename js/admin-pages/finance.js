@@ -1911,6 +1911,9 @@ window.__finApi = (function(){
     /* v20261007b: 查询按钮统一由 __finApi 内 _wireFinBtn('finFilterBtn') 接管（capture+筛选）。
        原此处 onclick=load() 会在筛选后异步重拉并重写 tbody，清空筛选状态（冲突根因），已移除。 */
     if(qBtn && qBtn.textContent.indexOf('查询')>=0){ qBtn.__superPatchBound=1; qBtn.__deadBtnChecked=1; }
+    /* v20261104: 凭证上传表单的提交按钮由 SuperPatch 表单提交统一接线，显式打标避免兜底机制首击误吞 */
+    var finSub = document.querySelectorAll('#financeAttachForm button[type="submit"]');
+    [].forEach.call(finSub, function(b){ b.__bindDone = 1; b.__superPatchBound = 1; });
   }
 
   /* ===== P1修复:批量删除 真实接入 DELETE /v1/fin/ledger/:id（仅草稿可删，逐笔执行，成功后刷新列表） ===== */

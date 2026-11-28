@@ -1377,6 +1377,8 @@ try{
     state: { plays: [], filter: { genre: '', keyword: '' }, editingId: null, lastViewedId: null, loaded: false, categories: [] },
     _toast: function(msg, type){ try { if (typeof __T === 'function') return __T(msg, type||'info'); } catch(_){} try { console.log('[operasApi]', type, msg); } catch(_){} },
     _escape: function(s){ if (s === null || s === undefined) return ''; return String(s).replace(/[&<>"']/g, function(c){ return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]; }); },
+    /* 剧名统一书名号：已含《》的不再外层包裹，避免《《周仁回府》夜逃》这类叠加 */
+    _wrapTitle: function(s){ var t = (s === null || s === undefined) ? '' : String(s).trim(); if (!t) return ''; return /[《》]/.test(t) ? this._escape(t) : ('《' + this._escape(t) + '》'); },
 
     load: async function(){
       try {
@@ -1436,7 +1438,7 @@ try{
         tr.setAttribute('data-is-hot', hot ? '1' : '0');
         tr.innerHTML =
           '<td><strong style="color:var(--primary);">' + self._escape(playId) + '</strong></td>' +
-          '<td><strong>《' + self._escape(p.title || p.name || '') + '》</strong></td>' +
+          '<td><strong>' + self._wrapTitle(p.title || p.name || '') + '</strong></td>' +
           '<td><span class="badge ' + badgeClass + '">' + self._escape(genre) + '</span></td>' +
           '<td>' + duration + '</td>' +
           '<td>' + scene + '</td>' +
@@ -1512,7 +1514,7 @@ try{
             (hot ? '<div class="hot-badge">🔥 热门</div>' : '') +
           '</div>' +
           '<div class="opera-body">' +
-            '<div class="opera-title-row"><h3 class="opera-title">《' + title + '》</h3></div>' +
+            '<div class="opera-title-row"><h3 class="opera-title">' + self._wrapTitle(p.title || p.name || '') + '</h3></div>' +
             '<div class="opera-meta">' +
               '<span><span class="meta-icon">⏱️</span>' + duration + '</span>' +
               '<span><span class="meta-icon">👤</span>主演：' + cast + '</span>' +
@@ -1951,7 +1953,7 @@ try{
         if (grid) {
           grid.innerHTML =
             '<div class="detail-basic-item"><span class="label">剧目ID：</span><span>' + this._escape(p.id || p.playCode || id) + '</span></div>' +
-            '<div class="detail-basic-item"><span class="label">剧目名称：</span><span>《' + this._escape(p.title || p.name || '') + '》</span></div>' +
+            '<div class="detail-basic-item"><span class="label">剧目名称：</span><span>' + this._wrapTitle(p.title || p.name || '') + '</span></div>' +
             '<div class="detail-basic-item"><span class="label">分类：</span><span>' + this._escape(p.genre || '—') + '</span></div>' +
             '<div class="detail-basic-item"><span class="label">时长：</span><span>' + (p.durationMinutes || p.duration || 0) + ' 分钟</span></div>' +
             '<div class="detail-basic-item"><span class="label">主演：</span><span>' + this._escape(p.castSummary || p.cast || '—') + '</span></div>' +
@@ -2328,7 +2330,7 @@ try{
       /* P1修复:假成功已移除 —— 选项 value 由剧目标题改为真实剧目ID，
          供「上传剧照」成功后 PATCH /v1/plays/{id} 写入 posterUrl（对照 plays.js 的 b.posterUrl） */
       var html='<option value="">请选择关联剧目</option>';
-      rows.forEach(function(p){ var pid=String(p.id||p.playCode||""); html+='<option value="'+pid+'">《'+(p.title||"")+'》- '+(p.genre||"未分类")+'</option>'; });
+      rows.forEach(function(p){ var pid=String(p.id||p.playCode||""); var pn=String(p.title||""); html+='<option value="'+pid+'">'+(/[《》]/.test(pn)?pn:'《'+pn+'》')+'- '+(p.genre||"未分类")+'</option>'; });
       sel.innerHTML=html;
     }).catch(function(){});
   }

@@ -271,7 +271,7 @@
     chart.innerHTML = top.map(function (x, i) {
       var pct = Math.max(8, Math.round(x.count / max * 100));
       var cls = BAR_COLORS[i] || '';
-      return '<div class="bar-chart-item"><div class="bar-chart-label">《' + esc(x.name) + '》</div>'
+      return '<div class="bar-chart-item"><div class="bar-chart-label">' + (/[《》]/.test(String(x.name || '')) ? esc(x.name) : ('《' + esc(x.name) + '》')) + '</div>'
         + '<div class="bar-chart-track"><div class="bar-chart-fill ' + cls + '" style="width:' + pct + '%;">'
         + '<span class="bar-chart-value">' + x.count + '场</span></div></div>'
         + '<div class="bar-chart-count">' + x.count + '场</div></div>';

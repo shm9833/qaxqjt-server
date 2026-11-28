@@ -3,10 +3,7 @@
 /* ===== cast-sheet.html inline block (run 2, #1/8) ===== */
 (function(){
   var XLSX_CDNS = [
-    '../js/xlsx.min.js',                                                                // ①本地（随部署包同步）
-    'https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js',                  // ②jsdelivr
-    'https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js',             // ③cdnjs 备用
-    'https://unpkg.com/xlsx@0.18.5/dist/xlsx.full.min.js'                              // ④unpkg 备用
+    '../js/xlsx.min.js'                                                                 // 仅站内文件，不回退第三方 CDN
   ];
   var _promise = null;
   function _ready(){ return !!(window.XLSX && window.XLSX.utils && window.XLSX.writeFile); }
@@ -16,7 +13,7 @@
     _promise = new Promise(function(resolve, reject){
       var done = false, idx = 0;
       function next(){
-        if (done || idx >= XLSX_CDNS.length){ reject(new Error('xlsx all paths failed')); return; }
+        if (done || idx >= XLSX_CDNS.length){ reject(new Error('导出组件未加载（js/xlsx.min.js），请刷新页面后重试')); return; }
         var s = document.createElement('script');
         s.src = XLSX_CDNS[idx++];
         s.onload = function(){

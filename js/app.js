@@ -32,6 +32,39 @@
     try{ if(console && console.log) console.log('[toast]['+(type||'info')+'] '+msg); }catch(_){}
   }
 
+  // ★ FIX 二维码：本地库按需预载（仅用于 Footer 微信二维码等「点击后才生成」的页面）
+  //   - 由 app.js 自身路径推导同目录 js/qrcode.min.js，避免逐页改 77 个 HTML 的 script 清单
+  //   - 等页面 load 后再加载，不占用首屏带宽；二维码内容始终本地生成，不外发任何第三方
+  var __qaQRCodeSrc = '';
+  try {
+    var __cs = document.currentScript;
+    var __appSrc = (__cs && __cs.src) || '';
+    if (!__appSrc) {
+      var __ss = document.getElementsByTagName('script');
+      for (var __i = 0; __i < __ss.length; __i++) {
+        if (/\/js\/app\.js(\?|#|$)/.test(__ss[__i].src || '')) { __appSrc = __ss[__i].src; break; }
+      }
+    }
+    if (__appSrc) __qaQRCodeSrc = __appSrc.replace(/[?#].*$/, '').replace(/[^\/]*$/, '') + 'qrcode.min.js';
+  } catch (__e) {}
+
+  function __qaPreloadQRCode() {
+    try {
+      if (global.QRCode || !__qaQRCodeSrc || !document.querySelector) return;
+      if (!document.querySelector('[data-footer-action]')) return;   // 页面无二维码入口则不加载
+      if (document.querySelector('script[data-qa-qrcode]')) return;
+      var s = document.createElement('script');
+      s.src = __qaQRCodeSrc;
+      s.async = true;
+      s.setAttribute('data-qa-qrcode', '1');
+      document.head.appendChild(s);
+    } catch (__e2) {}
+  }
+  if (typeof window !== 'undefined' && typeof document !== 'undefined') {
+    if (document.readyState === 'complete') { setTimeout(__qaPreloadQRCode, 0); }
+    else { window.addEventListener('load', function () { setTimeout(__qaPreloadQRCode, 0); }); }
+  }
+
   // ★ FIX 导出功能：xlsx 库（SheetJS）按需懒加载（多路径降级 + 并发去重）
   // 优化（P3-0930）：原实现页面加载即无条件拉取 838KB xlsx.min.js（async=false），
   // 严重拖慢 load 事件（实测下载中位数 ~2.9s）。但全站仅 staff「商议单存档导出」真正用到 XLSX，
@@ -42,16 +75,15 @@
         return Promise.resolve(global.XLSX);
       }
       if (global.__qaXlsxPromise) return global.__qaXlsxPromise;
+      // 仅使用站内文件，不再回退到任何第三方 CDN（避免外发与供应链风险）
       var cdns = [
         '/js/xlsx.min.js',
-        '../js/xlsx.min.js',
-        'https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js',
-        'https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js'
+        '../js/xlsx.min.js'
       ];
       global.__qaXlsxPromise = new Promise(function (resolve, reject) {
         var idx = 0;
         function next() {
-          if (idx >= cdns.length) { reject(new Error('xlsx-load-failed')); return; }
+          if (idx >= cdns.length) { reject(new Error('导出组件未加载（js/xlsx.min.js），请刷新页面后重试')); return; }
           var s = document.createElement('script');
           s.src = cdns[idx++];
           s.onload = function () {
@@ -455,14 +487,45 @@
     },
 
     /**
-     * 生成二维码图片URL（使用外部公共CDN兜底，无本地依赖）
-     *   - 优先 api.qrserver.com （稳定、免费）
-     *   - 若失败可由调用方降级为占位提示
+     * 生成二维码图片URL（纯本地生成，二维码内容不外发任何第三方服务）
+     *   - 使用站内 js/qrcode.min.js 的同步矩阵接口 QRCode.create
+     *   - 自绘 canvas 后返回 PNG dataURL，保持"同步返回字符串给 <img src>"的原调用契约
+     *   - 本地库未就绪/内容超长时返回空串，由调用方的占位提示兜底
      */
     buildQRImgUrl: function (text, size) {
-      var s = size || 260;
-      var u = encodeURIComponent(String(text || ''));
-      return 'https://api.qrserver.com/v1/create-qr-code/?size=' + s + 'x' + s + '&data=' + u + '&margin=8&ecc=M';
+      var s = Number(size) || 260;
+      var txt = String(text == null ? '' : text);
+      try {
+        var QR = global.QRCode;
+        if (!QR || typeof QR.create !== 'function' || typeof document === 'undefined') return '';
+        var qr = QR.create(txt, { errorCorrectionLevel: 'M' });
+        var modules = qr && qr.modules;
+        if (!modules || !modules.size || !modules.data) return '';
+        var n = modules.size;
+        var data = modules.data;
+        var margin = 4;                                   // 与原 margin=8(px@260) 观感一致
+        var total = n + margin * 2;
+        var scale = Math.max(1, Math.floor(s / total));    // 整数倍缩放，避免像素发虚
+        var px = total * scale;
+        var cv = document.createElement('canvas');
+        cv.width = px;
+        cv.height = px;
+        var ctx = cv.getContext('2d');
+        if (!ctx) return '';
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(0, 0, px, px);
+        ctx.fillStyle = '#000000';
+        for (var r = 0; r < n; r++) {
+          for (var c = 0; c < n; c++) {
+            if (data[r * n + c]) {
+              ctx.fillRect((c + margin) * scale, (r + margin) * scale, scale, scale);
+            }
+          }
+        }
+        return cv.toDataURL('image/png');
+      } catch (e) {
+        return '';
+      }
     },
 
     /**
@@ -3839,6 +3902,8 @@
         var _A = (typeof window !== 'undefined' && window.QAXQJT_API) ? window.QAXQJT_API : null;
         if (_A && typeof _A.post === 'function') {
           var apiPayload = {
+            // 幂等键：网络超时重试 / 连点提交时后端复用首次预约，不重复建档占名额
+            requestId: 'web_qb_' + Date.now() + '_' + Math.random().toString(36).slice(2, 8),
             customerName: name.trim(),
             contactPerson: name.trim(),
             phone: phone.trim(),
@@ -3976,6 +4041,7 @@
           var _d7 = new Date(); _d7.setDate(_d7.getDate() + 7);
           var _qcFellBack = false;
           _Aq.post('/v1/appointments', {
+            requestId: 'web_qc_' + Date.now() + '_' + Math.random().toString(36).slice(2, 8),
             customerName: name.trim(),
             contactPerson: name.trim(),
             phone: phone.trim(),
@@ -7299,6 +7365,7 @@
             var _Aq = (typeof window !== 'undefined' && window.QAXQJT_API) ? window.QAXQJT_API : null;
             if (_Aq && typeof _Aq.post === 'function') {
               var _qfFellBack = false;
+              _payload.requestId = _payload.requestId || ('web_qf_' + Date.now() + '_' + Math.random().toString(36).slice(2, 8));
               _Aq.post('/v1/appointments', _payload, {
                 skipAuth: true,
                 showErrorToast: false,

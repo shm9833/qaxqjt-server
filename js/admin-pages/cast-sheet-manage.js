@@ -88,6 +88,19 @@
   var SHEETS = [];
   function byId(id) { for (var i = 0; i < SHEETS.length; i++) { if (SHEETS[i].id === id) return SHEETS[i]; } return null; }
 
+  /* ---------- 真实绑定标记 ----------
+   * admin/cast-sheet.html 同时加载了 DeadButtonFallback 与 SuperPatch 6/6，
+   * 二者的捕获期委托会把「未标记绑定」的按钮首次点击拦截（提示暂未接入后端）。
+   * 本脚本使用 addEventListener 真实接线，必须显式打上 __bindDone / __superPatchBound，
+   * 让兜底机制放行，避免「首次点击被吞、第二次才生效」。 */
+  function markBound(root) {
+    if (!root || !root.querySelectorAll) return;
+    [].forEach.call(root.querySelectorAll('button[data-cm], button'), function (b) {
+      b.__bindDone = 1;
+      b.__superPatchBound = 1;
+    });
+  }
+
   /* ---------- 列表渲染 ---------- */
   function renderList() {
     var tb = $('cmTbody');
@@ -106,6 +119,7 @@
       } else {
         tb.innerHTML = SHEETS.map(renderRow).join('');
       }
+      markBound(tb);
       setBadge(roleName() + ' · 共 ' + SHEETS.length + ' 条 · ' + (isAdmin() ? '管理员（可操作全部）' : '仅可操作本人创建'));
       msg('列表已更新（' + new Date().toLocaleTimeString() + '）', 'ok');
       updateCurBar();
@@ -302,6 +316,9 @@
     if (tg) tg.addEventListener('click', function () { curToggle(tg); });
     var dl = $('cmDelete');
     if (dl) dl.addEventListener('click', function () { curDelete(dl); });
+
+    // 静态按钮：打真实绑定标记，避免被死按钮兜底拦截首次点击
+    markBound(panel);
 
     // 顶部「线上阵容」下拉变化 → 同步当前操作条
     var sel = $('rsSheet');

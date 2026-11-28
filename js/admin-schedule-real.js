@@ -340,7 +340,7 @@
     if (!sel) return;
     var html = '<option value="">请选择要补充素材的排期</option>';
     ROWS.slice().sort(function (a, b) { return a.date < b.date ? 1 : -1; }).slice(0, 100).forEach(function (r) {
-      html += '<option value="' + esc(r.id) + '">' + esc(r.no || r.id) + ' · 《' + esc(r.title) + '》' + (r.venue ? ' ' + esc(r.venue) : '') + '（' + r.date + '）</option>';
+      html += '<option value="' + esc(r.id) + '">' + esc(r.no || r.id) + ' · ' + (/[《》]/.test(String(r.title || '')) ? esc(r.title) : ('《' + esc(r.title) + '》')) + (r.venue ? ' ' + esc(r.venue) : '') + '（' + r.date + '）</option>';
     });
     sel.innerHTML = html;
   }

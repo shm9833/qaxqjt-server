@@ -52,10 +52,10 @@
     xlsxPromise = new Promise(function (resolve, reject) {
       var s = document.createElement('script');
       s.src = '../js/xlsx.min.js';
-      s.onload = function () { window.XLSX ? resolve(window.XLSX) : reject(new Error('xlsx 加载失败')); };
-      s.onerror = function () { reject(new Error('xlsx.min.js 加载失败，请检查网络后重试')); };
+      s.onload = function () { window.XLSX ? resolve(window.XLSX) : reject(new Error('导出组件未加载（js/xlsx.min.js），请刷新页面后重试')); };
+      s.onerror = function () { reject(new Error('导出组件未加载（js/xlsx.min.js），请检查网络后重试')); };
       document.head.appendChild(s);
-      setTimeout(function () { if (!window.XLSX) reject(new Error('xlsx 加载超时')); }, 12000);
+      setTimeout(function () { if (!window.XLSX) reject(new Error('导出组件加载超时，请刷新页面后重试')); }, 12000);
     });
     return xlsxPromise;
   }

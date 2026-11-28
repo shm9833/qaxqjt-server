@@ -484,6 +484,10 @@
         var venue = venueEl.value ? String(venueEl.value).trim() : '';
         var sType = typeEl && typeEl.options ? (typeEl.options[typeEl.selectedIndex] ? typeEl.options[typeEl.selectedIndex].text : '') : (typeEl.value || '');
         var leader = leaderEl.value ? String(leaderEl.value).trim() : '';
+        // 线上可预约票池：留空 = null（不限）
+        var capEl = document.getElementById('schedCapacity') || {};
+        var capRaw = capEl.value != null ? String(capEl.value).trim() : '';
+        var ticketCapacity = capRaw === '' ? null : Math.max(parseInt(capRaw, 10) || 0, 0);
         // 扫派工 cast
         var castList = [];
         try {
@@ -538,6 +542,7 @@
             status: 'draft',
             statusText: '待排演',
             remark: remark,
+            ticketCapacity: ticketCapacity,
             createdAt: ts,
             createdBy: (QinApp && QinApp.Admin && QinApp.Admin.currentUser) ? (QinApp.Admin.currentUser.name || QinApp.Admin.currentUser.username || '') : ''
           };
@@ -554,7 +559,8 @@
               type: sType,
               time: schedTime,
               remark: (leader ? '负责人:' + leader + ' ' : '') + (remark || ''),
-              status: 'draft'
+              status: 'draft',
+              ticketCapacity: ticketCapacity
             };
             var resp = await QAXQJT_API.post('/v1/schedules', apiBody);
             if (resp && resp.id) {

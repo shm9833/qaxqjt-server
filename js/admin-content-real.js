@@ -9,13 +9,13 @@
       var b=document.getElementById("playMgmtBadge"); if(b) b.textContent="共 "+rows.length+" 部 · 前台展示 "+rows.filter(function(p){return p.status!=="deleted";}).length+" 部";
       if(!rows.length){ tb.innerHTML='<tr><td colspan="11" style="text-align:center;padding:30px;color:#999;">暂无剧目数据</td></tr>'; return; }
       tb.innerHTML=rows.map(function(p){
-        var t=esc(p.title||""); var ch=t.charAt(0)||"剧";
+        var raw=String(p.title||""); var t=esc(raw); var ch=raw.replace(/[《》]/g,"").charAt(0)||"剧";
         var hot=p.isHot||p.is_hot;
         var dt=String(p.updatedAt||p.createdAt||"").slice(0,10);
         return '<tr><td style="text-align:center;vertical-align:middle;"><input type="checkbox" class="batch-row-check" style="width:17px;height:17px;cursor:pointer;accent-color:var(--primary,#0F4C81);" /></td>'+
         '<td style="font-family:monospace;font-weight:600;color:var(--primary-dark);">'+esc(p.id||"—")+'</td>'+
         '<td><div class="poster-preview">'+esc(ch)+'</div></td>'+
-        '<td style="font-weight:600;color:var(--primary-dark);font-family:KaiTi,STKaiti,serif;font-size:1rem;">《'+t+'》</td>'+
+        '<td style="font-weight:600;color:var(--primary-dark);font-family:KaiTi,STKaiti,serif;font-size:1rem;">'+(/[《》]/.test(raw)?t:('《'+t+'》'))+'</td>'+
         '<td>'+badge(p.genre)+'</td>'+
         '<td><span class="badge '+(p.status==="active"?"badge-success":"badge-info")+'">'+(p.status==="active"?"● 展示":"○ 隐藏")+'</span></td>'+
         '<td>'+esc(p.sortOrder||"—")+'</td>'+

@@ -2000,6 +2000,8 @@ function __pLog(module,event,extra){
         appendCell(tr,makeInput(r.note,false));
         var del=document.createElement('button'); del.className='btn btn-danger btn-sm'; del.textContent='🗑 删除';
         del.addEventListener('click',function(){ if(tr.parentNode) tr.parentNode.removeChild(tr); });
+        /* v20261104: addEventListener 接线兜底机制不可见，显式打标避免首击被误吞 */
+        del.__bindDone=1; del.__superPatchBound=1;
         appendCell(tr,del);
         tbody.appendChild(tr);
       });

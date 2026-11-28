@@ -17,6 +17,13 @@
     });
   }
 
+  // 剧名统一加书名号：数据本身已含《》时不再外层包裹，避免出现《《周仁回府》夜逃》这类叠加
+  function playTitle(raw) {
+    var t = String(raw == null ? '' : raw).trim();
+    if (!t) return '';
+    return /[《》]/.test(t) ? t : '《' + t + '》';
+  }
+
   function api() { return global.QAXQJT_API || null; }
 
   function get(path, query) {
@@ -44,7 +51,7 @@
   // 海报加载失败（如历史演示图片文件已清理）→ 按剧名生成兜底，避免公开页裂图
   function posterFallback(p) {
     var title = (p && p.title) || '秦腔剧目';
-    var prompt = '秦腔传统戏曲《' + title + '》舞台演出剧照，演员身着华丽戏服、戏曲脸谱，中国古戏台，红色宫灯，专业舞台灯光，写实摄影风格，高清';
+    var prompt = '秦腔传统戏曲' + playTitle(title) + '舞台演出剧照，演员身着华丽戏服、戏曲脸谱，中国古戏台，红色宫灯，专业舞台灯光，写实摄影风格，高清';
     return 'https://trae-api-cn.mchost.guru/api/ide/v1/text_to_image?prompt=' +
       encodeURIComponent(prompt) + '&image_size=landscape_4_3';
   }
@@ -87,9 +94,17 @@
   function renderHomePlays() {
     var grid = document.querySelector('[data-real-home-plays]');
     if (!grid) return;
+    // 无数据/接口失败时显示友好空态，替换加载占位文案，绝不停留在"正在加载"
+    function homePlaysEmpty() {
+      grid.innerHTML = '<div style="grid-column:1/-1;text-align:center;padding:36px 20px;background:#fffaf0;border:1px dashed rgba(201,169,98,.45);border-radius:12px;">' +
+        '<div style="font-size:2rem;margin-bottom:8px;">🎭</div>' +
+        '<h4 style="margin-bottom:6px;">剧目信息整理中</h4>' +
+        '<p style="color:var(--text-light,#64748b);">经典剧目正在整理上架，您可致电 <a href="tel:13993839833" style="color:#7f1d1d;font-weight:700;">139-9383-9833</a> 咨询当前可预约剧目，或前往<a href="operas.html" style="color:#7f1d1d;font-weight:600;">剧目中心</a>查看。</p>' +
+      '</div>';
+    }
     get('/v1/plays/public', { pageSize: 6 }).then(function (rows) {
       rows = Array.isArray(rows) ? rows : [];
-      if (!rows.length) return; // 无数据时保留静态兜底
+      if (!rows.length) { homePlaysEmpty(); return; } // 无数据时空态，绝不展示假数据
       var html = rows.slice(0, 6).map(function (p) {
         var title = esc(p.title);
         var link = 'cast-public.html?opera=' + encodeURIComponent(p.title);
@@ -98,7 +113,7 @@
             playImg(p, title) +
           '</div>' +
           '<div class="repertoire-info">' +
-            '<h4>《' + title + '》</h4>' +
+            '<h4>' + esc(playTitle(p.title)) + '</h4>' +
             '<p>' + esc(playDesc(p)) + '</p>' +
             '<p style="margin-top:10px;"><span style="display:inline-block;padding:6px 14px;border-radius:999px;background:linear-gradient(135deg,#7f1d1d,#b91c1c);color:#fffbeb;font-size:0.82rem;font-weight:600;">🎭 查看本剧演出阵容 →</span></p>' +
           '</div>' +
@@ -115,7 +130,7 @@
         '</div>' +
       '</a>';
       grid.innerHTML = html;
-    }).catch(function () { /* 保留静态卡片 */ });
+    }).catch(function () { homePlaysEmpty(); /* 接口失败时空态，不停留在加载文案 */ });
   }
 
   /* ---------------- 首页：新闻动态（0 条 → 空态卡） ---------------- */
@@ -189,7 +204,7 @@
             playImg(p, title) +
           '</div>' +
           '<div class="opera-card-body">' +
-            '<h3>《' + title + '》</h3>' +
+            '<h3>' + esc(playTitle(p.title)) + '</h3>' +
             '<div class="opera-card-meta">' +
               '<span class="opera-meta-item"><span class="meta-icon">⏱</span>' + dur.replace('⏱ ', '') + '</span>' +
               '<span class="opera-meta-item"><span class="meta-icon">🎭</span>' + esc(p.author && p.author !== '传统' ? p.author : cat) + '</span>' +
@@ -301,7 +316,8 @@
       try { prefill = (new URLSearchParams(global.location.search).get('play') || '').replace(/[《》\s]/g, ''); } catch (_) {}
       wrap.innerHTML = rows.map(function (p) {
         var t = esc(p.title);
-        return '<label class="form-check"><input type="checkbox" name="selectedPlays" value="《' + t + '》" data-play-name="' + t + '"><span>《' + t + '》</span></label>';
+        var label = esc(playTitle(p.title));
+        return '<label class="form-check"><input type="checkbox" name="selectedPlays" value="' + label + '" data-play-name="' + t + '"><span>' + label + '</span></label>';
       }).join('');
       if (prefill) {
         wrap.querySelectorAll('[data-play-name]').forEach(function (cb) {
@@ -406,6 +422,23 @@
   }
 
   global.QinRealPublic = { renderStats: renderStats, renderHomePlays: renderHomePlays, renderHomeNews: renderHomeNews, renderOperasPage: renderOperasPage, renderBookingPlays: renderBookingPlays, renderNewsSidebars: renderNewsSidebars, renderHomeBanners: renderHomeBanners, get: get, posterUrl: posterUrl, fmtDate: fmtDate, esc: esc };
+
+  // 后台发布剧目/排期/内容后，实时事件驱动局部重渲染（与小程序、H5 同一套版本号契约）
+  if (typeof global.addEventListener === 'function') {
+    global.addEventListener('qax:realtime', function (e) {
+      var d = e && e.detail;
+      if (!d) return;
+      if (d.domain === 'catalog' || d.domain === 'schedule') {
+        try { renderHomePlays(); } catch (_) {}
+        try { renderOperasPage(); } catch (_) {}
+        try { renderBookingPlays(); } catch (_) {}
+      }
+      if (d.domain === 'content' || d.domain === 'config') {
+        try { renderHomeNews(); } catch (_) {}
+        try { renderNewsSidebars(); } catch (_) {}
+      }
+    });
+  }
 
   if (document.readyState === 'loading') {
     document.addEventListener('DOMContentLoaded', boot);

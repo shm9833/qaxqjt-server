@@ -6,14 +6,14 @@
   <!-- Lightning pre-auth check: redirect before CSS/JS loads -->
   <!-- 无 session 时 0.5ms 内跳登录页，防白屏 / 越权一眼看 -->
   <!-- =========================================================== -->
-  <script src="../js/admin-pages/cast-sheet.pre-1.js?v=20261005a"></script>
+  <script src="../js/admin-pages/cast-sheet.pre-1.js?v=20261126a"></script>
 
 
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
 <meta http-equiv="X-UA-Compatible" content="IE=edge">
 <title>演出演员表配置 - 秦安县秦剧团文化演出有限公司文化演出管理系统</title>
 <link rel="icon" type="image/svg+xml" href="../favicon.svg">
-<link rel="stylesheet" href="../css/style.css?v=20260926p">
+<link rel="stylesheet" href="../css/style.css?v=20261126a">
 <style>
 /* ============================================================
    FIX: 后台所有空白处无限加宽 Bug（横向滚动条/内容撑破视口）
@@ -243,7 +243,8 @@ body[data-mode="preview"] .opera-sign-bar, body.__card_print_mode__ .opera-sign-
   .show-banner .meta-grid .row b{min-width:72px;font-size:.8rem;}
   .page-title{font-size:1.1rem;padding:4px 6px;}
   .page-title small{display:block;margin-top:2px;}
-  .page-actions{position:fixed;bottom:0;left:0;right:0;z-index:50;margin:0;padding:6px 8px;border-radius:0;border-top:2px solid #fbbf24;background:rgba(255,255,255,0.97);display:flex;overflow-x:auto;gap:6px;justify-content:flex-start;scrollbar-width:none;}
+  /* 修复：基础规则含 flex-wrap:wrap 且 top:54px，移动端固定底栏不复位会逐按钮换行，高度撑到 790px 覆盖整页/停在页面中上部 */
+  .page-actions{position:fixed;top:auto;bottom:0;left:0;right:0;z-index:50;margin:0;padding:6px 8px;border-radius:0;border-top:2px solid #fbbf24;background:rgba(255,255,255,0.97);display:flex;flex-wrap:nowrap;align-items:center;max-height:56px;overflow-x:auto;gap:6px;justify-content:flex-start;scrollbar-width:none;}
   .page-actions::-webkit-scrollbar{display:none;}
   .btn-action{padding:7px 9px;font-size:.74rem;gap:3px;letter-spacing:0;flex:0 0 auto;}
   .section-block{border-radius:12px;margin-bottom:10px;border:1.5px solid #f1f5f9;}
@@ -539,6 +540,36 @@ body[data-mode="preview"] .opera-sign-bar, body.__card_print_mode__ .opera-sign-
   gap: 8px !important;
 }
 
+/* ===== RF1103 分步配置引导（① 选演出与排期 → ② 派单发布 → ③ 编排阵容与打印） ===== */
+#rfStepBar{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:8px 0 14px;padding:10px 14px;background:linear-gradient(135deg,#eef2ff,#f0fdf4);border:1px solid #c7d2fe;border-radius:12px;position:sticky;top:0;z-index:50;box-shadow:0 4px 14px rgba(15,23,42,.08);}
+.rf-step{display:inline-flex;align-items:center;gap:7px;padding:7px 14px;border-radius:999px;background:#fff;border:1.5px solid #e2e8f0;color:#334155;font-weight:700;font-size:.9rem;cursor:pointer;text-decoration:none;transition:.15s;}
+.rf-step i{font-style:normal;width:22px;height:22px;border-radius:50%;background:#e2e8f0;color:#475569;display:inline-flex;align-items:center;justify-content:center;font-size:.82rem;font-weight:900;}
+.rf-step.active{border-color:#4f46e5;color:#312e81;background:#eef2ff;}
+.rf-step.done{border-color:#16a34a;color:#166534;background:#f0fdf4;}
+.rf-step.done i{background:#16a34a;color:#fff;}
+.rf-step b{font-weight:600;font-size:.78rem;color:#64748b;}
+.rf-arrow{color:#94a3b8;font-weight:900;}
+.rf-tip{margin-left:auto;font-size:.78rem;color:#64748b;}
+.rf-card{background:#fff;border:1px solid #e2e8f0;border-radius:14px;margin:0 0 14px;box-shadow:0 2px 10px rgba(15,23,42,.05);overflow:hidden;}
+.rf-card-head{display:flex;align-items:center;gap:12px;flex-wrap:wrap;padding:12px 16px;border-bottom:1px solid #f1f5f9;background:linear-gradient(135deg,#f8fafc,#fff);}
+.rf-badge{padding:4px 12px;border-radius:999px;background:#4f46e5;color:#fff;font-weight:800;font-size:.8rem;white-space:nowrap;}
+.rf-badge.green{background:#16a34a;}
+.rf-card-head h3{margin:0;font-size:1.02rem;color:#0f172a;}
+.rf-card-head p{margin:0;font-size:.8rem;color:#64748b;flex:1 1 260px;}
+.rf-done{margin-left:auto;font-size:.8rem;font-weight:700;color:#94a3b8;white-space:nowrap;}
+.rf-done.on{color:#16a34a;}
+.rf-card-body{padding:12px 16px;display:flex;flex-direction:column;gap:10px;}
+.rf-card-foot{display:flex;justify-content:flex-end;gap:8px;padding:10px 16px;border-top:1px dashed #e2e8f0;background:#fafbfc;}
+.rf-next-btn{padding:8px 20px;border:none;border-radius:9px;background:linear-gradient(135deg,#4f46e5,#6366f1);color:#fff;font-weight:800;cursor:pointer;font-size:.9rem;}
+.rf-next-btn:hover{filter:brightness(1.08);}
+.rf-next-btn.green{background:linear-gradient(135deg,#16a34a,#22c55e);}
+.rf-more{display:inline-block;}
+.rf-more>summary{list-style:none;cursor:pointer;padding:6px 12px;border:1px solid #cbd5e1;border-radius:8px;background:#fff;color:#475569;font-weight:700;font-size:.85rem;display:inline-block;user-select:none;}
+.rf-more[open]>summary{border-color:#6366f1;color:#4338ca;}
+.rf-more .rf-more-body{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:10px;padding-top:10px;border-top:1px dashed #e2e8f0;}
+.rf-hint{font-size:.8rem;color:#16a34a;background:#f0fdf4;border:1px solid #bbf7d0;border-radius:8px;padding:6px 10px;}
+@media print{#rfStepBar,.rf-card-head,.rf-card-foot,.rf-hint{display:none!important;}.rf-card{border:none!important;box-shadow:none!important;margin:0!important;background:transparent!important;}.rf-card-body{padding:0!important;gap:0!important;}}
+
 </style>
 </head>
 <body>
@@ -547,6 +578,14 @@ body[data-mode="preview"] .opera-sign-bar, body.__card_print_mode__ .opera-sign-
   <aside class="admin-sidebar" id="adminSidebar">
     <div class="sidebar-header">秦安县<br>秦剧团管理后台</div>
     <nav class="admin-sidebar-menu">
+        <div class="admin-menu-group">
+          <div class="admin-menu-group-title">小程序运营</div>
+          <a href="wx-users.html" data-role-level="700" class="admin-menu-item">
+            <span class="menu-icon">📱</span>
+            <span>小程序用户管理</span>
+            <span class="menu-badge">NEW</span>
+          </a>
+        </div>
       <div class="admin-menu-group">
         <a href="index.html" data-role-level="100" class="admin-menu-item">
           <span class="menu-icon">📊</span><span>数据看板</span>
@@ -566,6 +605,17 @@ body[data-mode="preview"] .opera-sign-bar, body.__card_print_mode__ .opera-sign-
           <span class="menu-icon">📋</span><span>订单预约管理</span>
           <span class="menu-badge">5</span>
         </a>
+        <a href="approval.html" data-role-level="800" class="admin-menu-item">
+          <span class="menu-icon">✅</span>
+          <span>审批与消息配置</span>
+          <span class="menu-badge">NEW</span>
+        </a>
+
+          <a href="tickets.html" data-role-level="800" class="admin-menu-item">
+            <span class="menu-icon">🎫</span>
+            <span>演出票务管理</span>
+            <span class="menu-badge">NEW</span>
+          </a>
         <a href="operas.html" data-role-level="800" class="admin-menu-item">
           <span class="menu-icon">🎭</span><span>剧目资源管理</span>
         </a>
@@ -582,6 +632,21 @@ body[data-mode="preview"] .opera-sign-bar, body.__card_print_mode__ .opera-sign-
         </a>
         <a href="finance.html" data-role-level="500" class="admin-menu-item">
           <span class="menu-icon">💰</span><span>财务收支台账</span>
+        </a>
+        <a href="software-customers.html" data-role-level="500" class="admin-menu-item">
+          <span class="menu-icon">💻</span>
+          <span>软件购买客户</span>
+          <span class="menu-badge">NEW</span>
+        </a>
+        <a href="license-codes.html" data-role-level="500" class="admin-menu-item">
+          <span class="menu-icon">🔑</span>
+          <span>注册码管理</span>
+          <span class="menu-badge">NEW</span>
+        </a>
+        <a href="auto-issue.html" data-role-level="500" class="admin-menu-item">
+          <span class="menu-icon">📮</span>
+          <span>自动发码</span>
+          <span class="menu-badge">NEW</span>
         </a>
         <a href="content.html" data-role-level="800" class="admin-menu-item">
           <span class="menu-icon">📝</span><span>官网内容管理</span>
@@ -632,6 +697,10 @@ body[data-mode="preview"] .opera-sign-bar, body.__card_print_mode__ .opera-sign-
         <span class="separator">/</span>
         <span class="current">演出演员表</span>
       </div>
+      <div class="admin-search">
+        <span class="search-icon">🔍</span>
+        <input type="text" placeholder="全局搜索...">
+      </div>
       <div class="topbar-user">👨‍💼 秦剧团管理员 / <a href="#" id="logoutLink2" data-toggle="logout" class="action-link">退出</a></div>
     </div>
     <div class="cast-page-wrap">
@@ -639,117 +708,41 @@ body[data-mode="preview"] .opera-sign-bar, body.__card_print_mode__ .opera-sign-
         <div style="font-weight:800;font-size:1.1rem;color:#7f1d1d;text-align:center;">秦安县秦剧团文化演出有限公司 · 演出演员表（打印版）</div>
         <div style="font-size:.78rem;color:#64748b;text-align:center;margin-top:2px;">打印时间：<span id="printDate"></span>　|　本文件为内部演出资料，请妥善保管　|　观众扫码看电子阵容：cast-public.html</div>
       </div>
-      <h2 class="page-title">🎭 演出演员表配置<small>· 秦腔专业增强版V3 · 8大板块 · 剧库+演职库双联动 · 手机/平板/打印三端适配</small></h2>
-      <!-- 2026-08-02 新增：多场演出存档管理栏（支持新建/切换/另存为/删除 多场演出阵容） -->
-      <div id="castSheetManagerBar" class="no-print" style="background:linear-gradient(135deg,#fef9ef,#f0f7ff);border:1px solid #e5d9b8;border-radius:10px;padding:10px 14px;margin-bottom:12px;display:flex;flex-wrap:wrap;align-items:center;gap:10px;">
-        <span style="font-weight:800;color:#0f4c81;font-size:0.92rem;">📁 演出阵容存档：</span>
-        <select id="csSheetSelect" data-action="cast-sheet-switch" style="padding:7px 10px;border:1px solid #c9a962;border-radius:6px;background:#fff;font-size:0.9rem;min-width:240px;max-width:360px;"></select>
-        <button class="btn-action btn-primary" id="csBtnNew" data-action="cast-sheet-new" type="button" style="padding:6px 12px;font-size:0.85rem;">✨ 新建演出</button>
-        <button class="btn-action btn-gold" id="csBtnSaveAs" data-action="cast-sheet-saveas" type="button" style="padding:6px 12px;font-size:0.85rem;">💾 另存为新存档</button>
-        <button class="btn-action btn-red" id="csBtnDelete" data-action="cast-sheet-delete" type="button" style="padding:6px 12px;font-size:0.85rem;">🗑️ 删除当前存档</button>
-        <span id="csSheetInfo" style="margin-left:auto;font-size:0.82rem;color:#64748b;"></span>
-      </div>
-      <!-- 2026-08-02 新增：按场勾选打印 范围控制条（全选/清空/统计/按勾选打印） -->
-      <div class="op-print-scope-bar no-print" id="printScopeBar">
-        <span class="ps-label">🎯 打印范围：</span>
-        <span class="ps-stat" id="printScopeStat">未勾选</span>
-        <button class="ps-btn" id="psSelectAll" data-action="cast-ps-selectall" type="button">☑️ 全选所有</button>
-        <button class="ps-btn" id="psClearAll" data-action="cast-ps-clearall" type="button">❌ 清空勾选</button>
-        <button class="ps-btn" id="psSelectOperaOnly" data-action="cast-ps-operaonly" type="button">🎭 仅选场次剧目</button>
-        <button class="ps-btn primary" id="btnPrintSelected" data-action="cast-print-selected" type="button">🖨 按勾选打印</button>
-        <button class="ps-btn emerald" id="btnXlsxSelected" data-action="cast-xlsx-selected" type="button" title="按勾选的板块/场次剧目 → 一键导出多Sheet Excel（A4阵容卡格式）">📊 按勾选导出XLSX</button>
-        <span style="margin-left:auto;color:#64748b;font-size:.78rem;">提示：在每个板块标题、每个剧目卡片左上角勾选要打印的内容</span>
-      </div>
-      <!-- ===== 2026-08-02 ✅ 民营剧团组团模板（30-40人标配 + 天工资商议） ===== -->
-      <div class="troupe-bar" id="troupeBar">
-        <span class="tb-title">民营剧团组团模板 · 天工资商议</span>
-        <span class="tb-stat" id="tp-total" title="组团总人数（含替补）">总人数 <em class="n">0</em></span>
-        <span class="tb-stat" id="tp-actor" title="演员组：生行(文须生/武须生/小生)+旦行(正旦/小旦/彩旦/二架旦)+净行(大花脸/二花脸)+丑角+二架(门官/家院)+角子(龙套/校尉/刀斧手/丫鬟/彩女)">演员 <em class="n">0</em></span>
-        <span class="tb-stat" id="tp-band"  title="乐队组：武场(打击)+文场(管弦)">乐队 <em class="n">0</em></span>
-        <span class="tb-stat" id="tp-front" title="前场（后勤）：舞台监督/前台/检票/引导/字幕/催场">前场 <em class="n">0</em></span>
-        <span class="tb-stat" id="tp-costume" title="衣箱/帽箱（后勤）：行头/盔帽/化妆/勾脸/道具管理">服装 <em class="n">0</em></span>
-        <span class="tb-stat" id="tp-electric" title="电工（后勤）：灯光师/音响师/配电/设备">电工 <em class="n">0</em></span>
-        <span class="tb-stat" id="tp-status" title="民营团标配需≥30人，建议30-40人" style="min-width:110px;text-align:center;">标配检测 <em class="n">-</em></span>
-        <span class="tb-stat ok" id="tp-wage-day" title="单日所有人员日薪合计（不含食宿路费等）" style="background:linear-gradient(135deg,#fef9c3,#fde68a);border-color:#fcd34d;color:#78350f;">日工资合计 <em class="n">¥0</em></span>
-        <span class="tb-stat bad" id="tp-wage-total" title="演出天数 × 日工资合计 = 本场演出人工成本预算" style="min-width:200px;">
-          <span>演出 <input type="number" id="tpDays" min="1" max="60" value="3" title="商议本次演出天数（庙会通常3-5天）" style="width:58px;height:28px;border:1.5px solid #fcd34d;border-radius:6px;font-weight:900;text-align:center;font-size:.88rem;color:#7c2d12;background:#fffbeb;">天 × 日薪 = 人工预算 <em class="n" style="font-size:1.08rem;">¥0</em></span>
-        </span>
-        <div class="tb-actions">
-          <button class="tb-btn tb-btn-blue"   id="tpBtnSync2Cast" data-action="troupe-sync-cast"  type="button" title="把人员名单写入实际演员表7大板块（武场/文场/角色/舞台保障/节目单）">🧩 同步到演员表</button>
-          <button class="tb-btn tb-btn-amber"  id="tpBtnWagePrint" data-action="troupe-wage-print"  type="button" title="打印「天工资商议单」用于给甲方报价/跟演员结算">💰 打印工资单</button>
-          <button class="tb-btn tb-btn-rose"   id="tpBtnWage2Fin"  data-action="troupe-wage-fin"   type="button" title="本次演出×天数的工资合计生成财务台账「应付工资」草稿凭证">📒 转财务待发工资</button>
-          <button class="tb-btn tb-btn-amber"  id="tpBtnWage2FinRetry" data-action="troupe-wage-fin-retry" type="button" style="display:none;" title="上次转财务失败，点击按当前工资预算数据重新提交（网络/服务端故障最多可重试3次；登录过期、无权限、数据校验、重复凭证等问题请按提示处理）">🔄 重试</button>
-          <button class="tb-btn tb-btn-green"  id="tpBtnWageCsv"   data-action="troupe-wage-csv"    type="button" title="导出工资预算评估CSV（每人日薪×天数+分项汇总，方便发给甲方/演员）">📊 预算评估CSV</button>
-          <button class="tb-btn tb-btn-emerald" id="tpBtnWageXlsx"  data-action="troupe-wage-xlsx"   type="button" title="导出工资预算评估Excel.xlsx（多Sheet+列宽+数字格式，发给甲方/演员/会计）">📘 预算评估XLSX</button>
-          <span style="margin:0 2px;display:inline-block;align-self:stretch;width:2px;background:#bfdbfe;border-radius:2px;"></span>
-          <button class="tb-btn tb-btn-blue"   id="tpBtnLoad"      data-action="troupe-load-list"  type="button">📋 从模板载入</button>
-          <button class="tb-btn tb-btn-amber"  id="tpBtnSaveAs"    data-action="troupe-save-as"   type="button">💾 另存为组团模板</button>
-          <button class="tb-btn tb-btn-rose"   id="tpBtnManage"    data-action="troupe-manage"    type="button">⚙️ 组团模板管理</button>
-          <button class="tb-btn tb-btn-purple" id="tpBtnWgEdit"    data-action="troupe-wg-edit"    type="button" title="编辑7档天工资等级（W1实习～W7主A角），影响所有样板/模板默认档位">🎚️ 工资等级</button>
-          <button class="tb-btn tb-btn-gray"   id="tpBtnSeed"      data-action="troupe-seed-36"   type="button">✨ 一键生成36人标配样板</button>
-          <button class="tb-btn tb-btn-indigo" id="tpBtnCustom"    data-action="troupe-custom"     type="button" title="自定义各组人数，生成专属组团样板">🛠 自定义组团</button>
-        </div>
-      </div>
-      <!-- ===== 组团模板 · End ===== -->
-      <div class="page-actions">
-        <button class="btn-action btn-red" id="btnReset" data-action="cast-reset" type="button">🧹 重置空白</button>
-        <button class="btn-action btn-blue" id="btnSyncRoster" data-action="cast-sync-roster" type="button" title="从花名册API同步所有演职人员到姓名补全列表">🔄 同步花名册</button>
-        <button class="btn-action btn-gold" id="btnSave" data-action="cast-save" type="button">💾 保存本地</button>
-        <button class="btn-action btn-green" id="btnLoad" data-action="cast-load" type="button">📂 读取上次</button>
-        <button class="btn-action btn-primary mode-edit" id="btnPreview" data-action="cast-preview" type="button">👁 预览模式</button>
-        <button class="btn-action btn-primary mode-preview" id="btnEdit" data-action="cast-edit" type="button">✏ 编辑模式</button>
-        <button class="btn-action btn-gray" id="btnPrint" data-action="cast-print" type="button">🖨 整页打印</button>
-        <button class="btn-action btn-orange" id="btnPrintSelected2" data-action="cast-print-selected" type="button">🎯 按勾选打印</button>
-        <button class="btn-action btn-green" id="btnExport" data-action="cast-export" type="button">📤 导出 CSV</button>
-        <button class="btn-action btn-emerald" id="btnXlsxAll" data-action="cast-xlsx-all" type="button" title="一键导出全表演出演员表Excel.xlsx（演出信息/主创/剧目/乐队/舞台/节目单/工资预算 各自独立Sheet+列宽+数字格式）">📊 整表导出XLSX</button>
-        <button class="btn-action btn-blue" id="btnImportXlsx" data-action="cast-import-xlsx" type="button" title="从已导出的XLSX文件批量导入演员表数据（演出信息/主创/剧目/乐队/舞台/节目单）">📥 批量导入XLSX</button>
-        <button class="btn-action btn-primary" id="btnRoleLink" data-action="cast-role-link" type="button" title="维护「角色→行当 / 角色→常用演员」关联库，并可一键应用到当前演出所有剧目">🔗 角色关联</button>
-        <button class="btn-action btn-gray" id="btnVersions" data-action="cast-versions" type="button" title="查看/回滚演员表历史版本（每次保存自动记录，最多保留30个）">🕘 版本历史</button>
-        <input type="file" id="castImportFile" accept=".xlsx,.xls,.csv" style="display:none;">
+      <h2 class="page-title">🎭 演出演员表配置<small>· 分步配置版 · 选排期自动联动填充 · 8大板块 · 手机/平板/打印三端适配</small></h2>
+
+      <!-- ===== RF1103 分步配置引导台：① 选演出与排期 → ② 派单发布 → ③ 编排阵容与打印 ===== -->
+      <div id="rfStepBar" class="no-print">
+        <a href="javascript:void(0)" class="rf-step active" data-rf-goto="rfAnchor1" id="rfStepDot1"><i>1</i>选演出与排期<b id="rfState1">未选择</b></a>
+        <span class="rf-arrow">→</span>
+        <a href="javascript:void(0)" class="rf-step" data-rf-goto="rfAnchor2" id="rfStepDot2"><i>2</i>派单发布<b id="rfState2">待指派</b></a>
+        <span class="rf-arrow">→</span>
+        <a href="javascript:void(0)" class="rf-step" data-rf-goto="rfAnchor3" id="rfStepDot3"><i>3</i>编排阵容与打印<b id="rfState3">8 大板块</b></a>
+        <span class="rf-tip">按 1 → 2 → 3 从上往下配置，带「自动」的信息无需手工填写</span>
       </div>
 
-      <!-- ===== 20260922 真实后端同步：关联排期 / 载入线上阵容 / 发布到官网 ===== -->
-      <div id="realSyncBar" style="margin:10px 0;padding:10px 14px;background:#f0f9ff;border:1px solid #bae6fd;border-radius:10px;display:flex;flex-wrap:wrap;gap:10px;align-items:center;font-size:13px;">
-        <span style="font-weight:700;color:#0369a1;">🌐 官网阵容同步</span>
-        <label>关联排期：<select id="rsSchedule" style="min-width:240px;padding:4px 8px;"><option value="">正在加载…</option></select></label>
-        <label>线上阵容：<select id="rsSheet" style="min-width:220px;padding:4px 8px;"><option value="">（本次新建）</option></select></label>
-        <button id="rsLoad" type="button" style="padding:5px 14px;border:1px solid #0284c7;background:#fff;color:#0284c7;border-radius:8px;cursor:pointer;">📥 载入选中阵容</button>
-        <button id="rsPublish" type="button" style="padding:5px 16px;border:none;background:#0284c7;color:#fff;border-radius:8px;cursor:pointer;font-weight:700;">💾 保存并发布到官网</button>
-        <span id="rsMsg" style="color:#075985;"></span>
-      </div>
-
-      <!-- ===== 20261016 已发布阵容管理：修改 / 删除 / 一键公开切换 ===== -->
-      <div id="castManagePanel" style="margin:10px 0;padding:12px 14px;background:#fff7ed;border:1px solid #fed7aa;border-radius:10px;">
-        <div style="display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-bottom:8px;">
-          <span style="font-weight:700;color:#9a3412;">🗂️ 已发布阵容管理（修改 / 删除 / 一键公开切换）</span>
-          <button id="cmRefresh" type="button" style="padding:4px 12px;border:1px solid #ea580c;background:#fff;color:#ea580c;border-radius:8px;cursor:pointer;">↻ 刷新列表</button>
-          <span id="cmBadge" style="font-size:.76rem;padding:3px 10px;border-radius:20px;background:#ffedd5;color:#9a3412;border:1px solid #fdba74;white-space:nowrap;">加载中…</span>
-          <span id="cmMsg" style="color:#9a3412;font-size:.82rem;"></span>
+      <!-- STEP 1：选演出与排期（联动源：日期/时间/地点/剧目/角色清单/官网同步 全部自动带入） -->
+      <div id="rfAnchor1" class="rf-card">
+        <div class="rf-card-head no-print">
+          <span class="rf-badge">第 1 步</span><h3>选演出与排期</h3>
+          <p>选择演出排期后，封面日期/时间/地点/剧目与角色清单自动带入；换排期即整表联动刷新</p>
+          <b class="rf-done" id="rfDone1">等待选择排期…</b>
         </div>
-        <div style="overflow:auto;max-height:340px;border:1px solid #fed7aa;border-radius:8px;background:#fff;">
-          <table id="cmTable" style="width:100%;border-collapse:collapse;font-size:.84rem;">
-            <thead>
-              <tr style="background:#ffedd5;color:#9a3412;">
-                <th style="padding:6px 8px;text-align:left;white-space:nowrap;">编号</th>
-                <th style="padding:6px 8px;text-align:left;">剧目</th>
-                <th style="padding:6px 8px;text-align:left;white-space:nowrap;">演出日期</th>
-                <th style="padding:6px 8px;text-align:left;white-space:nowrap;">状态</th>
-                <th style="padding:6px 8px;text-align:left;white-space:nowrap;">公开状态</th>
-                <th style="padding:6px 8px;text-align:right;white-space:nowrap;">操作</th>
-              </tr>
-            </thead>
-            <tbody id="cmTbody"><tr><td colspan="6" style="padding:10px;color:#9a3412;">加载中…</td></tr></tbody>
-          </table>
+        <div class="rf-card-body">
+          <div style="display:flex;flex-wrap:wrap;gap:10px;align-items:center;">
+            <span style="font-weight:800;color:#166534;">🎭 角色对照派单</span>
+            <label style="font-weight:700;">演出排期：<select id="cdSchedule" style="min-width:280px;padding:5px 8px;border:1px solid #cbd5e1;border-radius:8px;"><option value="">正在加载排期…</option></select></label>
+            <label style="font-weight:700;">舞台监督（剧务）：<input id="cdStageMgr" type="text" placeholder="留空自动填：李帮太" style="width:150px;padding:5px 8px;border:1px solid #cbd5e1;border-radius:8px;"></label>
+            <button id="cdReload" type="button" style="padding:6px 16px;border:1.5px solid #16a34a;background:#fff;color:#16a34a;border-radius:8px;cursor:pointer;font-weight:700;">↻ 重载角色清单</button>
+            <span id="cdMsg" style="color:#166534;font-size:.85rem;font-weight:600;"></span>
+          </div>
+          <div class="rf-hint">✦ 联动说明：此处选定排期后——下方封面（日期/时间/地点/剧目）自动填充、「官网阵容同步」的排期跟随同步、角色清单自动按剧目带出。</div>
         </div>
-        <div id="cmCurBar" style="margin-top:10px;padding-top:8px;border-top:1px dashed #fdba74;display:flex;flex-wrap:wrap;gap:10px;align-items:center;font-size:.84rem;">
-          <span style="color:#9a3412;">当前阵容：<b id="cmCurName">（未选择）</b></span>
-          <button id="cmSaveDraft" type="button" style="padding:4px 12px;border:1px solid #64748b;background:#fff;color:#475569;border-radius:8px;cursor:pointer;">💾 保存为草稿</button>
-          <button id="cmToggle" type="button" style="padding:4px 12px;border:1px solid #ea580c;background:#fff;color:#ea580c;border-radius:8px;cursor:pointer;">⏸ 暂停公开</button>
-          <button id="cmDelete" type="button" style="padding:4px 12px;border:1px solid #b91c1c;background:#fff;color:#b91c1c;border-radius:8px;cursor:pointer;">🗑 删除当前阵容</button>
+        <div class="rf-card-foot no-print">
+          <button class="rf-next-btn green" id="rfNext1" type="button">✅ 排期已选，去派单发布 →</button>
         </div>
       </div>
-
-      <!-- 01 演出封面横幅 -->
+      <!-- ===== RF1103 移除原散置工具条：存档管理/打印范围/组团模板/page-actions/官网同步/角色派单面板 已按功能归入 ①②③ 步骤卡 ===== -->
+      <!-- 01 演出封面横幅（RF1103 上移：紧随第 1 步，打印顺序不变：封面 → 8 大板块 → 页脚） -->
       <div class="show-banner">
         <div class="qr-placeholder"><div class="qr-img"></div>扫码看电子阵容</div>
         <div class="comp-name">秦安县秦剧团文化演出有限公司<em>文化演出有限公司</em></div>
@@ -776,6 +769,184 @@ body[data-mode="preview"] .opera-sign-bar, body.__card_print_mode__ .opera-sign-
           </div>
         </div>
       </div>
+
+      <!-- ===== STEP 2：角色对照派单 · 发布官网（核心路径） ===== -->
+      <div id="rfAnchor2" class="rf-card">
+        <div class="rf-card-head no-print">
+          <span class="rf-badge green">第 2 步</span><h3>角色对照派单 · 发布官网</h3>
+          <p>逐角色从花名册下拉选扮演者 → 「派单并发布」一键发布官网；已发布阵容可改派 / 删除 / 一键公开切换</p>
+          <b class="rf-done" id="rfDone2">待指派角色</b>
+        </div>
+        <div class="rf-card-body">
+          <div style="overflow:auto;max-height:420px;border:1px solid #bbf7d0;border-radius:8px;background:#fff;">
+            <table style="width:100%;border-collapse:collapse;font-size:.86rem;">
+              <thead>
+                <tr style="background:#dcfce7;color:#166534;">
+                  <th style="padding:6px 8px;width:44px;">序号</th>
+                  <th style="padding:6px 8px;text-align:left;">角色名称</th>
+                  <th style="padding:6px 8px;width:96px;">类型</th>
+                  <th style="padding:6px 8px;text-align:left;">扮演者（花名册）</th>
+                  <th style="padding:6px 8px;width:96px;">来源</th>
+                  <th style="padding:6px 8px;text-align:left;">备注</th>
+                </tr>
+              </thead>
+              <tbody id="cdTbody"><tr><td colspan="6" style="padding:12px;color:#475569;">请先在第 1 步选择演出排期（排期需已关联剧目），角色清单将自动带出。</td></tr></tbody>
+            </table>
+          </div>
+          <div style="display:flex;flex-wrap:wrap;gap:10px;align-items:center;">
+            <button id="cdDraft" type="button" style="padding:5px 16px;border:1px solid #64748b;background:#fff;color:#475569;border-radius:8px;cursor:pointer;">💾 保存为草稿</button>
+            <button id="cdPublish" type="button" style="padding:5px 18px;border:none;background:#16a34a;color:#fff;border-radius:8px;font-weight:700;cursor:pointer;">📣 派单并发布</button>
+            <span id="cdSheetState" style="font-size:.82rem;color:#64748b;"></span>
+            <span id="cdSrcHint" style="font-size:.78rem;color:#64748b;background:#f8fafc;border:1px solid #e2e8f0;border-radius:6px;padding:3px 10px;">本期花名册=在册人员 · 历史花名册=已参演人员可复用 · 新增=提交审核后入本期花名册</span>
+          </div>
+          <!-- 新增登记弹窗 -->
+          <div id="newPersonMask" style="position:fixed;inset:0;background:rgba(15,23,42,.5);z-index:600;display:none;align-items:center;justify-content:center;padding:20px;">
+            <div style="background:#fff;border-radius:12px;padding:20px 22px;max-width:420px;width:100%;box-shadow:0 10px 40px rgba(0,0,0,.2);">
+              <h3 style="margin:0 0 14px;font-size:1rem;color:#0f172a;">新增人员登记</h3>
+              <div style="display:flex;flex-direction:column;gap:10px;">
+                <label style="font-size:.82rem;color:#475569;">姓名<input id="npName" style="width:100%;padding:8px 10px;border:1px solid #cbd5e1;border-radius:6px;margin-top:3px;" placeholder="请输入真实姓名"></label>
+                <label style="font-size:.82rem;color:#475569;">身份证号<input id="npIdCard" style="width:100%;padding:8px 10px;border:1px solid #cbd5e1;border-radius:6px;margin-top:3px;" placeholder="用于身份去重"></label>
+                <label style="font-size:.82rem;color:#475569;">手机号<input id="npPhone" style="width:100%;padding:8px 10px;border:1px solid #cbd5e1;border-radius:6px;margin-top:3px;" placeholder="联系方式"></label>
+                <label style="font-size:.82rem;color:#475569;">行当/角色<input id="npRole" style="width:100%;padding:8px 10px;border:1px solid #cbd5e1;border-radius:6px;margin-top:3px;" placeholder="如：花旦 / 老生"></label>
+              </div>
+              <div style="display:flex;gap:10px;margin-top:16px;justify-content:flex-end;">
+                <button id="npCancel" type="button" style="padding:7px 16px;border:1px solid #cbd5e1;background:#fff;color:#475569;border-radius:6px;cursor:pointer;">取消</button>
+                <button id="npOk" type="button" style="padding:7px 18px;border:none;background:#16a34a;color:#fff;border-radius:6px;cursor:pointer;font-weight:600;">提交登记</button>
+              </div>
+            </div>
+          </div>
+          <details class="rf-more no-print" id="rfRealSyncMore">
+            <summary>🌐 高级：官网阵容同步（关联排期 / 载入线上阵容 / 保存并发布打印版演员表）</summary>
+            <div class="rf-more-body">
+              <div id="realSyncBar" style="margin:0;padding:10px 14px;background:#f0f9ff;border:1px solid #bae6fd;border-radius:10px;display:flex;flex-wrap:wrap;gap:10px;align-items:center;font-size:13px;width:100%;">
+                <span style="font-weight:700;color:#0369a1;">🌐 官网阵容同步</span>
+                <label>关联排期：<select id="rsSchedule" style="min-width:240px;padding:4px 8px;"><option value="">正在加载…</option></select></label>
+                <label>线上阵容：<select id="rsSheet" style="min-width:220px;padding:4px 8px;"><option value="">（本次新建）</option></select></label>
+                <button id="rsLoad" type="button" style="padding:5px 14px;border:1px solid #0284c7;background:#fff;color:#0284c7;border-radius:8px;cursor:pointer;">📥 载入选中阵容</button>
+                <button id="rsPublish" type="button" style="padding:5px 16px;border:none;background:#0284c7;color:#fff;border-radius:8px;cursor:pointer;font-weight:700;">💾 保存并发布到官网</button>
+                <span id="rsMsg" style="color:#075985;"></span>
+              </div>
+            </div>
+          </details>
+          <!-- ===== 20261016 已发布阵容管理：修改 / 删除 / 一键公开切换 ===== -->
+          <div id="castManagePanel" style="margin:0;padding:12px 14px;background:#fff7ed;border:1px solid #fed7aa;border-radius:10px;">
+            <div style="display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-bottom:8px;">
+              <span style="font-weight:700;color:#9a3412;">🗂️ 已发布阵容管理（修改 / 删除 / 一键公开切换）</span>
+              <button id="cmRefresh" type="button" style="padding:4px 12px;border:1px solid #ea580c;background:#fff;color:#ea580c;border-radius:8px;cursor:pointer;">↻ 刷新列表</button>
+              <span id="cmBadge" style="font-size:.76rem;padding:3px 10px;border-radius:20px;background:#ffedd5;color:#9a3412;border:1px solid #fdba74;white-space:nowrap;">加载中…</span>
+              <span id="cmMsg" style="color:#9a3412;font-size:.82rem;"></span>
+            </div>
+            <div style="overflow:auto;max-height:340px;border:1px solid #fed7aa;border-radius:8px;background:#fff;">
+              <table id="cmTable" style="width:100%;border-collapse:collapse;font-size:.84rem;">
+                <thead>
+                  <tr style="background:#ffedd5;color:#9a3412;">
+                    <th style="padding:6px 8px;text-align:left;white-space:nowrap;">编号</th>
+                    <th style="padding:6px 8px;text-align:left;">剧目</th>
+                    <th style="padding:6px 8px;text-align:left;white-space:nowrap;">演出日期</th>
+                    <th style="padding:6px 8px;text-align:left;white-space:nowrap;">状态</th>
+                    <th style="padding:6px 8px;text-align:left;white-space:nowrap;">公开状态</th>
+                    <th style="padding:6px 8px;text-align:right;white-space:nowrap;">操作</th>
+                  </tr>
+                </thead>
+                <tbody id="cmTbody"><tr><td colspan="6" style="padding:10px;color:#9a3412;">加载中…</td></tr></tbody>
+              </table>
+            </div>
+            <div id="cmCurBar" style="margin-top:10px;padding-top:8px;border-top:1px dashed #fdba74;display:flex;flex-wrap:wrap;gap:10px;align-items:center;font-size:.84rem;">
+              <span style="color:#9a3412;">当前阵容：<b id="cmCurName">（未选择）</b></span>
+              <button id="cmSaveDraft" type="button" style="padding:4px 12px;border:1px solid #64748b;background:#fff;color:#475569;border-radius:8px;cursor:pointer;">💾 保存为草稿</button>
+              <button id="cmToggle" type="button" style="padding:4px 12px;border:1px solid #ea580c;background:#fff;color:#ea580c;border-radius:8px;cursor:pointer;">⏸ 暂停公开</button>
+              <button id="cmDelete" type="button" style="padding:4px 12px;border:1px solid #b91c1c;background:#fff;color:#b91c1c;border-radius:8px;cursor:pointer;">🗑 删除当前阵容</button>
+            </div>
+          </div>
+        </div>
+        <div class="rf-card-foot no-print">
+          <button class="rf-next-btn" id="rfNext2" type="button">派单完成，去编排打印版阵容（8 大板块）→</button>
+        </div>
+      </div>
+
+      <!-- ===== STEP 3：编排打印版阵容（存档 / 组团模板 / 打印范围 / 导入导出；8 大板块见下方原位） ===== -->
+      <div id="rfAnchor3" class="rf-card">
+        <div class="rf-card-head no-print">
+          <span class="rf-badge">第 3 步</span><h3>编排打印版阵容 · 打印输出</h3>
+          <p>在下方 8 大板块中直接编辑演员/乐队/舞台/节目单；本卡集中放置：存档管理、组团模板、打印范围勾选、导入导出</p>
+          <b class="rf-done" id="rfDone3">8 大板块见下</b>
+        </div>
+        <div class="rf-card-body">
+          <!-- 2026-08-02 新增：多场演出存档管理栏（支持新建/切换/另存为/删除 多场演出阵容） -->
+          <div id="castSheetManagerBar" class="no-print" style="background:linear-gradient(135deg,#fef9ef,#f0f7ff);border:1px solid #e5d9b8;border-radius:10px;padding:10px 14px;margin:0;display:flex;flex-wrap:wrap;align-items:center;gap:10px;">
+            <span style="font-weight:800;color:#0f4c81;font-size:0.92rem;">📁 演出阵容存档：</span>
+            <select id="csSheetSelect" data-action="cast-sheet-switch" style="padding:7px 10px;border:1px solid #c9a962;border-radius:6px;background:#fff;font-size:0.9rem;min-width:240px;max-width:360px;"></select>
+            <button class="btn-action btn-primary" id="csBtnNew" data-action="cast-sheet-new" type="button" style="padding:6px 12px;font-size:0.85rem;">✨ 新建演出</button>
+            <button class="btn-action btn-gold" id="csBtnSaveAs" data-action="cast-sheet-saveas" type="button" style="padding:6px 12px;font-size:0.85rem;">💾 另存为新存档</button>
+            <button class="btn-action btn-red" id="csBtnDelete" data-action="cast-sheet-delete" type="button" style="padding:6px 12px;font-size:0.85rem;">🗑️ 删除当前存档</button>
+            <span id="csSheetInfo" style="margin-left:auto;font-size:0.82rem;color:#64748b;"></span>
+          </div>
+          <div class="page-actions" style="margin:0;">
+            <button class="btn-action btn-red" id="btnReset" data-action="cast-reset" type="button">🧹 重置空白</button>
+            <button class="btn-action btn-gold" id="btnSave" data-action="cast-save" type="button">💾 保存本地</button>
+            <button class="btn-action btn-green" id="btnLoad" data-action="cast-load" type="button">📂 读取上次</button>
+            <button class="btn-action btn-primary mode-edit" id="btnPreview" data-action="cast-preview" type="button">👁 预览模式</button>
+            <button class="btn-action btn-primary mode-preview" id="btnEdit" data-action="cast-edit" type="button">✏ 编辑模式</button>
+            <button class="btn-action btn-gray" id="btnPrint" data-action="cast-print" type="button">🖨 整页打印</button>
+            <details class="rf-more">
+              <summary>⚙️ 更多工具（同步花名册 · 导入导出 · 关联库 · 版本历史）</summary>
+              <div class="rf-more-body">
+                <button class="btn-action btn-blue" id="btnSyncRoster" data-action="cast-sync-roster" type="button" title="从花名册API同步所有演职人员到姓名补全列表">🔄 同步花名册</button>
+                <button class="btn-action btn-green" id="btnExport" data-action="cast-export" type="button">📤 导出 CSV</button>
+                <button class="btn-action btn-emerald" id="btnXlsxAll" data-action="cast-xlsx-all" type="button" title="一键导出全表演出演员表Excel.xlsx（演出信息/主创/剧目/乐队/舞台/节目单/工资预算 各自独立Sheet+列宽+数字格式）">📊 整表导出XLSX</button>
+                <button class="btn-action btn-blue" id="btnImportXlsx" data-action="cast-import-xlsx" type="button" title="从已导出的XLSX文件批量导入演员表数据（演出信息/主创/剧目/乐队/舞台/节目单）">📥 批量导入XLSX</button>
+                <button class="btn-action btn-primary" id="btnRoleLink" data-action="cast-role-link" type="button" title="维护「角色→行当 / 角色→常用演员」关联库，并可一键应用到当前演出所有剧目">🔗 角色关联</button>
+                <button class="btn-action btn-gray" id="btnVersions" data-action="cast-versions" type="button" title="查看/回滚演员表历史版本（每次保存自动记录，最多保留30个）">🕘 版本历史</button>
+                <input type="file" id="castImportFile" accept=".xlsx,.xls,.csv" style="display:none;">
+              </div>
+            </details>
+          </div>
+          <!-- 2026-08-02 新增：按场勾选打印 范围控制条（全选/清空/统计/按勾选打印） -->
+          <div class="op-print-scope-bar no-print" id="printScopeBar" style="margin:0;">
+            <span class="ps-label">🎯 打印范围：</span>
+            <span class="ps-stat" id="printScopeStat">未勾选</span>
+            <button class="ps-btn" id="psSelectAll" data-action="cast-ps-selectall" type="button">☑️ 全选所有</button>
+            <button class="ps-btn" id="psClearAll" data-action="cast-ps-clearall" type="button">❌ 清空勾选</button>
+            <button class="ps-btn" id="psSelectOperaOnly" data-action="cast-ps-operaonly" type="button">🎭 仅选场次剧目</button>
+            <button class="ps-btn primary" id="btnPrintSelected" data-action="cast-print-selected" type="button">🖨 按勾选打印</button>
+            <button class="ps-btn emerald" id="btnXlsxSelected" data-action="cast-xlsx-selected" type="button" title="按勾选的板块/场次剧目 → 一键导出多Sheet Excel（A4阵容卡格式）">📊 按勾选导出XLSX</button>
+            <span style="margin-left:auto;color:#64748b;font-size:.78rem;">提示：在每个板块标题、每个剧目卡片左上角勾选要打印的内容</span>
+          </div>
+          <!-- ===== 2026-08-02 ✅ 民营剧团组团模板（30-40人标配 + 天工资商议） ===== -->
+          <div class="troupe-bar" id="troupeBar" style="margin:0;">
+            <span class="tb-title">民营剧团组团模板 · 天工资商议</span>
+            <span class="tb-stat" id="tp-total" title="组团总人数（含替补）">总人数 <em class="n">0</em></span>
+            <span class="tb-stat" id="tp-actor" title="演员组：生行(文须生/武须生/小生)+旦行(正旦/小旦/彩旦/二架旦)+净行(大花脸/二花脸)+丑角+二架(门官/家院)+角子(龙套/校尉/刀斧手/丫鬟/彩女)">演员 <em class="n">0</em></span>
+            <span class="tb-stat" id="tp-band"  title="乐队组：武场(打击)+文场(管弦)">乐队 <em class="n">0</em></span>
+            <span class="tb-stat" id="tp-front" title="前场（后勤）：舞台监督/前台/检票/引导/字幕/催场">前场 <em class="n">0</em></span>
+            <span class="tb-stat" id="tp-costume" title="衣箱/帽箱（后勤）：行头/盔帽/化妆/勾脸/道具管理">服装 <em class="n">0</em></span>
+            <span class="tb-stat" id="tp-electric" title="电工（后勤）：灯光师/音响师/配电/设备">电工 <em class="n">0</em></span>
+            <span class="tb-stat" id="tp-status" title="民营团标配需≥30人，建议30-40人" style="min-width:110px;text-align:center;">标配检测 <em class="n">-</em></span>
+            <span class="tb-stat ok" id="tp-wage-day" title="单日所有人员日薪合计（不含食宿路费等）" style="background:linear-gradient(135deg,#fef9c3,#fde68a);border-color:#fcd34d;color:#78350f;">日工资合计 <em class="n">¥0</em></span>
+            <span class="tb-stat bad" id="tp-wage-total" title="演出天数 × 日工资合计 = 本场演出人工成本预算" style="min-width:200px;">
+              <span>演出 <input type="number" id="tpDays" min="1" max="60" value="3" title="商议本次演出天数（庙会通常3-5天）" style="width:58px;height:28px;border:1.5px solid #fcd34d;border-radius:6px;font-weight:900;text-align:center;font-size:.88rem;color:#7c2d12;background:#fffbeb;">天 × 日薪 = 人工预算 <em class="n" style="font-size:1.08rem;">¥0</em></span>
+            </span>
+            <div class="tb-actions">
+              <button class="tb-btn tb-btn-blue"   id="tpBtnSync2Cast" data-action="troupe-sync-cast"  type="button" title="把人员名单写入实际演员表7大板块（武场/文场/角色/舞台保障/节目单）">🧩 同步到演员表</button>
+              <button class="tb-btn tb-btn-amber"  id="tpBtnWagePrint" data-action="troupe-wage-print"  type="button" title="打印「天工资商议单」用于给甲方报价/跟演员结算">💰 打印工资单</button>
+              <button class="tb-btn tb-btn-rose"   id="tpBtnWage2Fin"  data-action="troupe-wage-fin"   type="button" title="本次演出×天数的工资合计生成财务台账「应付工资」草稿凭证">📒 转财务待发工资</button>
+              <button class="tb-btn tb-btn-amber"  id="tpBtnWage2FinRetry" data-action="troupe-wage-fin-retry" type="button" style="display:none;" title="上次转财务失败，点击按当前工资预算数据重新提交（网络/服务端故障最多可重试3次；登录过期、无权限、数据校验、重复凭证等问题请按提示处理）">🔄 重试</button>
+              <button class="tb-btn tb-btn-green"  id="tpBtnWageCsv"   data-action="troupe-wage-csv"    type="button" title="导出工资预算评估CSV（每人日薪×天数+分项汇总，方便发给甲方/演员）">📊 预算评估CSV</button>
+              <button class="tb-btn tb-btn-emerald" id="tpBtnWageXlsx"  data-action="troupe-wage-xlsx"   type="button" title="导出工资预算评估Excel.xlsx（多Sheet+列宽+数字格式，发给甲方/演员/会计）">📘 预算评估XLSX</button>
+              <span style="margin:0 2px;display:inline-block;align-self:stretch;width:2px;background:#bfdbfe;border-radius:2px;"></span>
+              <button class="tb-btn tb-btn-blue"   id="tpBtnLoad"      data-action="troupe-load-list"  type="button">📋 从模板载入</button>
+              <button class="tb-btn tb-btn-amber"  id="tpBtnSaveAs"    data-action="troupe-save-as"   type="button">💾 另存为组团模板</button>
+              <button class="tb-btn tb-btn-rose"   id="tpBtnManage"    data-action="troupe-manage"    type="button">⚙️ 组团模板管理</button>
+              <button class="tb-btn tb-btn-purple" id="tpBtnWgEdit"    data-action="troupe-wg-edit"    type="button" title="编辑7档天工资等级（W1实习～W7主A角），影响所有样板/模板默认档位">🎚️ 工资等级</button>
+              <button class="tb-btn tb-btn-gray"   id="tpBtnSeed"      data-action="troupe-seed-36"   type="button">✨ 一键生成36人标配样板</button>
+              <button class="tb-btn tb-btn-indigo" id="tpBtnCustom"    data-action="troupe-custom"     type="button" title="自定义各组人数，生成专属组团样板">🛠 自定义组团</button>
+            </div>
+          </div>
+          <!-- ===== 组团模板 · End ===== -->
+        </div>
+      </div>
+
+      <!-- RF1103：演出封面横幅已上移至第 1 步卡片之后（打印顺序不变：封面 → 8 大板块 → 页脚） -->
 
       <div class="stage-wrap">
         <div class="col-left">
@@ -973,19 +1144,20 @@ body[data-mode="preview"] .opera-sign-bar, body.__card_print_mode__ .opera-sign-
   <option value="宣传"><option value="统筹"><option value="策划"><option value="艺术指导">
 </datalist>
 
-<script src="../js/favicon-inject.js?v=20260803"></script>
-<script src="../js/wechat-fallback.js?v=20260803"></script>
-<script src="../js/year-lite.js?v=20260803"></script>
-  <script src="../js/api-config.js?v=20261010a"></script>
-  <script src="../js/api-request.js?v=20261008b"></script>
-<script src="../js/app.js?v=20261027a"></script>
-  <script src="../js/tooltip.js?v=20261010a"></script>
-<script src="../js/admin-notifications.js?v=20260928b"></script>
+<script src="../js/favicon-inject.js?v=20261126a"></script>
+<script src="../js/wechat-fallback.js?v=20261126a"></script>
+<script src="../js/year-lite.js?v=20261126a"></script>
+  <script src="../js/api-config.js?v=20261126a"></script>
+  <script src="../js/api-request.js?v=20261126a"></script>
+  <script src="../js/admin-global-search.js?v=20261126a"></script>
+<script src="../js/app.js?v=20261127a"></script>
+  <script src="../js/tooltip.js?v=20261126a"></script>
+<script src="../js/admin-notifications.js?v=20261126a"></script>
 <!-- ===== 2026-09-30 P3 懒加载：xlsx.min.js（SheetJS 0.18.5 full）四路径按需加载（导出时才拉，首屏不占带宽），失败清缓存可重试 ===== -->
-<script src="../js/admin-pages/cast-sheet-common-patches.js?v=20261016a"></script>
-<script src="../js/admin-pages/cast-sheet.pre-2.js?v=20261016b"></script>
-<script src="../js/admin-pages/cast-sheet-performers.js?v=20261017e"></script>
-<script src="../js/admin-pages/cast-sheet-business.js?v=20261017e"></script>
+<script src="../js/admin-pages/cast-sheet-common-patches.js?v=20261126a"></script>
+<script src="../js/admin-pages/cast-sheet.pre-2.js?v=20261126a"></script>
+<script src="../js/admin-pages/cast-sheet-performers.js?v=20261126a"></script>
+<script src="../js/admin-pages/cast-sheet-business.js?v=20261126a"></script>
 
 
 
@@ -1050,10 +1222,418 @@ body[data-mode="preview"] .opera-sign-bar, body.__card_print_mode__ .opera-sign-
     </div>
   </div>
 </div>
-<script src="../js/cast-sheet-real.js?v=20261016a"></script>
-<script src="../js/troupe-cloud-store.js?v=20260928i"></script>
-<script src="../js/admin-pages/cast-sheet.js?v=20261005a"></script>
-<script src="../js/admin-pages/cast-sheet-manage.js?v=20261016a"></script>
-<script src="../js/admin-mobile-sidebar.js?v=20260926m"></script>
+<script src="../js/cast-sheet-real.js?v=20261126a"></script>
+<script>
+/* ===== 20261103 角色对照派单（剧务）：排期→剧目角色清单（PlayCast）→逐角色从花名册选扮演者→发布阵容 ===== */
+(function () {
+  'use strict';
+  var $ = function (id) { return document.getElementById(id); };
+  if (!$('cdSchedule') || !$('cdTbody') || !$('cdPublish')) return;
+  var A = window.QAXQJT_API || null;
+  var _schedRows = [];
+  var _casts = [];      // 当前剧目 PlayCast[]
+  var _sheetId = '';
+
+  function esc(s) {
+    return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+  }
+  function msg(t, cls) {
+    var m = $('cdMsg'); if (!m) return;
+    m.textContent = t;
+    m.style.color = cls === 'err' ? '#b91c1c' : (cls === 'ok' ? '#15803d' : '#166534');
+  }
+  function rows(d) {
+    if (Array.isArray(d)) return d;
+    if (d && Array.isArray(d.items)) return d.items;
+    if (d && Array.isArray(d.list)) return d.list;
+    return [];
+  }
+  function performers() {
+    try {
+      var o = window.__castSheetHook && window.__castSheetHook.loadPerformers && window.__castSheetHook.loadPerformers();
+      if (o && Array.isArray(o.flat)) return o.flat.filter(function (p) { return p.id && p.name; });
+    } catch (e) {}
+    return [];
+  }
+  var CATS = ['主演', '配角', '龙套', '乐队', '舞美', '灯光', '服装', '道具', '化妆'];
+
+  function fillSchedules() {
+    var sel = $('cdSchedule');
+    if (!A) { sel.innerHTML = '<option value="">（接口未就绪，请先登录）</option>'; return Promise.resolve(); }
+    return A.get('/v1/schedules', { query: { pageSize: 100 } }).then(function (d) {
+      _schedRows = rows(d);
+      if (!_schedRows.length) { sel.innerHTML = '<option value="">（暂无排期，请先在【演出排期】创建）</option>'; return; }
+      sel.innerHTML = '<option value="">请选择演出排期…</option>' + _schedRows.map(function (r) {
+        var label = (r.date || '') + ' ' + (r.playTitle || '未关联剧目') + ' ' + (r.venue || r.venueAddress || '');
+        return '<option value="' + esc(r.id) + '">' + esc(label.trim()) + '</option>';
+      }).join('');
+    }).catch(function () { sel.innerHTML = '<option value="">（排期加载失败，请确认已登录）</option>'; });
+  }
+
+  function loadSheetFor(sid) {
+    _sheetId = '';
+    $('cdSheetState').textContent = '';
+    return A.get('/v1/cast-sheets', { query: { scheduleId: sid, pageSize: 10 } }).then(function (d) {
+      var r = rows(d)[0];
+      if (!r) return [];
+      _sheetId = r.id;
+      $('cdSheetState').textContent = '该排期已有阵容 ' + (r.sheetNo || r.id) + '（' + (r.statusText || r.status || '') + '），保存即整体更新';
+      if (r.stageManagerName) $('cdStageMgr').value = r.stageManagerName;
+      return A.get('/v1/cast-sheets/' + encodeURIComponent(r.id)).then(function (full) {
+        return (full && full.crew) || [];
+      }).catch(function () { return []; });
+    }).catch(function () { return []; });
+  }
+
+  var _historical = [];   // 历史花名册（只读，来源 order_roster_v1）
+
+  function loadHistorical() {
+    if (!A) return Promise.resolve([]);
+    return A.get('/v1/cast-sheets/historical-roster', { query: { pageSize: 100 } }).then(function (d) {
+      _historical = rows(d).filter(function (p) { return p.name; });
+      return _historical;
+    }).catch(function () { _historical = []; return []; });
+  }
+
+  function badgeHTML(src) {
+    if (src === 'current_roster') return '<span style="display:inline-block;padding:1px 8px;border-radius:10px;background:#dcfce7;color:#166534;font-size:.72rem;font-weight:700;">本期在册</span>';
+    if (src === 'historical_reuse') return '<span style="display:inline-block;padding:1px 8px;border-radius:10px;background:#dbeafe;color:#1d4ed8;font-size:.72rem;font-weight:700;">历史复用</span>';
+    if (src === 'new_application') return '<span style="display:inline-block;padding:1px 8px;border-radius:10px;background:#fef3c7;color:#b45309;font-size:.72rem;font-weight:700;">本期新增</span>';
+    return '<span style="color:#cbd5e1;font-size:.72rem;">—</span>';
+  }
+
+  function renderCasts(casts, crew) {
+    _casts = casts || [];
+    var tbody = $('cdTbody');
+    if (!_casts.length) {
+      tbody.innerHTML = '<tr><td colspan="6" style="padding:12px;color:#b91c1c;">该剧目暂未维护角色清单（PlayCast），请先录入角色数据后再派单。</td></tr>';
+      return;
+    }
+    var byRole = {};
+    (crew || []).forEach(function (c) { if (c.roleName && c.performerId) byRole[c.roleName] = c; });
+    var pf = performers();
+    if (!pf.length) msg('提示：花名册尚未同步，请点击上方「同步花名册」后重载', 'err');
+
+    // 历史花名册选项（仅显示「未在本期花名册」的可复用人员，避免与本期重复）
+    var hisOpts = _historical.filter(function (h) { return !h.inCurrentRoster; }).map(function (h) {
+      var np = JSON.stringify({ name: h.name, idCardNo: h.idCardNo || '', phone: h.phone || '', roleName: h.roleName || '' }).replace(/"/g, '&quot;');
+      return '<option value="his:' + esc(h.id) + '" data-name="' + esc(h.name) + '" data-source="historical_reuse" data-newperson="' + np + '">'
+        + esc(h.name) + '（历史·' + esc(h.roleName || '演职') + (h.lastPerformedAt ? ' ·' + h.lastPerformedAt.slice(0, 10) : '') + '）</option>';
+    }).join('');
+
+    tbody.innerHTML = _casts.map(function (c, i) {
+      var picked = byRole[c.roleName] || {};
+      var curOpts = pf.map(function (p) {
+        var isSel = picked.performerId && p.id === picked.performerId;
+        return '<option value="cur:' + esc(p.id) + '" data-name="' + esc(p.name) + '" data-source="current_roster"' + (isSel ? ' selected' : '') + '>' + esc(p.name) + '（' + esc(p.skill || '演职') + '）</option>';
+      }).join('');
+      var pickedSrc = picked.sourceType || (picked.performerId ? 'current_roster' : '');
+      var sel = '<option value="">（请选择扮演者）</option>'
+        + (curOpts ? '<optgroup label="📋 本期花名册（在册）">' + curOpts + '</optgroup>' : '')
+        + (hisOpts ? '<optgroup label="📜 历史花名册（可复用）">' + hisOpts + '</optgroup>' : '')
+        + '<option value="new" data-source="new_application">➕ 新增人员登记…</option>';
+      var rt = c.roleType && CATS.indexOf(c.roleType) >= 0 ? c.roleType : '配角';
+      var catSel = '<select data-cd-cat="' + i + '" style="width:100%;padding:4px 6px;">' + CATS.map(function (x) {
+        return '<option' + (x === rt ? ' selected' : '') + '>' + x + '</option>';
+      }).join('') + '</select>';
+      return '<tr data-cd-row="' + i + '">' +
+        '<td style="padding:6px 8px;color:#94a3b8;text-align:center;">' + (i + 1) + '</td>' +
+        '<td style="padding:6px 8px;font-weight:700;color:#0f172a;">' + esc(c.roleName || '（未命名角色）') + '</td>' +
+        '<td style="padding:6px 8px;">' + catSel + '</td>' +
+        '<td style="padding:6px 8px;"><select data-cd-role="' + i + '" style="width:100%;padding:4px 6px;">' + sel + '</select></td>' +
+        '<td style="padding:6px 8px;" data-cd-src="' + i + '">' + badgeHTML(pickedSrc) + '</td>' +
+        '<td style="padding:6px 8px;color:#64748b;font-size:.8rem;">' + esc(c.note || '') + '</td>' +
+      '</tr>';
+    }).join('');
+
+    // 绑定「新增登记」与来源标识联动
+    tbody.querySelectorAll('select[data-cd-role]').forEach(function (selEl) {
+      selEl.addEventListener('change', function () {
+        var i = selEl.getAttribute('data-cd-role');
+        var opt = selEl.selectedOptions && selEl.selectedOptions[0];
+        var src = opt ? opt.getAttribute('data-source') || '' : '';
+        var badgeCell = tbody.querySelector('[data-cd-src="' + i + '"]');
+        if (badgeCell) badgeCell.innerHTML = badgeHTML(src);
+        if (selEl.value === 'new') {
+          openNewPerson(i, _casts[i] && _casts[i].roleName);
+        }
+      });
+    });
+  }
+
+  function onSchedule() {
+    var sid = $('cdSchedule').value;
+    $('cdTbody').innerHTML = '<tr><td colspan="6" style="padding:12px;color:#64748b;">加载中…</td></tr>';
+    if (!sid) {
+      $('cdTbody').innerHTML = '<tr><td colspan="6" style="padding:12px;color:#475569;">请先选择演出排期。</td></tr>';
+      return;
+    }
+    if (!A) { msg('接口模块未就绪，请重新登录', 'err'); return; }
+    var r = _schedRows.find(function (x) { return x.id === sid; });
+    try { window.__rfSchedulePicked && window.__rfSchedulePicked(r); } catch (_) {}
+    if (!r || !r.playId) {
+      $('cdTbody').innerHTML = '<tr><td colspan="6" style="padding:12px;color:#b91c1c;">该排期未关联剧目，请先在【演出排期】为排期选择剧目。</td></tr>';
+      return;
+    }
+    Promise.all([
+      A.get('/v1/plays/' + encodeURIComponent(r.playId)),
+      loadSheetFor(sid),
+      loadHistorical()
+    ]).then(function (res) {
+      var play = res[0] || {};
+      var pc = play.playCasts || [];
+      renderCasts(pc, res[1] || []);
+      try { window.__rfScheduleLoaded && window.__rfScheduleLoaded(play, r); } catch (_) {}
+      if (pc.length) msg('已载入《' + (play.title || r.playTitle || '') + '》角色清单 ' + pc.length + ' 个角色，请逐角色指派扮演者（本期在册/历史复用/新增登记）', 'ok');
+    }).catch(function (e) {
+      $('cdTbody').innerHTML = '<tr><td colspan="6" style="padding:12px;color:#b91c1c;">角色清单加载失败：' + esc((e && e.message) || '') + '</td></tr>';
+    });
+  }
+
+  function collect() {
+    var crew = [];
+    var tbody = $('cdTbody');
+    var seen = new Set();
+    tbody.querySelectorAll('select[data-cd-role]').forEach(function (selEl) {
+      var i = Number(selEl.getAttribute('data-cd-role'));
+      var c = _casts[i] || {};
+      var opt = selEl.selectedOptions && selEl.selectedOptions[0];
+      var val = selEl.value || '';
+      if (!val || val === 'new') return; // new 由弹窗回填
+      var pname = (opt && opt.getAttribute('data-name')) || '';
+      var src = (opt && opt.getAttribute('data-source')) || 'current_roster';
+      var pid = '';
+      var newPerson = null;
+      if (val.indexOf('cur:') === 0) { pid = val.slice(4); src = 'current_roster'; }
+      else if (val.indexOf('his:') === 0) {
+        src = 'historical_reuse';
+        var npRaw = opt ? opt.getAttribute('data-newperson') : '';
+        try { newPerson = npRaw ? JSON.parse(npRaw.replace(/&quot;/g, '"')) : null; } catch (_) { newPerson = null; }
+        pname = pname || (newPerson && newPerson.name) || '';
+      }
+      if (!pname) return;
+      // 去重：同一排期同一人（performerId 或 身份证/手机号）不允许重复登记
+      var dedupKey = pid || (newPerson && (newPerson.idCardNo || newPerson.phone)) || pname;
+      if (dedupKey && seen.has(dedupKey)) {
+        msg('⚠️ 同一演出排期内人员「' + pname + '」重复登记，请合并角色后再提交', 'err');
+        throw new Error('DUPLICATE:' + pname);
+      }
+      if (dedupKey) seen.add(dedupKey);
+      var catEl = tbody.querySelector('select[data-cd-cat="' + i + '"]');
+      var item = {
+        performerId: pid || null,
+        performerName: pname,
+        category: (catEl && catEl.value) || c.roleType || '配角',
+        roleName: c.roleName || '',
+        sortOrder: crew.length,
+        note: '',
+        sourceType: src,
+        sourceRefId: pid || null
+      };
+      if (newPerson) item.newPerson = newPerson;
+      crew.push(item);
+    });
+    return crew;
+  }
+
+  function save(status) {
+    if (!A) { alert('接口模块未就绪，请通过正式环境登录管理员账号。'); return; }
+    var sid = $('cdSchedule').value;
+    if (!sid) { alert('请先选择演出排期（剧务派单必须挂接真实排期）。'); return; }
+    var r = _schedRows.find(function (x) { return x.id === sid; });
+    if (!r) { alert('排期数据已过期，请重新选择排期。'); return; }
+    if (!r.playId) { alert('该排期未关联剧目，无法按角色对照派单。'); return; }
+    var crew;
+    try { crew = collect(); } catch (e) { return; } // 去重提示已在 collect 内展示
+    if (!crew.length) { alert('请至少为 1 个角色从花名册中选择扮演者。'); return; }
+    var payload = {
+      scheduleId: sid,
+      playId: r.playId,
+      playTitle: r.playTitle || null,
+      stageManagerName: ($('cdStageMgr').value || '').trim() || null,
+      crew: crew,
+      status: status
+    };
+    msg(status === 'confirmed' ? '正在派单发布…' : '正在保存草稿…');
+    var p = _sheetId
+      ? A.patch('/v1/cast-sheets/' + encodeURIComponent(_sheetId), payload)
+      : A.post('/v1/cast-sheets', payload);
+    p.then(function (d) {
+      var sheet = (d && d.id) ? d : (d && d.data) || {};
+      _sheetId = sheet.id || _sheetId;
+      $('cdSheetState').textContent = '阵容 ' + (sheet.sheetNo || _sheetId) + ' 已' + (status === 'confirmed' ? '发布' : '存草稿') + '（' + crew.length + ' 个角色已指派）';
+      try { window.__rfPublished && window.__rfPublished(status, crew.length); } catch (_) {}
+      msg(status === 'confirmed' ? '✅ 派单完成，阵容已发布到官网' : '✅ 草稿已保存', 'ok');
+    }).catch(function (e) {
+      msg('保存失败：' + ((e && e.message) || '未知错误'), 'err');
+    });
+  }
+
+  // 新增登记弹窗
+  var _npRowIdx = -1;
+  function openNewPerson(idx, roleName) {
+    _npRowIdx = idx;
+    $('npName').value = '';
+    $('npIdCard').value = '';
+    $('npPhone').value = '';
+    $('npRole').value = roleName || '';
+    $('newPersonMask').style.display = 'flex';
+    setTimeout(function () { $('npName').focus(); }, 50);
+  }
+  function closeNewPerson() { $('newPersonMask').style.display = 'none'; _npRowIdx = -1; }
+
+  $('cdSchedule').addEventListener('change', onSchedule);
+  $('cdReload').addEventListener('click', onSchedule);
+  $('cdDraft').addEventListener('click', function () { save('draft'); });
+  $('cdPublish').addEventListener('click', function () { save('confirmed'); });
+  $('npCancel').addEventListener('click', closeNewPerson);
+  $('npOk').addEventListener('click', function () {
+    var name = ($('npName').value || '').trim();
+    var idCard = ($('npIdCard').value || '').trim();
+    var phone = ($('npPhone').value || '').trim();
+    var role = ($('npRole').value || '').trim();
+    if (!name) { alert('请输入姓名'); return; }
+    if (!idCard && !phone) { alert('请至少填写身份证号或手机号（用于身份去重）'); return; }
+    if (_npRowIdx < 0) { closeNewPerson(); return; }
+    var tbody = $('cdTbody');
+    var selEl = tbody.querySelector('select[data-cd-role="' + _npRowIdx + '"]');
+    if (!selEl) { closeNewPerson(); return; }
+    // 替换「新增」选项为该人员，写入 newPerson 信息
+    var newOpt = selEl.querySelector('option[value="new"]');
+    if (newOpt) {
+      newOpt.textContent = name + '（新增·待审核）';
+      newOpt.setAttribute('data-name', name);
+      var np = JSON.stringify({ name: name, idCardNo: idCard, phone: phone, roleName: role }).replace(/"/g, '&quot;');
+      newOpt.setAttribute('data-newperson', np);
+      newOpt.setAttribute('data-source', 'new_application');
+      newOpt.value = 'new:' + Date.now(); // 唯一化，避免多个新增冲突
+      newOpt.selected = true;
+    }
+    var badgeCell = tbody.querySelector('[data-cd-src="' + _npRowIdx + '"]');
+    if (badgeCell) badgeCell.innerHTML = badgeHTML('new_application');
+    closeNewPerson();
+    msg('已登记新增人员「' + name + '」，提交后将进入本期花名册审核流程', 'ok');
+  });
+  fillSchedules();
+})();
+</script>
+<script>
+/* ===== RF1103 分步联动引擎：排期→封面/官网同步/步骤状态 + 派单进度 + 步骤导航 ===== */
+(function () {
+  'use strict';
+  function $(id) { return document.getElementById(id); }
+  function setDone(id, on, text) {
+    var el = $(id);
+    if (!el) return;
+    if (text != null) el.textContent = text;
+    el.classList.toggle('on', !!on);
+  }
+  function markStep(dotId, done) {
+    var el = $(dotId);
+    if (!el) return;
+    el.classList.toggle('done', !!done);
+    var i = el.querySelector('i');
+    if (i && done) i.textContent = '✓';
+  }
+
+  /* ① 选定排期：封面自动填充 + 官网同步排期跟随 + 步骤状态（钩子由派单 IIFE 调用） */
+  window.__rfSchedulePicked = function (r) {
+    try {
+      if (!r) { setDone('rfDone1', false, '等待选择排期…'); markStep('rfStepDot1', false); return; }
+      var rs = $('rsSchedule');
+      if (rs && rs.value !== r.id) { rs.value = r.id; } /* 仅赋值不触发 change，避免回环 */
+      var dateStr = r.date || r.showDate || '';
+      var timeStr = r.time || r.showTime || r.startTime || '';
+      var venue = r.venue || r.venueAddress || '';
+      var d = $('inp-date'); if (d && dateStr) d.value = dateStr;
+      var t = $('inp-time'); if (t && timeStr) t.value = timeStr;
+      var v = $('inp-venue'); if (v && venue) v.value = venue;
+      var title = $('inp-title');
+      if (title && !title.value.trim() && r.playTitle) title.value = '《' + r.playTitle + '》· 秦腔专场';
+      var notice = $('inp-notice');
+      if (notice && !notice.value.trim()) notice.value = '本场演出免费观看；演出当天请提前30分钟到场，凭预约码入场观演。';
+      var mgr = $('cdStageMgr');
+      if (mgr && !mgr.value.trim()) mgr.value = '李帮太';
+      setDone('rfDone1', true, '✓ 已选：' + (r.playTitle || '排期'));
+      markStep('rfStepDot1', true);
+      var s1 = $('rfState1'); if (s1) s1.textContent = '已选排期';
+    } catch (_) {}
+  };
+
+  /* ② 角色清单载入完成：提示可指派 */
+  window.__rfScheduleLoaded = function (play) {
+    try {
+      var n = play && play.playCasts ? play.playCasts.length : 0;
+      var s2 = $('rfState2');
+      if (s2) s2.textContent = n ? ('已载入 ' + n + ' 个角色') : '待指派';
+    } catch (_) {}
+  };
+
+  /* ② 派单保存成功：步骤②打勾 */
+  window.__rfPublished = function (status, crewLen) {
+    try {
+      setDone('rfDone2', true, '✓ 已' + (status === 'confirmed' ? '发布' : '存草稿') + '（' + crewLen + ' 个角色）');
+      markStep('rfStepDot2', true);
+      var s2 = $('rfState2'); if (s2) s2.textContent = status === 'confirmed' ? '已发布' : '草稿';
+    } catch (_) {}
+  };
+
+  /* 派单表交互：实时统计已指派角色 → 更新步骤②进度 */
+  var tb = $('cdTbody');
+  if (tb) {
+    tb.addEventListener('change', function () {
+      try {
+        var sels = tb.querySelectorAll('select[data-cd-role]');
+        var total = sels.length, assigned = 0;
+        sels.forEach(function (s) { if (s.value) assigned++; });
+        if (!total) return;
+        var s2 = $('rfState2');
+        if (s2) s2.textContent = '已指派 ' + assigned + '/' + total;
+        if (assigned === total) {
+          setDone('rfDone2', true, '✓ 全部角色已指派（' + total + '/' + total + '）');
+          markStep('rfStepDot2', true);
+        }
+      } catch (_) {}
+    });
+  }
+
+  /* 官网同步「关联排期」反向驱动派单面板（高级区选排期 = 第 1 步选排期） */
+  var rs = $('rsSchedule');
+  if (rs) {
+    rs.addEventListener('change', function () {
+      try {
+        var cd = $('cdSchedule');
+        if (cd && rs.value && cd.value !== rs.value) {
+          cd.value = rs.value;
+          cd.dispatchEvent(new Event('change'));
+        }
+      } catch (_) {}
+    });
+  }
+
+  /* 步骤导航：顶部步骤条 + 卡内「下一步」按钮统一滚动定位 */
+  function gotoAnchor(id) {
+    try {
+      var el = $(id);
+      if (!el) return;
+      el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      document.querySelectorAll('#rfStepBar .rf-step').forEach(function (a) {
+        a.classList.toggle('active', a.getAttribute('data-rf-goto') === id);
+      });
+    } catch (_) {}
+  }
+  document.querySelectorAll('#rfStepBar [data-rf-goto]').forEach(function (a) {
+    a.addEventListener('click', function () { gotoAnchor(a.getAttribute('data-rf-goto')); });
+  });
+  ['rfNext1', 'rfNext2'].forEach(function (bid) {
+    var b = $(bid);
+    if (b) b.addEventListener('click', function () { gotoAnchor(bid === 'rfNext1' ? 'rfAnchor2' : 'rfAnchor3'); });
+  });
+})();
+</script>
+<script src="../js/troupe-cloud-store.js?v=20261126a"></script>
+<script src="../js/admin-pages/cast-sheet.js?v=20261126a"></script>
+<script src="../js/admin-pages/cast-sheet-manage.js?v=20261126a"></script>
+<script src="../js/admin-mobile-sidebar.js?v=20261126a"></script>
 </body>
 </html>

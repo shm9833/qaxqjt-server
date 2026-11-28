@@ -1323,6 +1323,9 @@ window.__reportsApi = (function(){
       var txt = (b.textContent||'').trim();
       if(txt.indexOf('刷新')>=0 || txt.indexOf('查询')>=0){ b.__superPatchBound=1; b.onclick=function(){ load(); }; }
     });
+    /* v20261104: 报表附件上传表单的提交按钮由表单提交统一接线，显式打标避免兜底机制首击误吞 */
+    var repSub = document.querySelectorAll('#reportsAttachForm button[type="submit"]');
+    [].forEach.call(repSub, function(b){ b.__bindDone = 1; b.__superPatchBound = 1; });
   }
 
   if(document.readyState==='loading'){ document.addEventListener('DOMContentLoaded',function(){ bind(); load(); }); }

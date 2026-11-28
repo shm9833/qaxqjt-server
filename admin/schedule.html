@@ -40,14 +40,15 @@
   <link rel="icon" type="image/svg+xml" href="../favicon.svg">
   <!-- P3-0930：defer 脚本统一置于 head 提前并行预取（原 app.js/inline-extract 在 body 底部，发现时机晚 ~800ms）；
        defer 保证不阻塞解析、执行时机(DOMContentLoaded 前)与执行顺序(bundle→app→inline)均不变 -->
-  <script src="../js/schedule-bundle.js?v=20261015a" defer></script>
-  <script src="../js/app.js?v=20261027a" defer></script>
-  <script src="../js/tooltip.js?v=20261010a"></script>
-  <script src="../js/schedule-inline-extract.js?v=20261007b" defer></script>
+  <script src="../js/schedule-bundle.js?v=20261126a" defer></script>
+  <script src="../js/admin-global-search.js?v=20261126a"></script>
+  <script src="../js/app.js?v=20261127a" defer></script>
+  <script src="../js/tooltip.js?v=20261126a"></script>
+  <script src="../js/schedule-inline-extract.js?v=20261126a" defer></script>
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>演出档期排班管理 - 秦安县秦剧团文化演出有限公司云端预约系统后台管理 | {year}</title>
-  <link rel="stylesheet" href="../css/style.css?v=20260926p">
-  <link rel="stylesheet" href="../css/schedule-page.css?v=20260930c">
+  <link rel="stylesheet" href="../css/style.css?v=20261126a">
+  <link rel="stylesheet" href="../css/schedule-page.css?v=20261126a">
 </head>
 <body>
   <div class="admin-layout">
@@ -99,6 +100,14 @@
 
       <nav class="admin-sidebar-menu">
         <div class="admin-menu-group">
+          <div class="admin-menu-group-title">小程序运营</div>
+          <a href="wx-users.html" data-role-level="700" class="admin-menu-item">
+            <span class="menu-icon">📱</span>
+            <span>小程序用户管理</span>
+            <span class="menu-badge">NEW</span>
+          </a>
+        </div>
+        <div class="admin-menu-group">
           <a href="index.html" data-role-level="100" class="admin-menu-item  ">
             <span class="menu-icon">📊</span>
             <span>数据看板</span>
@@ -122,6 +131,17 @@
             <span>订单预约管理</span>
             <span class="menu-badge">5</span>
           </a>
+          <a href="approval.html" data-role-level="800" class="admin-menu-item">
+            <span class="menu-icon">✅</span>
+            <span>审批与消息配置</span>
+            <span class="menu-badge">NEW</span>
+          </a>
+
+          <a href="tickets.html" data-role-level="800" class="admin-menu-item">
+            <span class="menu-icon">🎫</span>
+            <span>演出票务管理</span>
+            <span class="menu-badge">NEW</span>
+          </a>
           <a href="operas.html" data-role-level="800" class="admin-menu-item">
             <span class="menu-icon">🎭</span>
             <span>剧目资源管理</span>
@@ -143,6 +163,21 @@
           <a href="finance.html" data-role-level="500" class="admin-menu-item">
             <span class="menu-icon">💰</span>
             <span>财务收支台账</span>
+          </a>
+          <a href="software-customers.html" data-role-level="500" class="admin-menu-item">
+            <span class="menu-icon">💻</span>
+            <span>软件购买客户</span>
+            <span class="menu-badge">NEW</span>
+          </a>
+          <a href="license-codes.html" data-role-level="500" class="admin-menu-item">
+            <span class="menu-icon">🔑</span>
+            <span>注册码管理</span>
+            <span class="menu-badge">NEW</span>
+          </a>
+          <a href="auto-issue.html" data-role-level="500" class="admin-menu-item">
+            <span class="menu-icon">📮</span>
+            <span>自动发码</span>
+            <span class="menu-badge">NEW</span>
           </a>
           <a href="content.html" data-role-level="800" class="admin-menu-item">
             <span class="menu-icon">📝</span>
@@ -591,6 +626,10 @@
         <div>
           <label style="display:block;font-size:0.85rem;color:var(--text-secondary);margin-bottom:6px;font-weight:500;">现场负责人（派工调度）</label>
           <input id="schedLeader" type="text" class="form-control" placeholder="如：王团長 / 李队長" style="width:100%;box-sizing:border-box;">
+        </div>
+        <div>
+          <label style="display:block;font-size:0.85rem;color:var(--text-secondary);margin-bottom:6px;font-weight:500;">线上可预约票池（留空 = 不限）</label>
+          <input id="schedCapacity" type="number" min="0" step="1" class="form-control" placeholder="如：300（小程序可约上限）" style="width:100%;box-sizing:border-box;">
         </div>
       </div>
 

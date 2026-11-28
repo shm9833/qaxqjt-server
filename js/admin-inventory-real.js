@@ -226,6 +226,73 @@
       });
   }
 
+  /* P1修复:「详情」死键接线 —— 借用归还流水行内 data-view 按钮此前无任何绑定，
+     点击被 SuperPatch 6/6 捕获期拦截弹「该功能暂未接入后端」（运行时探针 DEAD-HINT 实证）。
+     修复采用 window 捕获期委托（先于 SuperPatch 的 document 捕获，与上传表单修复同模式），
+     从 ALL_RECORDS 取该行数据弹层展示完整字段，纯前端展示、不新增接口。 */
+  function showRecordDetail(recId) {
+    var rec = null;
+    for (var k = 0; k < ALL_RECORDS.length; k++) {
+      if (ALL_RECORDS[k] && ALL_RECORDS[k].id === recId) { rec = ALL_RECORDS[k]; break; }
+    }
+    if (!rec) { window.alert('未找到该条流水记录'); return; }
+    var st = recStatus(rec);
+    var row = function (k, v) {
+      return '<tr><td style="padding:8px 12px;color:var(--text-light,#64748b);white-space:nowrap;background:#f8fafc;width:110px;">' + k + '</td>' +
+        '<td style="padding:8px 12px;word-break:break-all;">' + ((v === '' || v == null) ? '—' : v) + '</td></tr>';
+    };
+    var backRaw = rec.returnedAt || rec.actualReturnDate || rec.returnDate;
+    var html = '<table style="width:100%;border-collapse:collapse;font-size:0.9rem;">' +
+      row('物品', esc(itemName(rec)) + (rec.sku ? '（' + esc(rec.sku) + '）' : '') + (rec.quantity ? ' ×' + esc(rec.quantity) : '')) +
+      row('借用人', esc(rec.borrowerName || rec.borrower || '—')) +
+      row('经手人', esc(rec.operator || '—')) +
+      row('借出日期', esc(fmtDate(rec.borrowDate))) +
+      row('操作日期', esc(fmtDate(rec.operateDate || rec.createdAt))) +
+      row('预计归还', esc(fmtDate(rec.expectedReturnDate || rec.dueDate))) +
+      row('实际归还', backRaw ? esc(fmtDate(backRaw)) : '—') +
+      row('用途', esc(rec.usage || rec.purpose || '—')) +
+      row('关联剧目', esc(rec.playTitle || rec.performanceName || '—')) +
+      row('备注', esc(rec.remark || rec.note || '—')) +
+      row('状态', statusBadge(st)) +
+      row('记录ID', esc(rec.id || '—')) +
+    '</table>';
+    var old = document.getElementById('__invRecDetailMask');
+    if (old) old.remove();
+    var mask = document.createElement('div');
+    mask.id = '__invRecDetailMask';
+    mask.style.cssText = 'position:fixed;inset:0;background:rgba(15,23,42,.45);z-index:99999;display:flex;align-items:center;justify-content:center;padding:20px;';
+    mask.innerHTML = '<div style="background:#fff;border-radius:14px;max-width:560px;width:100%;max-height:80vh;overflow:auto;box-shadow:0 24px 60px rgba(0,0,0,.25);">' +
+      '<div style="display:flex;justify-content:space-between;align-items:center;padding:16px 20px;border-bottom:1px solid #eef2f7;">' +
+        '<h4 style="margin:0;font-size:1.05rem;">📋 借用归还流水详情</h4>' +
+        '<button type="button" data-modal-close style="border:none;background:none;font-size:1.3rem;cursor:pointer;color:#64748b;line-height:1;">×</button>' +
+      '</div>' +
+      '<div style="padding:8px 20px 20px;">' + html + '</div>' +
+    '</div>';
+    document.body.appendChild(mask);
+  }
+  window.addEventListener('click', function (e) {
+    try {
+      var t = e.target;
+      if (!t || !t.closest) return;
+      /* 关闭路径走 window 捕获（先于 SuperPatch 的 document 捕获，防止其 stopPropagation
+         掐断冒泡导致弹层关不掉）；× 按钮同时打 __superPatchBound 豁免双保险。 */
+      var mask = document.getElementById('__invRecDetailMask');
+      if (mask && (t === mask || (t.closest('[data-modal-close]') && t.closest('#__invRecDetailMask')))) {
+        e.preventDefault();
+        e.stopPropagation();
+        if (e.stopImmediatePropagation) e.stopImmediatePropagation();
+        mask.remove();
+        return;
+      }
+      var vb = t.closest('[data-view]');
+      if (!vb || !vb.closest || !vb.closest('#invRecordsTbody')) return;
+      e.preventDefault();
+      e.stopPropagation();
+      if (e.stopImmediatePropagation) e.stopImmediatePropagation();
+      showRecordDetail(String(vb.getAttribute('data-view') || ''));
+    } catch (err) { try { console.warn('[invReal] detail', err); } catch (_) {} }
+  }, true);
+
   function init() {
     bindFilters();
     loadAll();

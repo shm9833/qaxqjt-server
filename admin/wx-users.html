@@ -1,0 +1,347 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>小程序用户管理 - 秦安县秦剧团文化演出有限公司云端预约管理系统 {year}</title>
+  <link rel="icon" type="image/svg+xml" href="../favicon.svg">
+  <link rel="stylesheet" href="../css/style.css?v=20261126a">
+  <style>
+    .wx-toolbar { display:flex; flex-wrap:wrap; gap:10px; align-items:flex-end; background:var(--cream); border:1px solid var(--gold-light); border-radius:12px; padding:14px 16px; margin-bottom:16px; }
+    .wx-toolbar .field { display:flex; flex-direction:column; gap:4px; }
+    .wx-toolbar label { font-size:.78rem; color:#64748b; }
+    .wx-toolbar input, .wx-toolbar select { height:36px; padding:0 10px; border:1px solid #d1d5db; border-radius:8px; background:#fff; font-size:.86rem; }
+    .wx-toolbar input[type="text"] { min-width:230px; }
+    .wx-toolbar .spacer { flex:1 1 auto; }
+    .wx-empty { text-align:center; color:#94a3b8; padding:40px 0; font-size:.9rem; }
+    .wx-pager { display:flex; align-items:center; justify-content:flex-end; gap:12px; margin-top:14px; font-size:.84rem; color:#475569; }
+    .wx-pager button { padding:6px 14px; border:1px solid #d1d5db; background:#fff; border-radius:8px; cursor:pointer; }
+    .wx-pager button:disabled { opacity:.45; cursor:not-allowed; }
+    .wx-name { display:flex; align-items:center; gap:9px; }
+    .wx-avatar { width:30px; height:30px; border-radius:50%; background:#e2e8f0; object-fit:cover; }
+    .wx-badge { display:inline-block; padding:2px 9px; border-radius:999px; font-size:.72rem; font-weight:600; }
+    .wx-badge.active { background:#dcfce7; color:#166534; }
+    .wx-badge.disabled { background:#fee2e2; color:#991b1b; }
+    .wx-badge.platform { background:#e0e7ff; color:#3730a3; }
+    .wx-actions-cell button { margin:2px 3px 2px 0; }
+    #wxToast { position:fixed; top:20px; left:50%; transform:translateX(-50%); z-index:2000; padding:10px 22px; border-radius:10px; color:#fff; font-size:.9rem; display:none; box-shadow:0 8px 24px rgba(0,0,0,.2); }
+    #wxToast.success { background:#16a34a; } #wxToast.error { background:#dc2626; } #wxToast.info { background:#2563eb; }
+    .wx-modal-backdrop { position:fixed; inset:0; background:rgba(15,23,42,.55); display:none; align-items:center; justify-content:center; z-index:1500; padding:20px; }
+    .wx-modal-backdrop.open { display:flex; }
+    .wx-modal { background:#fff; border-radius:14px; width:100%; max-width:980px; max-height:88vh; display:flex; flex-direction:column; overflow:hidden; }
+    .wx-modal-head { display:flex; align-items:center; justify-content:space-between; padding:16px 20px; border-bottom:1px solid #e5e7eb; }
+    .wx-modal-head h3 { margin:0; font-size:1.05rem; }
+    .wx-modal-close { border:0; background:transparent; font-size:1.2rem; cursor:pointer; color:#64748b; }
+    .wx-modal-body { padding:18px 20px; overflow:auto; }
+    .wx-modal-foot { display:flex; gap:10px; justify-content:flex-end; padding:14px 20px; border-top:1px solid #e5e7eb; background:#f8fafc; }
+    .wx-summary { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:12px; margin-bottom:16px; }
+    .wx-summary .card { background:#f8fafc; border:1px solid #e5e7eb; border-radius:10px; padding:12px 14px; }
+    .wx-summary .card .k { font-size:.76rem; color:#64748b; }
+    .wx-summary .card .v { font-size:1.15rem; font-weight:700; color:#0f172a; margin-top:4px; }
+    .wx-userinfo { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:10px 18px; background:#f8fafc; border:1px solid #e5e7eb; border-radius:10px; padding:14px 16px; font-size:.84rem; margin-bottom:16px; }
+    .wx-userinfo .k { color:#64748b; }
+    .wx-userinfo .v { color:#0f172a; word-break:break-all; }
+    .wx-tabs { display:flex; gap:8px; border-bottom:1px solid #e5e7eb; margin-bottom:12px; }
+    .wx-tabs button { border:0; background:transparent; padding:9px 14px; cursor:pointer; font-size:.88rem; color:#64748b; border-bottom:2px solid transparent; }
+    .wx-tabs button.active { color:#8b0000; border-bottom-color:#8b0000; font-weight:600; }
+    .wx-tabpane { display:none; }
+    .wx-tabpane.active { display:block; }
+    .wx-table { width:100%; border-collapse:collapse; font-size:.82rem; }
+    .wx-table th, .wx-table td { padding:8px 10px; border-bottom:1px solid #eef2f7; text-align:left; vertical-align:top; }
+    .wx-table th { background:#f8fafc; color:#475569; font-weight:600; white-space:nowrap; }
+    .wx-table td { color:#0f172a; }
+    @media (max-width: 900px) {
+      .wx-summary { grid-template-columns:repeat(2,minmax(0,1fr)); }
+      .wx-userinfo { grid-template-columns:1fr; }
+    }
+  </style>
+</head>
+<body>
+  <div id="wxToast"></div>
+  <div class="admin-layout">
+    <div class="admin-sidebar-overlay" id="sidebarOverlay"></div>
+    <aside class="admin-sidebar" id="adminSidebar">
+      <div class="admin-sidebar-header">
+        <div class="logo-icon"><svg viewBox="0 0 100 100" xmlns="http://www.w3.org/2000/svg" width="100%" height="100%" aria-label="秦安县秦剧团文化演出有限公司Logo">
+  <defs>
+    <radialGradient id="logoBgGrad" cx="50%" cy="40%" r="60%">
+      <stop offset="0%" stop-color="#1869AD"/>
+      <stop offset="100%" stop-color="#0F4C81"/>
+    </radialGradient>
+    <linearGradient id="goldGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#E8D5A3"/>
+      <stop offset="50%" stop-color="#C9A962"/>
+      <stop offset="100%" stop-color="#A9883F"/>
+    </linearGradient>
+  </defs>
+  <circle cx="50" cy="50" r="48" fill="url(#logoBgGrad)" stroke="url(#goldGrad)" stroke-width="2.5"/>
+  <circle cx="50" cy="50" r="42" fill="none" stroke="rgba(201,169,98,0.4)" stroke-width="1"/>
+  <g transform="translate(50,52)" font-family="'STXingkai','华文行楷','KaiTi','STKaiti',serif;" font-weight="900" text-anchor="middle" fill="url(#goldGrad)">
+    <rect x="-20" y="-22" width="40" height="3.2" rx="1.5" fill="url(#goldGrad)"/>
+    <rect x="-24" y="-13" width="48" height="3.2" rx="1.5" fill="url(#goldGrad)"/>
+    <rect x="-20" y="-4" width="40" height="3.2" rx="1.5" fill="url(#goldGrad)"/>
+    <rect x="-1.8" y="-22" width="3.6" height="26" rx="1.5" fill="url(#goldGrad)"/>
+    <rect x="-1.8" y="6" width="3.6" height="22" rx="1.5" fill="url(#goldGrad)"/>
+    <rect x="-16" y="26" width="32" height="3.2" rx="1.5" fill="url(#goldGrad)"/>
+  </g>
+</svg></div>
+        <div class="logo-text">秦安县秦剧团文化演出有限公司<br/>文化演出管理系统</div>
+      </div>
+
+      <nav class="admin-sidebar-menu">
+        <div class="admin-menu-group">
+          <div class="admin-menu-group-title">小程序运营</div>
+          <a href="wx-users.html" data-role-level="700" class="admin-menu-item active">
+            <span class="menu-icon">📱</span>
+            <span>小程序用户管理</span>
+            <span class="menu-badge">NEW</span>
+          </a>
+        </div>
+        <div class="admin-menu-group">
+          <div class="admin-menu-group-title">业务管理</div>
+          <a href="index.html" data-role-level="100" class="admin-menu-item">
+            <span class="menu-icon">📊</span><span>数据看板</span>
+          </a>
+          <a href="accounts.html" data-role-level="999" class="admin-menu-item">
+            <span class="menu-icon">👥</span><span>账号权限管理</span>
+          </a>
+          <a href="schedule.html" data-role-level="100" class="admin-menu-item">
+            <span class="menu-icon">📅</span><span>演出档期排班</span>
+          </a>
+          <a href="cast-sheet.html" data-role-level="800" class="admin-menu-item">
+            <span class="menu-icon">🎭</span><span>演出演员表</span>
+          </a>
+          <a href="orders.html" data-role-level="800" class="admin-menu-item">
+            <span class="menu-icon">📋</span><span>订单预约管理</span>
+          </a>
+          <a href="approval.html" data-role-level="800" class="admin-menu-item">
+            <span class="menu-icon">✅</span>
+            <span>审批与消息配置</span>
+            <span class="menu-badge">NEW</span>
+          </a>
+          <a href="tickets.html" data-role-level="800" class="admin-menu-item">
+            <span class="menu-icon">🎫</span><span>演出票务管理</span><span class="menu-badge">NEW</span>
+          </a>
+          <a href="operas.html" data-role-level="800" class="admin-menu-item">
+            <span class="menu-icon">🎭</span><span>剧目资源管理</span>
+          </a>
+          <a href="staff.html" data-role-level="800" class="admin-menu-item">
+            <span class="menu-icon">👨‍🎤</span><span>演职人员管理</span>
+          </a>
+          <a href="attendance.html" data-role-level="700" class="admin-menu-item">
+            <span class="menu-icon">💵</span><span>考勤与薪酬</span>
+          </a>
+          <a href="inventory.html" data-role-level="800" class="admin-menu-item">
+            <span class="menu-icon">📦</span><span>道具服装库存</span>
+          </a>
+          <a href="finance.html" data-role-level="500" class="admin-menu-item">
+            <span class="menu-icon">💰</span><span>财务收支台账</span>
+          </a>
+          <a href="software-customers.html" data-role-level="500" class="admin-menu-item">
+            <span class="menu-icon">💻</span><span>软件购买客户</span>
+          </a>
+          <a href="license-codes.html" data-role-level="500" class="admin-menu-item">
+            <span class="menu-icon">🔑</span><span>注册码管理</span>
+          </a>
+          <a href="auto-issue.html" data-role-level="500" class="admin-menu-item">
+            <span class="menu-icon">📮</span><span>自动发码</span>
+          </a>
+          <a href="content.html" data-role-level="800" class="admin-menu-item">
+            <span class="menu-icon">📝</span><span>官网内容管理</span>
+          </a>
+          <a href="assets.html" data-role-level="800" class="admin-menu-item">
+            <span class="menu-icon">🖼️</span><span>站点图片投放</span>
+          </a>
+          <a href="reports.html" data-role-level="700" class="admin-menu-item">
+            <span class="menu-icon">📈</span><span>数据统计报表</span>
+          </a>
+          <a href="system.html" data-role-level="999" class="admin-menu-item">
+            <span class="menu-icon">🔧</span><span>系统日志备份</span>
+          </a>
+        </div>
+      </nav>
+
+      <div class="admin-sidebar-footer">
+        <div style="display:flex;flex-direction:column;gap:8px;">
+          <a href="../index.html" style="display:flex;align-items:center;gap:10px;padding:11px 14px;border-radius:8px;color:rgba(255,250,240,0.8);font-size:0.88rem;text-decoration:none;background:rgba(255,250,240,0.05);border:1px solid rgba(212,175,55,0.2);">
+            <span>🏠</span><span>返回前台首页</span>
+          </a>
+          <a href="docs/admin-manual.html" target="_blank" rel="noopener" style="display:flex;align-items:center;gap:10px;padding:11px 14px;border-radius:8px;color:rgba(255,250,240,0.8);font-size:0.88rem;text-decoration:none;background:rgba(255,250,240,0.05);border:1px solid rgba(212,175,55,0.2);">
+            <span>📖</span><span>操作手册</span>
+          </a>
+          <a href="javascript:;" id="logoutBtnSidebar" style="display:flex;align-items:center;gap:10px;padding:11px 14px;border-radius:8px;color:rgba(255,250,240,0.8);font-size:0.88rem;text-decoration:none;background:rgba(139,0,0,0.3);border:1px solid rgba(212,175,55,0.15);">
+            <span>🚪</span><span>退出登录</span>
+          </a>
+        </div>
+      </div>
+    </aside>
+
+    <main class="admin-main">
+      <header class="admin-header">
+        <div class="admin-header-left">
+          <button class="admin-sidebar-toggle" id="sidebarToggle" aria-label="菜单"><span>☰</span></button>
+          <div class="admin-breadcrumb">
+            <a href="index.html">首页</a>
+            <span class="separator">/</span>
+            <span class="current">小程序运营</span>
+            <span class="separator">/</span>
+            <span class="current">小程序用户管理</span>
+          </div>
+        </div>
+        <div class="admin-header-right">
+          <div class="admin-search">
+            <span class="search-icon">🔍</span>
+            <input type="text" placeholder="全局搜索..." />
+          </div>
+          <button class="admin-header-btn" title="全屏" onclick="toggleFullscreen()"><span>⛶</span></button>
+          <div class="admin-user-dropdown" id="userDropdown">
+            <div class="user-toggle" id="userToggle">
+              <div class="user-avatar" id="userAvatar">A</div>
+              <div>
+                <div class="user-name-text" id="userName">管理员</div>
+                <div class="user-role-text" id="userRole">超级管理员</div>
+              </div>
+              <span class="dropdown-arrow">▼</span>
+            </div>
+            <div class="dropdown-menu" id="dropdownMenu">
+              <div class="dropdown-header">
+                <div class="dh-name" id="dhName">系统管理员</div>
+                <div class="dh-email">admin@qinxian-opera.com</div>
+              </div>
+              <div class="dropdown-item" onclick="location.href='accounts.html'"><span class="di-icon">👤</span><span>个人资料</span></div>
+              <div class="dropdown-item" onclick="location.href='system.html'"><span class="di-icon">⚙️</span><span>系统设置</span></div>
+              <div class="dropdown-divider"></div>
+              <div class="dropdown-item" id="logoutBtnDropdown" style="color:var(--primary);"><span class="di-icon">🚪</span><span>退出登录</span></div>
+            </div>
+          </div>
+        </div>
+      </header>
+
+      <section class="admin-content">
+        <div class="admin-page-header">
+          <div class="admin-page-title">
+            <h1>小程序用户管理</h1>
+            <p>查看微信登录用户及其预约、票务订单、电子票；支持禁用与导出，禁用后该用户无法再次登录小程序。</p>
+          </div>
+          <div class="admin-page-actions">
+            <button class="btn btn-secondary btn-sm" id="btnRefresh">🔄 刷新</button>
+            <button class="btn btn-primary btn-sm" id="btnExport">⬇️ 导出 CSV</button>
+          </div>
+        </div>
+
+        <div class="wx-toolbar">
+          <div class="field">
+            <label>关键字</label>
+            <input type="text" id="fKeyword" placeholder="手机号 / 昵称 / openid / unionid" />
+          </div>
+          <div class="field">
+            <label>状态</label>
+            <select id="fStatus">
+              <option value="">全部状态</option>
+              <option value="active">正常</option>
+              <option value="disabled">已禁用</option>
+            </select>
+          </div>
+          <div class="field">
+            <label>平台</label>
+            <select id="fPlatform">
+              <option value="">全部平台</option>
+              <option value="miniapp">小程序</option>
+              <option value="h5">公众号 H5</option>
+              <option value="app">App</option>
+            </select>
+          </div>
+          <div class="field">
+            <label>注册起</label>
+            <input type="date" id="fFromDate" />
+          </div>
+          <div class="field">
+            <label>注册止</label>
+            <input type="date" id="fToDate" />
+          </div>
+          <button class="btn btn-primary btn-sm" id="btnSearch">查询</button>
+          <button class="btn btn-secondary btn-sm" id="btnReset">重置</button>
+          <div class="spacer"></div>
+          <div style="font-size:.8rem;color:#94a3b8;" id="listHint"></div>
+        </div>
+
+        <div class="table-wrapper">
+          <table>
+            <thead>
+              <tr>
+                <th>用户</th>
+                <th style="width:130px;">手机号</th>
+                <th style="width:90px;">平台</th>
+                <th style="width:90px;">状态</th>
+                <th style="width:160px;">最近登录</th>
+                <th style="width:160px;">注册时间</th>
+                <th>备注</th>
+                <th style="width:210px;">操作</th>
+              </tr>
+            </thead>
+            <tbody id="wxTbody">
+              <tr><td colspan="8" class="wx-empty">加载中…</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <div class="wx-pager">
+          <span id="pgInfo">共 0 条</span>
+          <button id="pgPrev" disabled>上一页</button>
+          <button id="pgNext" disabled>下一页</button>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <!-- 用户详情 -->
+  <div class="wx-modal-backdrop" id="detailModal">
+    <div class="wx-modal">
+      <div class="wx-modal-head">
+        <h3 id="detailTitle">用户详情</h3>
+        <button class="wx-modal-close" data-close="detailModal">✕</button>
+      </div>
+      <div class="wx-modal-body">
+        <div class="wx-summary" id="detailSummary"></div>
+        <div class="wx-userinfo" id="detailUser"></div>
+        <div class="wx-tabs" id="detailTabs">
+          <button data-tab="appointments" class="active">预约记录</button>
+          <button data-tab="orders">票务订单</button>
+          <button data-tab="tickets">电子票</button>
+        </div>
+        <div class="wx-tabpane active" id="tabAppointments"></div>
+        <div class="wx-tabpane" id="tabOrders"></div>
+        <div class="wx-tabpane" id="tabTickets"></div>
+      </div>
+      <div class="wx-modal-foot">
+        <button class="btn btn-secondary btn-sm" data-close="detailModal">关闭</button>
+        <button class="btn btn-secondary btn-sm" id="btnEditRemark">编辑备注</button>
+        <button class="btn btn-primary btn-sm" id="btnToggleStatus">禁用用户</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 备注编辑 -->
+  <div class="wx-modal-backdrop" id="remarkModal">
+    <div class="wx-modal" style="max-width:520px;">
+      <div class="wx-modal-head">
+        <h3>编辑内部备注</h3>
+        <button class="wx-modal-close" data-close="remarkModal">✕</button>
+      </div>
+      <div class="wx-modal-body">
+        <textarea id="remarkInput" rows="4" maxlength="200" style="width:100%;box-sizing:border-box;padding:10px 12px;border:1px solid #d1d5db;border-radius:8px;font-size:.88rem;resize:vertical;" placeholder="仅后台可见，最多 200 字"></textarea>
+      </div>
+      <div class="wx-modal-foot">
+        <button class="btn btn-secondary btn-sm" data-close="remarkModal">取消</button>
+        <button class="btn btn-primary btn-sm" id="btnSaveRemark">保存</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="../js/year-lite.js?v=20261126a"></script>
+  <script src="../js/api-config.js?v=20261126a"></script>
+  <script src="../js/api-request.js?v=20261126a"></script>
+  <script src="../js/admin-global-search.js?v=20261126a"></script>
+  <script src="../js/app.js?v=20261127a"></script>
+  <script src="../js/admin-pages/wx-users.js?v=20261128a"></script>
+</body>
+</html>

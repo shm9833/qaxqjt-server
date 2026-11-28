@@ -1,14 +1,12 @@
 /* ==========================================================================
- * js/site-assets.js —— 站点图片位投放层（v20260929a）
+ * js/site-assets.js —— 站点图片位投放层（v20261126a）
  * 数据来源：GET /v1/site-assets/public（无鉴权，返回 {map:{key:url}}）
  * 用法：元素上加 data-asset-key="site.xxx"（<img>）或 data-asset-key-bg="site.xxx"（背景图容器）
  * 原则：无投放值或接口失败时保留页面默认图；favicon 用 key=site.global.favicon。
+ * 缓存：不做本地缓存，每次带时间戳拉取，确保后台修改文案/图片后立即生效。
  * ========================================================================== */
 (function (global) {
   'use strict';
-
-  var CACHE_KEY = 'qaxqjt_site_assets_v1';
-  var CACHE_TTL = 5 * 60 * 1000; // 5 分钟
 
   function apiBase() {
     if (global.__QAXQJT_API_BASE__ && typeof global.__QAXQJT_API_BASE__ === 'string') {
@@ -23,21 +21,12 @@
   }
 
   function fetchMap() {
-    try {
-      var raw = global.sessionStorage && global.sessionStorage.getItem(CACHE_KEY);
-      if (raw) {
-        var c = JSON.parse(raw);
-        if (c && c.t && (Date.now() - c.t) < CACHE_TTL && c.map) return Promise.resolve(c.map);
-      }
-    } catch (_) {}
-    var url = apiBase() + '/v1/site-assets/public';
-    return fetch(url, { credentials: 'omit' }).then(function (r) {
+    var url = apiBase() + '/v1/site-assets/public?t=' + Date.now();
+    return fetch(url, { credentials: 'omit', cache: 'no-store' }).then(function (r) {
       if (!r.ok) throw new Error('http-' + r.status);
       return r.json();
     }).then(function (j) {
-      var map = (j && j.data && j.data.map) || (j && j.map) || {};
-      try { global.sessionStorage && global.sessionStorage.setItem(CACHE_KEY, JSON.stringify({ t: Date.now(), map: map })); } catch (_) {}
-      return map;
+      return (j && j.data && j.data.map) || (j && j.map) || {};
     }).catch(function () { return {}; });
   }
 
@@ -77,6 +66,20 @@
       var tv = map[txts[k].getAttribute('data-asset-text')];
       if (tv) txts[k].textContent = tv;
     }
+    // 5) [data-asset-html] 富文本位（后台官网内容-页面文案编辑的 HTML 块，如 site.text.home_advantages）
+    //    仅非空投放值生效；空值/无值保留页面默认标记
+    var htm = document.querySelectorAll('[data-asset-html]');
+    for (var h = 0; h < htm.length; h++) {
+      var hv = map[htm[h].getAttribute('data-asset-html')];
+      if (hv) {
+        htm[h].innerHTML = hv;
+        // 剥除后台模板自带的分页标记属性（仅管理端语义，避免前台组件误消费）
+        var pg = htm[h].querySelectorAll('[data-paginate],[data-page-size]');
+        for (var p = 0; p < pg.length; p++) {
+          try { pg[p].removeAttribute('data-paginate'); pg[p].removeAttribute('data-page-size'); } catch (_pe) {}
+        }
+      }
+    }
   }
 
   function boot() { fetchMap().then(applyMap); }
@@ -88,7 +91,15 @@
   }
 
   global.QAXSiteAssets = {
-    refresh: function () { try { global.sessionStorage && global.sessionStorage.removeItem(CACHE_KEY); } catch (_) {} return fetchMap().then(applyMap); },
+    refresh: function () { return fetchMap().then(applyMap); },
     getMap: fetchMap
   };
+
+  // 后台发布站点素材/文案后，实时事件驱动重新拉取，1 秒内完成替换
+  global.addEventListener('qax:realtime', function (e) {
+    var d = e && e.detail;
+    if (!d) return;
+    if (d.domain !== 'content' && d.domain !== 'config') return;
+    fetchMap().then(applyMap);
+  });
 })(window);

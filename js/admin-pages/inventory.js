@@ -1396,6 +1396,8 @@ window.__invApi = (function(){
       var view = tr.querySelector('.admin-table-actions .__inv-view'); if(view){ view.onclick = function(){ openView(id); }; }
       var repair = tr.querySelector('.admin-table-actions .__inv-repair'); if(repair){ repair.onclick = function(){ doRepair(id); }; }
       var scrap = tr.querySelector('.admin-table-actions .__inv-scrap'); if(scrap){ scrap.onclick = function(){ doScrap(id); }; }
+      /* v20261104: onclick 属性赋值兜底机制不可见，显式打标避免 详情/编辑/删除 首击被误吞 */
+      tr.querySelectorAll('.admin-table-actions button, .admin-table-actions .btn').forEach(function(b){ b.__bindDone = 1; b.__superPatchBound = 1; });
     });
   }
 

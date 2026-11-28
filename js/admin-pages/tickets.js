@@ -1,0 +1,956 @@
+/* tickets.js -- 演出票务管理
+ * 场馆信息 → 演出（庙会/商业/公益）→ 场次票种与票池座位 → 订单 → 验票核销 → 票务收入对账
+ * 依赖：api-config.js（QAXQJT_API_CONFIG），会话存于 localStorage.qaxqjt_admin_session
+ */
+(function () {
+  'use strict';
+
+  var ADMIN_STORAGE_KEY = 'qaxqjt_admin_session';
+  var LOGOUT_BLACKLIST_KEY = 'qaxqjt_admin_logout_blacklist';
+
+  // ---------------------------------------------------------------- 会话与角色
+  var currentSession = null;
+  try { currentSession = JSON.parse(localStorage.getItem(ADMIN_STORAGE_KEY) || 'null'); } catch (e) {}
+  if (!currentSession || !currentSession.expiresAt || Date.now() > currentSession.expiresAt) {
+    try { window.location.replace('login.html'); } catch (e) {}
+    return;
+  }
+  function roleLevel(role) {
+    var map = { super_admin: 999, admin: 999, ops: 800, director: 700, finance_checker: 600, finance_maker: 550, finance_cashier: 520, finance_view: 510, finance_admin: 500, finance: 500, staff: 100, employee: 100 };
+    return map[role] || 100;
+  }
+  var userLevel = roleLevel(currentSession.role);
+  var roleCode = currentSession.role || '';
+  var canWrite = ['super_admin', 'ops', 'director'].indexOf(roleCode) >= 0;
+  // 检票员（staff）只能使用核销台，其余角色按后端 READ_ROLES 放开只读视图
+  var isStaffOnly = roleCode === 'staff' || roleCode === 'employee';
+  if (isStaffOnly) {
+    try {
+      document.querySelectorAll('.tk-tab').forEach(function (b) {
+        if (b.getAttribute('data-tab') !== 'checkin') b.style.display = 'none';
+      });
+    } catch (e) {}
+  }
+
+  try {
+    document.querySelectorAll('.admin-menu-item[data-role-level]').forEach(function (el) {
+      var need = parseInt(el.getAttribute('data-role-level'), 10) || 100;
+      if (userLevel < need) el.style.display = 'none';
+    });
+  } catch (e) {}
+
+  // ---------------------------------------------------------------- 顶栏行为
+  function initUserInfo() {
+    var name = currentSession.name || '管理员';
+    var roleName = currentSession.roleName || '管理员';
+    var username = currentSession.username || 'a';
+    var initial = name.charAt(0) || username.charAt(0).toUpperCase();
+    var avatar = document.getElementById('userAvatar'); if (avatar) avatar.textContent = initial;
+    function setT(id, v) { var el = document.getElementById(id); if (el) el.textContent = v; }
+    setT('userName', name); setT('userRole', roleName); setT('dhName', name);
+  }
+  initUserInfo();
+
+  var userDropdown = document.getElementById('userDropdown');
+  var userToggle = document.getElementById('userToggle');
+  if (userToggle) userToggle.addEventListener('click', function (e) { e.stopPropagation(); userDropdown.classList.toggle('open'); });
+  document.addEventListener('click', function (e) { if (userDropdown && !userDropdown.contains(e.target)) userDropdown.classList.remove('open'); });
+
+  function logout() {
+    if (!window.confirm('确定要退出登录吗？')) return;
+    try {
+      var curSessId = currentSession.id || null;
+      if (curSessId) {
+        var blackList = [];
+        try { blackList = JSON.parse(localStorage.getItem(LOGOUT_BLACKLIST_KEY) || '[]'); } catch (_) {}
+        blackList.push({ id: curSessId, ts: Date.now() });
+        if (blackList.length > 100) blackList = blackList.slice(-100);
+        try { localStorage.setItem(LOGOUT_BLACKLIST_KEY, JSON.stringify(blackList)); } catch (_) {}
+      }
+    } catch (_) {}
+    localStorage.removeItem(ADMIN_STORAGE_KEY);
+    try { window.location.replace('login.html'); } catch (_) {}
+  }
+  var l1 = document.getElementById('logoutBtnSidebar'); if (l1) l1.addEventListener('click', logout);
+  var l2 = document.getElementById('logoutBtnDropdown'); if (l2) l2.addEventListener('click', logout);
+
+  var sidebar = document.getElementById('adminSidebar');
+  var overlay = document.getElementById('sidebarOverlay');
+  var toggle = document.getElementById('sidebarToggle');
+  if (toggle) toggle.addEventListener('click', function () {
+    if (sidebar.classList.contains('mobile-open')) { sidebar.classList.remove('mobile-open'); overlay.classList.remove('active'); }
+    else { sidebar.classList.add('mobile-open'); overlay.classList.add('active'); }
+  });
+  if (overlay) overlay.addEventListener('click', function () { sidebar.classList.remove('mobile-open'); overlay.classList.remove('active'); });
+  window.toggleFullscreen = function () {
+    if (!document.fullscreenElement) { document.documentElement.requestFullscreen && document.documentElement.requestFullscreen(); }
+    else { document.exitFullscreen && document.exitFullscreen(); }
+  };
+
+  // ---------------------------------------------------------------- Toast
+  var toastTimer = null;
+  window.showToast = function (msg, type) {
+    var t = document.getElementById('lcToast');
+    if (!t) { window.alert(msg); return; }
+    t.textContent = msg;
+    t.className = 'lc-toast ' + (type || 'info');
+    t.style.display = 'block';
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(function () { t.style.display = 'none'; }, 2800);
+  };
+  function toast(msg, type) { window.showToast(msg, type); }
+
+  // ---------------------------------------------------------------- API
+  function apiUrl(path) {
+    if (window.QAXQJT_API_CONFIG && typeof QAXQJT_API_CONFIG.resolveUrl === 'function') return QAXQJT_API_CONFIG.resolveUrl(path);
+    return path;
+  }
+  function getToken() {
+    if (window.QAXQJT_API_CONFIG && typeof QAXQJT_API_CONFIG.getAccessToken === 'function') return QAXQJT_API_CONFIG.getAccessToken();
+    return currentSession.accessToken || currentSession.token || '';
+  }
+  function api(method, path, body) {
+    return fetch(apiUrl(path), {
+      method: method,
+      headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + getToken() },
+      body: body ? JSON.stringify(body) : undefined
+    }).then(function (r) {
+      if (r.status === 401) { try { window.location.replace('login.html'); } catch (_) {} throw new Error('登录已过期'); }
+      return r.json().then(function (j) {
+        if (!j.ok) { var e = new Error((j.error && j.error.message) || '请求失败'); e.code = j.error && j.error.code; throw e; }
+        return j;
+      });
+    });
+  }
+
+  // ---------------------------------------------------------------- 展示辅助
+  function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
+  function fmtTime(s) { if (!s) return '—'; var d = new Date(s); return isNaN(d) ? '—' : d.toLocaleString('zh-CN', { hour12: false }); }
+  function money(v) { return Number(v || 0).toFixed(2); }
+  var TYPE_LABEL = { temple_fair: '庙会演出', commercial: '商业演出', public_welfare: '公益性演出' };
+  var EVENT_STATUS = { draft: '草稿', published: '已发布', closed: '已关闭' };
+  var SESSION_STATUS = { onsale: '售票中', closed: '已停售', cancelled: '已取消', finished: '已结束' };
+  var ORDER_STATUS = { pending_payment: '待支付', paid: '已支付', issued: '已出票', checked_in: '已核销', cancelled: '已取消', expired: '已过期', refunded: '已退款' };
+  var ENTRY_LABEL = { ticket_sale: '售票收入', ticket_refund: '退票冲减', commission: '平台手续费' };
+
+  function badge(text, tone) { return '<span class="tk-badge ' + (tone || 'gray') + '">' + esc(text) + '</span>'; }
+  function statusTone(status) {
+    if (status === 'issued' || status === 'checked_in' || status === 'published' || status === 'onsale') return 'green';
+    if (status === 'pending_payment' || status === 'draft') return 'orange';
+    if (status === 'cancelled' || status === 'expired' || status === 'closed' || status === 'refunded') return 'gray';
+    return 'blue';
+  }
+
+  var state = { venues: [], events: [], sessions: [], orderPage: 1, orderPageSize: 20, orderTotal: 0, orders: [], period: '' };
+
+  // ---------------------------------------------------------------- Tab
+  document.querySelectorAll('.tk-tab').forEach(function (btn) {
+    btn.addEventListener('click', function () {
+      var tab = btn.getAttribute('data-tab');
+      document.querySelectorAll('.tk-tab').forEach(function (b) { b.classList.toggle('active', b === btn); });
+      document.querySelectorAll('.tk-panel').forEach(function (p) { p.classList.toggle('active', p.id === 'panel-' + tab); });
+      if (tab === 'orders') loadOrders(1);
+      if (tab === 'checkin') loadCheckinLogs();
+      if (tab === 'finance') loadFinance();
+    });
+  });
+
+  // ---------------------------------------------------------------- 场馆
+  function loadVenues() {
+    return api('GET', '/v1/ticket/venues').then(function (j) {
+      state.venues = j.data || [];
+      renderVenues();
+      fillVenueSelects();
+    }).catch(function (e) { toast('场馆加载失败：' + e.message, 'error'); });
+  }
+  function renderVenues() {
+    var tb = document.getElementById('venueTbody');
+    if (!tb) return;
+    if (!state.venues.length) { tb.innerHTML = '<tr><td colspan="6" class="lc-empty">暂无场馆，请先新增场馆</td></tr>'; return; }
+    tb.innerHTML = state.venues.map(function (v) {
+      return '<tr>' +
+        '<td>' + esc(v.name) + '</td>' +
+        '<td>' + esc([v.province, v.city, v.district, v.address].filter(Boolean).join(' ')) + '</td>' +
+        '<td>' + esc(v.contactName || '—') + ' / ' + esc(v.contactPhone || '—') + '</td>' +
+        '<td>' + esc(v.capacity || 0) + '</td>' +
+        '<td>' + badge(v.status === 'active' ? '启用' : '停用', v.status === 'active' ? 'green' : 'gray') + '</td>' +
+        '<td><button class="btn btn-secondary btn-sm" data-venue-edit="' + esc(v.id) + '">编辑</button></td>' +
+        '</tr>';
+    }).join('');
+    tb.querySelectorAll('[data-venue-edit]').forEach(function (btn) {
+      btn.addEventListener('click', function () { openVenueModal(btn.getAttribute('data-venue-edit')); });
+    });
+  }
+  function fillVenueSelects() {
+    var sel = document.getElementById('sVenue');
+    if (!sel) return;
+    sel.innerHTML = '<option value="">（不指定场馆）</option>' + state.venues.map(function (v) {
+      return '<option value="' + esc(v.id) + '">' + esc(v.name) + '</option>';
+    }).join('');
+  }
+  function openVenueModal(id) {
+    var v = null;
+    for (var i = 0; i < state.venues.length; i += 1) if (state.venues[i].id === id) v = state.venues[i];
+    document.getElementById('venueModalTitle').textContent = v ? '编辑场馆' : '新增场馆';
+    document.getElementById('vId').value = v ? v.id : '';
+    document.getElementById('vName').value = v ? v.name || '' : '';
+    document.getElementById('vProvince').value = v ? v.province || '甘肃省' : '甘肃省';
+    document.getElementById('vCity').value = v ? v.city || '天水市' : '天水市';
+    document.getElementById('vDistrict').value = v ? v.district || '秦安县' : '秦安县';
+    document.getElementById('vAddress').value = v ? v.address || '' : '';
+    document.getElementById('vContactName').value = v ? v.contactName || '' : '';
+    document.getElementById('vContactPhone').value = v ? v.contactPhone || '' : '';
+    document.getElementById('vCapacity').value = v ? v.capacity || 0 : 0;
+    document.getElementById('vLat').value = v ? v.latitude || '' : '';
+    document.getElementById('vLng').value = v ? v.longitude || '' : '';
+    document.getElementById('vArrival').value = v ? v.arrivalGuide || '' : '';
+    document.getElementById('vFacilities').value = (v && Array.isArray(v.facilities) ? v.facilities : []).map(function (f) { return f.name + '|' + (f.desc || ''); }).join('\n');
+    document.getElementById('vTransport').value = (v && Array.isArray(v.transport) ? v.transport : []).map(function (t) { return (t.type || '') + '|' + t.line + '|' + (t.tip || ''); }).join('\n');
+    document.getElementById('vErr').style.display = 'none';
+    openModal('venueModal');
+  }
+  function parseLines(text) {
+    return String(text || '').split('\n').map(function (s) { return s.trim(); }).filter(Boolean);
+  }
+  function submitVenue() {
+    var errEl = document.getElementById('vErr');
+    function showErr(msg) { errEl.textContent = msg; errEl.style.display = 'block'; }
+    var name = document.getElementById('vName').value.trim();
+    var address = document.getElementById('vAddress').value.trim();
+    if (!name) return showErr('请填写场馆名称');
+    if (!address) return showErr('请填写详细地址');
+    var body = {
+      name: name,
+      province: document.getElementById('vProvince').value.trim(),
+      city: document.getElementById('vCity').value.trim(),
+      district: document.getElementById('vDistrict').value.trim(),
+      address: address,
+      contactName: document.getElementById('vContactName').value.trim(),
+      contactPhone: document.getElementById('vContactPhone').value.trim(),
+      capacity: Number(document.getElementById('vCapacity').value) || 0,
+      arrivalGuide: document.getElementById('vArrival').value.trim(),
+      facilities: parseLines(document.getElementById('vFacilities').value).map(function (line) {
+        var p = line.split('|');
+        return { name: p[0], desc: p[1] || '' };
+      }),
+      transport: parseLines(document.getElementById('vTransport').value).map(function (line) {
+        var p = line.split('|');
+        return { type: p[0] || '', line: p[1] || p[0], tip: p[2] || '' };
+      })
+    };
+    var lat = document.getElementById('vLat').value.trim();
+    var lng = document.getElementById('vLng').value.trim();
+    if (lat !== '') body.latitude = Number(lat);
+    if (lng !== '') body.longitude = Number(lng);
+    var id = document.getElementById('vId').value;
+    if (id) body.id = id;
+    var btn = document.getElementById('btnVenueSave');
+    btn.disabled = true;
+    api('POST', '/v1/ticket/venues', body).then(function () {
+      toast(id ? '场馆已更新' : '场馆已创建', 'success');
+      closeModal('venueModal');
+      loadVenues();
+    }).catch(function (e) { showErr(e.message); }).then(function () { btn.disabled = false; });
+  }
+
+  // ---------------------------------------------------------------- 演出
+  function loadEvents() {
+    var type = document.getElementById('evType').value;
+    var status = document.getElementById('evStatus').value;
+    var qs = [];
+    if (type) qs.push('type=' + encodeURIComponent(type));
+    if (status) qs.push('status=' + encodeURIComponent(status));
+    return api('GET', '/v1/ticket/events' + (qs.length ? '?' + qs.join('&') : '')).then(function (j) {
+      state.events = j.data || [];
+      renderEvents();
+      loadSessions();
+      fillEventSelects();
+    }).catch(function (e) { toast('演出加载失败：' + e.message, 'error'); });
+  }
+  function renderEvents() {
+    var tb = document.getElementById('evTbody');
+    if (!tb) return;
+    if (!state.events.length) { tb.innerHTML = '<tr><td colspan="7" class="lc-empty">暂无演出，请新建演出</td></tr>'; return; }
+    tb.innerHTML = state.events.map(function (ev) {
+      var published = ev.status === 'published';
+      var ops = '<button class="btn btn-secondary btn-sm" data-ev-edit="' + esc(ev.id) + '">编辑</button> ';
+      ops += '<button class="btn btn-secondary btn-sm" data-ev-session="' + esc(ev.id) + '">建场次</button> ';
+      if (canWrite) {
+        ops += published
+          ? '<button class="btn btn-secondary btn-sm" data-ev-status="' + esc(ev.id) + '" data-to="closed">下架</button>'
+          : '<button class="btn btn-primary btn-sm" data-ev-status="' + esc(ev.id) + '" data-to="published">发布</button>';
+      }
+      return '<tr>' +
+        '<td>' + esc(ev.title) + (ev.subtitle ? '<div class="tk-sub">' + esc(ev.subtitle) + '</div>' : '') + '</td>' +
+        '<td>' + badge(TYPE_LABEL[ev.type] || ev.type, ev.type === 'public_welfare' ? 'green' : ev.type === 'temple_fair' ? 'orange' : 'blue') + '</td>' +
+        '<td>' + (ev.freeFlag ? badge('免费', 'green') : (ev.minPrice == null ? '—' : money(ev.minPrice) + ' 起')) + '</td>' +
+        '<td>' + (ev.identityRequired ? badge('实名', 'orange') : '—') + '</td>' +
+        '<td>' + badge(EVENT_STATUS[ev.status] || ev.status, statusTone(ev.status)) + '</td>' +
+        '<td>' + ((ev.sessions || []).length) + '</td>' +
+        '<td>' + ops + '</td>' +
+        '</tr>';
+    }).join('');
+    tb.querySelectorAll('[data-ev-status]').forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        var to = btn.getAttribute('data-to');
+        if (!window.confirm(to === 'published' ? '确认发布该演出？发布后小程序可见并可预约' : '确认下架该演出？下架后小程序不再展示')) return;
+        api('POST', '/v1/ticket/events/' + btn.getAttribute('data-ev-status') + '/status', { status: to })
+          .then(function () { toast('状态已更新', 'success'); loadEvents(); })
+          .catch(function (e) { toast(e.message, 'error'); });
+      });
+    });
+    tb.querySelectorAll('[data-ev-session]').forEach(function (btn) {
+      btn.addEventListener('click', function () { openSessionModal(btn.getAttribute('data-ev-session')); });
+    });
+    tb.querySelectorAll('[data-ev-edit]').forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        var id = btn.getAttribute('data-ev-edit');
+        var ev = null;
+        state.events.forEach(function (x) { if (x.id === id) ev = x; });
+        openEventModal(ev);
+      });
+    });
+  }
+  function fillEventSelects() {
+    var sel = document.getElementById('sEvent');
+    if (!sel) return;
+    sel.innerHTML = '<option value="">请选择演出</option>' + state.events.map(function (ev) {
+      return '<option value="' + esc(ev.id) + '">' + esc(ev.title) + '（' + esc(TYPE_LABEL[ev.type] || ev.type) + '）</option>';
+    }).join('');
+  }
+  var editingEventId = null;
+  function openEventModal(ev) {
+    var editing = !!(ev && ev.id);
+    editingEventId = editing ? ev.id : null;
+    var titleEl = document.getElementById('eventModalTitle');
+    if (titleEl) titleEl.textContent = editing ? '编辑演出信息' : '新建演出';
+    var saveEl = document.getElementById('btnEventSave');
+    if (saveEl) saveEl.textContent = editing ? '保存修改' : '创建演出';
+    document.getElementById('eType').value = editing && ev.type ? ev.type : 'temple_fair';
+    document.getElementById('eTitle').value = editing ? (ev.title || '') : '';
+    document.getElementById('eSubtitle').value = editing ? (ev.subtitle || '') : '';
+    document.getElementById('eOrganizer').value = editing ? (ev.organizer || '') : '秦安县秦剧团文化演出有限公司';
+    document.getElementById('eContact').value = editing ? (ev.contactPhone || '') : '';
+    document.getElementById('eFeeRate').value = editing ? (ev.feeRate == null ? '0.006' : String(ev.feeRate)) : '0.006';
+    document.getElementById('eSplitRate').value = editing ? (ev.splitRate == null ? '0.9' : String(ev.splitRate)) : '0.9';
+    document.getElementById('eDesc').value = editing ? (ev.description || '') : '';
+    document.getElementById('eFree').checked = editing ? !!ev.freeFlag : false;
+    document.getElementById('eIdentity').checked = editing ? !!ev.identityRequired : false;
+    document.getElementById('eStatus').value = editing ? (ev.status || 'draft') : 'draft';
+    document.getElementById('eErr').style.display = 'none';
+    openModal('eventModal');
+  }
+  function submitEvent() {
+    var errEl = document.getElementById('eErr');
+    function showErr(msg) { errEl.textContent = msg; errEl.style.display = 'block'; }
+    var title = document.getElementById('eTitle').value.trim();
+    if (!title) return showErr('请填写演出名称');
+    var type = document.getElementById('eType').value;
+    var freeEl = document.getElementById('eFree');
+    var identityEl = document.getElementById('eIdentity');
+    if (type === 'public_welfare') { freeEl.checked = true; identityEl.checked = true; }
+    var body = {
+      type: type,
+      title: title,
+      subtitle: document.getElementById('eSubtitle').value.trim(),
+      organizer: document.getElementById('eOrganizer').value.trim(),
+      contactPhone: document.getElementById('eContact').value.trim(),
+      description: document.getElementById('eDesc').value.trim(),
+      freeFlag: freeEl.checked,
+      identityRequired: identityEl.checked,
+      feeRate: Number(document.getElementById('eFeeRate').value) || 0,
+      splitRate: Number(document.getElementById('eSplitRate').value) || 0,
+      status: document.getElementById('eStatus').value
+    };
+    var btn = document.getElementById('btnEventSave');
+    btn.disabled = true;
+    var path = editingEventId ? ('/v1/ticket/events/' + editingEventId) : '/v1/ticket/events';
+    api('POST', path, body).then(function () {
+      toast(editingEventId ? '演出信息已保存' : '演出已创建', 'success');
+      closeModal('eventModal');
+      loadEvents();
+    }).catch(function (e) { showErr(e.message); }).then(function () { btn.disabled = false; });
+  }
+
+  // ---------------------------------------------------------------- 场次与票种
+  function loadSessions() {
+    return api('GET', '/v1/ticket/sessions').then(function (j) {
+      state.sessions = j.data || [];
+      renderSessions();
+    }).catch(function (e) { toast('场次加载失败：' + e.message, 'error'); });
+  }
+  function eventTitleOf(id) {
+    for (var i = 0; i < state.events.length; i += 1) if (state.events[i].id === id) return state.events[i].title;
+    return id;
+  }
+  function renderSessions() {
+    var tb = document.getElementById('ssTbody');
+    if (!tb) return;
+    if (!state.sessions.length) { tb.innerHTML = '<tr><td colspan="7" class="lc-empty">暂无场次，请先新建场次</td></tr>'; return; }
+    tb.innerHTML = state.sessions.map(function (s) {
+      var types = (s.ticketTypes || []).map(function (t) {
+        return '<div class="tk-sub">' + esc(t.name) + ' ¥' + money(t.price) + ' 余 ' + t.remaining + '/' + t.inventory + '</div>';
+      }).join('');
+      var ops = '<button class="btn btn-secondary btn-sm" data-seatmap="' + esc(s.id) + '">票池</button> ';
+      if (canWrite) {
+        ops += '<button class="btn btn-secondary btn-sm" data-ss-edit="' + esc(s.id) + '">编辑</button> ';
+        ops += s.status === 'onsale'
+          ? '<button class="btn btn-secondary btn-sm" data-ss-status="' + esc(s.id) + '" data-to="closed">停售</button>'
+          : '<button class="btn btn-primary btn-sm" data-ss-status="' + esc(s.id) + '" data-to="onsale">开售</button>';
+      }
+      return '<tr>' +
+        '<td>' + esc(s.sessionNo) + '</td>' +
+        '<td>' + esc(eventTitleOf(s.eventId)) + '</td>' +
+        '<td>' + fmtTime(s.startAt) + '<div class="tk-sub">至 ' + fmtTime(s.endAt) + '</div></td>' +
+        '<td>' + badge(SESSION_STATUS[s.status] || s.status, statusTone(s.status)) + '</td>' +
+        '<td>' + s.totalSeats + ' / 售 ' + s.soldSeats + ' / 锁 ' + s.heldSeats + '</td>' +
+        '<td>' + (types || '—') + '</td>' +
+        '<td>' + ops + '</td>' +
+        '</tr>';
+    }).join('');
+    tb.querySelectorAll('[data-ss-status]').forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        var to = btn.getAttribute('data-to');
+        api('POST', '/v1/ticket/sessions/' + btn.getAttribute('data-ss-status') + '/status', { status: to })
+          .then(function () { toast(to === 'onsale' ? '场次已开售' : '场次已停售', 'success'); loadSessions(); })
+          .catch(function (e) { toast(e.message, 'error'); });
+      });
+    });
+    tb.querySelectorAll('[data-seatmap]').forEach(function (btn) {
+      btn.addEventListener('click', function () { openSeatMap(btn.getAttribute('data-seatmap')); });
+    });
+    tb.querySelectorAll('[data-ss-edit]').forEach(function (btn) {
+      btn.addEventListener('click', function () { openSessionEditModal(btn.getAttribute('data-ss-edit')); });
+    });
+  }
+
+  var typeRowSeq = 0;
+  function typeRowHtml(t) {
+    typeRowSeq += 1;
+    var id = 'tt' + typeRowSeq;
+    t = t || {};
+    return '<div class="tk-type-row" id="' + id + '">' +
+      '<input class="tk-input" data-f="name" placeholder="票种名称，如 A区甲等票" value="' + esc(t.name || '') + '" />' +
+      '<input class="tk-input" data-f="price" type="number" min="0" step="0.01" placeholder="单价" value="' + (t.price == null ? '' : t.price) + '" />' +
+      '<input class="tk-input" data-f="rows" type="number" min="1" max="60" placeholder="排数" value="' + (t.rows || 4) + '" />' +
+      '<input class="tk-input" data-f="perRow" type="number" min="1" max="60" placeholder="每排座位" value="' + (t.perRow || 10) + '" />' +
+      '<input class="tk-input" data-f="max" type="number" min="1" max="20" placeholder="单笔上限" value="' + (t.maxPerOrder || 6) + '" />' +
+      '<span class="tk-type-stock" data-stock>库存 0</span>' +
+      '<button type="button" class="btn btn-secondary btn-sm" data-del-type>删除</button>' +
+      '</div>';
+  }
+  function refreshTypeStock() {
+    var wrap = document.getElementById('sTypes');
+    if (!wrap) return;
+    wrap.querySelectorAll('.tk-type-row').forEach(function (row) {
+      var rows = Number(row.querySelector('[data-f="rows"]').value) || 0;
+      var perRow = Number(row.querySelector('[data-f="perRow"]').value) || 0;
+      var stock = row.querySelector('[data-stock]');
+      if (stock) stock.textContent = '库存 ' + (rows * perRow);
+    });
+  }
+  function bindTypeRows() {
+    var wrap = document.getElementById('sTypes');
+    if (!wrap) return;
+    wrap.addEventListener('input', function (e) {
+      if (e.target && e.target.getAttribute('data-f')) refreshTypeStock();
+    });
+    wrap.addEventListener('click', function (e) {
+      var del = e.target.closest ? e.target.closest('[data-del-type]') : null;
+      if (!del) return;
+      var rows = wrap.querySelectorAll('.tk-type-row');
+      if (rows.length <= 1) { toast('至少保留一个票种', 'info'); return; }
+      del.closest('.tk-type-row').remove();
+      refreshTypeStock();
+    });
+  }
+  function openSessionModal(eventId) {
+    document.getElementById('ssErr').style.display = 'none';
+    document.getElementById('sEvent').value = eventId || '';
+    document.getElementById('sVenue').value = '';
+    document.getElementById('sStatus').value = 'onsale';
+    document.getElementById('sRemark').value = '';
+    var start = new Date(Date.now() + 24 * 3600 * 1000);
+    start.setMinutes(0, 0, 0);
+    function local(d) {
+      var p = function (n) { return String(n).padStart(2, '0'); };
+      return d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate()) + 'T' + p(d.getHours()) + ':' + p(d.getMinutes());
+    }
+    document.getElementById('sStart').value = local(start);
+    document.getElementById('sEnd').value = local(new Date(start.getTime() + 2 * 3600 * 1000));
+    document.getElementById('sTypes').innerHTML = typeRowHtml({ name: 'A区甲等票', price: '', rows: 4, perRow: 10, maxPerOrder: 6 });
+    refreshTypeStock();
+    openModal('sessionModal');
+  }
+  function collectTicketTypes() {
+    var rows = [];
+    document.querySelectorAll('#sTypes .tk-type-row').forEach(function (row) {
+      var name = row.querySelector('[data-f="name"]').value.trim();
+      var price = row.querySelector('[data-f="price"]').value;
+      var rowsN = Number(row.querySelector('[data-f="rows"]').value) || 0;
+      var perRow = Number(row.querySelector('[data-f="perRow"]').value) || 0;
+      var max = Number(row.querySelector('[data-f="max"]').value) || 6;
+      rows.push({ name: name, price: price === '' ? 0 : Number(price), rows: rowsN, perRow: perRow, maxPerOrder: max });
+    });
+    return rows;
+  }
+  function submitSession() {
+    var errEl = document.getElementById('ssErr');
+    function showErr(msg) { errEl.textContent = msg; errEl.style.display = 'block'; }
+    var eventId = document.getElementById('sEvent').value;
+    if (!eventId) return showErr('请选择演出');
+    var startAt = document.getElementById('sStart').value;
+    var endAt = document.getElementById('sEnd').value;
+    if (!startAt || !endAt) return showErr('请填写场次起止时间');
+    if (new Date(endAt) <= new Date(startAt)) return showErr('结束时间必须晚于开始时间');
+    var types = collectTicketTypes();
+    for (var i = 0; i < types.length; i += 1) {
+      if (!types[i].name) return showErr('第 ' + (i + 1) + ' 个票种缺少名称');
+      if (types[i].rows < 1 || types[i].perRow < 1) return showErr('第 ' + (i + 1) + ' 个票种的排数/每排座位必须大于 0');
+    }
+    var letters = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ';
+    var layout = {
+      stage: '舞台',
+      areas: types.map(function (t, idx) {
+        return {
+          code: letters[idx] || String(idx + 1),
+          name: t.name,
+          ticketTypeName: t.name,
+          rows: Array.from({ length: t.rows }, function (_, r) { return { label: String(r + 1), count: t.perRow }; })
+        };
+      })
+    };
+    var body = {
+      eventId: eventId,
+      venueId: document.getElementById('sVenue').value || '',
+      startAt: startAt,
+      endAt: endAt,
+      status: document.getElementById('sStatus').value,
+      remark: document.getElementById('sRemark').value.trim(),
+      ticketTypes: types.map(function (t) {
+        return {
+          name: t.name,
+          price: t.price,
+          inventory: t.rows * t.perRow,
+          maxPerOrder: t.maxPerOrder,
+          minPerOrder: 1,
+          saleStatus: 'onsale'
+        };
+      }),
+      layout: layout
+    };
+    var btn = document.getElementById('btnSessionSave');
+    btn.disabled = true;
+    api('POST', '/v1/ticket/sessions', body).then(function () {
+      toast('场次与票池已创建', 'success');
+      closeModal('sessionModal');
+      loadEvents();
+    }).catch(function (e) { showErr(e.message); }).then(function () { btn.disabled = false; });
+  }
+
+  // ---------------------------------------------------------------- 编辑场次 / 票价
+  var editingSessionId = null;
+  var esTypeSeq = 0;
+  function toLocalInput(iso) {
+    var d = new Date(iso);
+    if (isNaN(d)) return '';
+    var p = function (n) { return String(n).padStart(2, '0'); };
+    return d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate()) + 'T' + p(d.getHours()) + ':' + p(d.getMinutes());
+  }
+  function esTypeRowHtml(t) {
+    esTypeSeq += 1;
+    t = t || {};
+    return '<div class="tk-type-row" id="est' + esTypeSeq + '" data-type-id="' + esc(t.id || '') + '" data-sold="' + (Number(t.sold) || 0) + '">' +
+      '<input class="tk-input" data-ef="name" placeholder="票种名称" value="' + esc(t.name || '') + '" />' +
+      '<input class="tk-input" data-ef="price" type="number" min="0" step="0.01" placeholder="单价" value="' + (t.price == null ? '' : t.price) + '" />' +
+      '<input class="tk-input" data-ef="inventory" type="number" min="0" placeholder="库存" value="' + (t.inventory == null ? '' : t.inventory) + '" />' +
+      '<input class="tk-input" data-ef="max" type="number" min="1" max="20" placeholder="单笔上限" value="' + (t.maxPerOrder || 6) + '" />' +
+      '<select class="tk-input" data-ef="saleStatus">' +
+      '<option value="onsale"' + (t.saleStatus === 'stopped' ? '' : ' selected') + '>在售</option>' +
+      '<option value="stopped"' + (t.saleStatus === 'stopped' ? ' selected' : '') + '>停售</option>' +
+      '</select>' +
+      '<span class="tk-type-stock">已售 ' + (Number(t.sold) || 0) + '</span>' +
+      '<button type="button" class="btn btn-secondary btn-sm" data-del-estype>删除</button>' +
+      '</div>';
+  }
+  function esAreaRowHtml(area, types) {
+    var opts = types.map(function (t) {
+      var selected = (area.ticketTypeId && area.ticketTypeId === t.id) ||
+        (!area.ticketTypeId && area.ticketTypeName && area.ticketTypeName === t.name);
+      return '<option value="' + esc(t.id) + '"' + (selected ? ' selected' : '') + '>' + esc(t.name) + ' ¥' + money(t.price) + '</option>';
+    }).join('');
+    return '<div class="tk-type-row" data-area-code="' + esc(area.code) + '" style="grid-template-columns:1.4fr 2fr;">' +
+      '<span class="tk-input" style="border:none;background:transparent;padding-left:0;">' +
+      esc(area.name || area.code) + '（' + esc(area.code) + '）</span>' +
+      '<select class="tk-input" data-ef="areaType">' + opts + '</select>' +
+      '</div>';
+  }
+  function renderEsAreas(areas, types) {
+    var wrap = document.getElementById('esAreas');
+    if (!wrap) return;
+    if (!areas.length) { wrap.innerHTML = '<div class="lc-empty">该场次暂无区域布局信息</div>'; return; }
+    wrap.innerHTML = areas.map(function (a) { return esAreaRowHtml(a, types); }).join('');
+  }
+  function openSessionEditModal(sessionId) {
+    var s = null;
+    for (var i = 0; i < state.sessions.length; i += 1) if (state.sessions[i].id === sessionId) s = state.sessions[i];
+    if (!s) return;
+    editingSessionId = s.id;
+    document.getElementById('esErr').style.display = 'none';
+    document.getElementById('sessionEditModalTitle').textContent = '编辑场次 · ' + (s.sessionNo || s.id);
+    document.getElementById('esEvent').value = eventTitleOf(s.eventId);
+    var venueSel = document.getElementById('esVenue');
+    venueSel.innerHTML = '<option value="">（不指定场馆）</option>' + state.venues.map(function (v) {
+      return '<option value="' + esc(v.id) + '">' + esc(v.name) + '</option>';
+    }).join('');
+    venueSel.value = s.venueId || '';
+    document.getElementById('esStatus').value = s.status || 'onsale';
+    document.getElementById('esStart').value = toLocalInput(s.startAt);
+    document.getElementById('esEnd').value = toLocalInput(s.endAt);
+    document.getElementById('esRemark').value = s.remark || '';
+    var types = s.ticketTypes || [];
+    document.getElementById('esTypes').innerHTML = types.length ? types.map(esTypeRowHtml).join('') : esTypeRowHtml({});
+    var areas = (s.layout && Array.isArray(s.layout.areas)) ? s.layout.areas : [];
+    if (!areas.length) {
+      // 旧场次可能没有布局快照，退化为从座位图推断区域
+      api('GET', '/v1/ticket/public/sessions/' + s.id + '/seats').then(function (j) {
+        var map = {};
+        ((j.data && j.data.seats) || []).forEach(function (seat) {
+          if (!map[seat.areaCode]) map[seat.areaCode] = { code: seat.areaCode, name: seat.areaName || seat.areaCode, ticketTypeId: seat.ticketTypeId };
+        });
+        renderEsAreas(Object.keys(map).map(function (k) { return map[k]; }), types);
+      }).catch(function () { renderEsAreas([], types); });
+    } else {
+      renderEsAreas(areas, types);
+    }
+    openModal('sessionEditModal');
+  }
+  function submitSessionEdit() {
+    var errEl = document.getElementById('esErr');
+    function showErr(msg) { errEl.textContent = msg; errEl.style.display = 'block'; }
+    errEl.style.display = 'none';
+    if (!editingSessionId) return showErr('场次信息缺失，请刷新后重试');
+    var startAt = document.getElementById('esStart').value;
+    var endAt = document.getElementById('esEnd').value;
+    if (!startAt || !endAt) return showErr('请填写场次起止时间');
+    if (new Date(endAt) <= new Date(startAt)) return showErr('结束时间必须晚于开始时间');
+    var types = [];
+    var bad = '';
+    document.querySelectorAll('#esTypes .tk-type-row').forEach(function (row) {
+      var name = row.querySelector('[data-ef="name"]').value.trim();
+      var price = row.querySelector('[data-ef="price"]').value;
+      var inv = row.querySelector('[data-ef="inventory"]').value;
+      var max = Number(row.querySelector('[data-ef="max"]').value) || 6;
+      var saleStatus = row.querySelector('[data-ef="saleStatus"]').value;
+      var sold = Number(row.getAttribute('data-sold')) || 0;
+      if (!name) bad = '票种名称不能为空';
+      else if (inv !== '' && Number(inv) < sold) bad = '「' + name + '」库存不能小于已售 ' + sold + ' 张';
+      else if (price !== '' && Number(price) < 0) bad = '「' + name + '」价格不合法';
+      types.push({
+        id: row.getAttribute('data-type-id') || '',
+        name: name,
+        price: price === '' ? 0 : Number(price),
+        inventory: inv === '' ? undefined : Number(inv),
+        maxPerOrder: max,
+        saleStatus: saleStatus
+      });
+    });
+    if (bad) return showErr(bad);
+    var areas = [];
+    document.querySelectorAll('#esAreas [data-area-code]').forEach(function (row) {
+      var sel = row.querySelector('[data-ef="areaType"]');
+      if (sel && sel.value) areas.push({ areaCode: row.getAttribute('data-area-code'), ticketTypeId: sel.value });
+    });
+    var btn = document.getElementById('btnSessionEditSave');
+    btn.disabled = true;
+    api('POST', '/v1/ticket/sessions/' + editingSessionId, {
+      venueId: document.getElementById('esVenue').value || '',
+      startAt: startAt,
+      endAt: endAt,
+      status: document.getElementById('esStatus').value,
+      remark: document.getElementById('esRemark').value.trim()
+    }).then(function () {
+      return api('POST', '/v1/ticket/sessions/' + editingSessionId + '/pricing', { ticketTypes: types, areas: areas });
+    }).then(function () {
+      toast('场次与票价已更新，小程序实时生效', 'success');
+      closeModal('sessionEditModal');
+      loadSessions();
+    }).catch(function (e) { showErr(e.message); }).then(function () { btn.disabled = false; });
+  }
+
+  // 票池座位图
+  function openSeatMap(sessionId) {
+    var body = document.getElementById('seatMapBody');
+    body.innerHTML = '<div class="lc-empty">加载中…</div>';
+    openModal('seatMapModal');
+    api('GET', '/v1/ticket/public/sessions/' + sessionId + '/seats').then(function (j) {
+      var d = j.data || {};
+      var seats = d.seats || [];
+      var stats = d.stats || {};
+      var areaMap = {};
+      seats.forEach(function (s) {
+        var a = areaMap[s.areaCode] || (areaMap[s.areaCode] = { name: s.areaName || s.areaCode, rows: {} });
+        (a.rows[s.row] = a.rows[s.row] || []).push(s);
+      });
+      var html = '<div class="tk-seat-stats">总 ' + (stats.total || 0) + ' 座 · 可售 ' + (stats.available || 0) +
+        ' · 锁定 ' + (stats.held || 0) + ' · 已售 ' + (stats.sold || 0) + ' · 停售 ' + (stats.blocked || 0) +
+        ' · 版本 v' + (d.version || 0) + '</div>';
+      Object.keys(areaMap).forEach(function (code) {
+        var area = areaMap[code];
+        html += '<div class="tk-area"><div class="tk-area-title">' + esc(area.name) + '</div>';
+        Object.keys(area.rows).sort(function (a, b) { return Number(a) - Number(b); }).forEach(function (row) {
+          html += '<div class="tk-seat-row"><span class="tk-row-label">' + esc(row) + '排</span>';
+          area.rows[row].forEach(function (s) {
+            html += '<span class="tk-seat ' + s.status + '" title="' + esc(s.label) + '（' + s.status + '）">' + esc(s.no) + '</span>';
+          });
+          html += '</div>';
+        });
+        html += '</div>';
+      });
+      body.innerHTML = html || '<div class="lc-empty">该场次暂无座位</div>';
+    }).catch(function (e) { body.innerHTML = '<div class="lc-empty">加载失败：' + esc(e.message) + '</div>'; });
+  }
+
+  // ---------------------------------------------------------------- 订单
+  function loadOrders(page) {
+    state.orderPage = page || 1;
+    var qs = ['page=' + state.orderPage, 'pageSize=' + state.orderPageSize];
+    var status = document.getElementById('oStatus').value;
+    var phone = document.getElementById('oPhone').value.trim();
+    if (status) qs.push('status=' + encodeURIComponent(status));
+    if (phone) qs.push('phone=' + encodeURIComponent(phone));
+    api('GET', '/v1/ticket/orders?' + qs.join('&')).then(function (j) {
+      state.orders = j.data || [];
+      state.orderTotal = (j.meta && j.meta.total) || state.orders.length;
+      renderOrders();
+    }).catch(function (e) { toast('订单加载失败：' + e.message, 'error'); });
+  }
+  function renderOrders() {
+    var tb = document.getElementById('orderTbody');
+    if (!tb) return;
+    if (!state.orders.length) { tb.innerHTML = '<tr><td colspan="9" class="lc-empty">暂无订单</td></tr>'; }
+    else {
+      tb.innerHTML = state.orders.map(function (o) {
+        var payLabel = o.paymentMethod === 'offline' ? '线下收款' : o.paymentMethod === 'wxpay' ? '微信支付' : '';
+        var actions = o.status === 'pending_payment'
+          ? '<button class="btn btn-primary btn-sm" data-order-confirm="' + esc(o.orderNo) + '">确认收款</button>' +
+            ' <button class="btn btn-secondary btn-sm" data-order-cancel="' + esc(o.orderNo) + '">取消</button>'
+          : '—';
+        return '<tr>' +
+          '<td>' + esc(o.orderNo) + '</td>' +
+          '<td>' + badge(TYPE_LABEL[o.orderType] || o.orderType, o.orderType === 'public_welfare' ? 'green' : o.orderType === 'temple_fair' ? 'orange' : 'blue') + '</td>' +
+          '<td>' + esc(o.customerName) + '<div class="tk-sub">' + esc(o.phone) + (o.idCardMasked ? ' · ' + esc(o.idCardMasked) : '') + '</div></td>' +
+          '<td>¥' + money(o.paidAmount) + '<div class="tk-sub">应付 ¥' + money(o.payableAmount) + '</div></td>' +
+          '<td>¥' + money(o.feeAmount) + '<div class="tk-sub">分成 ¥' + money(o.splitAmount) + '</div></td>' +
+          '<td>' + badge(ORDER_STATUS[o.status] || o.status, statusTone(o.status)) + (payLabel ? '<div class="tk-sub">' + payLabel + '</div>' : '') + '</td>' +
+          '<td>' + fmtTime(o.createdAt) + '</td>' +
+          '<td>' + fmtTime(o.paidAt) + '</td>' +
+          '<td>' + actions + '</td>' +
+          '</tr>';
+      }).join('');
+    }
+    var info = document.getElementById('orderPageInfo');
+    if (info) info.textContent = '第 ' + state.orderPage + ' 页 · 共 ' + state.orderTotal + ' 条';
+    var prev = document.getElementById('orderPrev'); if (prev) prev.disabled = state.orderPage <= 1;
+    var next = document.getElementById('orderNext');
+    if (next) next.disabled = state.orderPage * state.orderPageSize >= state.orderTotal;
+  }
+  function confirmOrderPayment(orderNo) {
+    if (!window.confirm('确认已收到订单 ' + orderNo + ' 的款项？确认后将立即出票。')) return;
+    api('POST', '/v1/ticket/orders/' + encodeURIComponent(orderNo) + '/confirm-payment', {}).then(function (j) {
+      var n = ((j.data && j.data.tickets) || []).length;
+      toast('已确认收款并出票 ' + n + ' 张', 'success');
+      loadOrders(state.orderPage);
+    }).catch(function (e) { toast('确认收款失败：' + e.message, 'error'); });
+  }
+  function cancelPendingOrder(orderNo) {
+    if (!window.confirm('确认取消订单 ' + orderNo + '？取消后座位立即释放。')) return;
+    api('POST', '/v1/ticket/orders/' + encodeURIComponent(orderNo) + '/cancel', {}).then(function () {
+      toast('订单已取消，座位已释放', 'success');
+      loadOrders(state.orderPage);
+    }).catch(function (e) { toast('取消失败：' + e.message, 'error'); });
+  }
+
+  // ---------------------------------------------------------------- 核销
+  function loadCheckinLogs() {
+    api('GET', '/v1/ticket/check-in/logs').then(function (j) {
+      var rows = j.data || [];
+      var tb = document.getElementById('checkinLogTbody');
+      if (!tb) return;
+      if (!rows.length) { tb.innerHTML = '<tr><td colspan="4" class="lc-empty">暂无核销记录</td></tr>'; return; }
+      tb.innerHTML = rows.map(function (r) {
+        return '<tr><td>' + esc(r.ticketNo) + '</td><td>' + esc(r.sessionId) + '</td><td>' + esc(r.operator || '—') + '</td><td>' + fmtTime(r.checkedAt) + '</td></tr>';
+      }).join('');
+    }).catch(function (e) { toast('核销记录加载失败：' + e.message, 'error'); });
+  }
+  function doCheckIn() {
+    var payload = document.getElementById('ciPayload').value.trim();
+    if (!payload) { toast('请粘贴电子票核销码', 'info'); return; }
+    var result = document.getElementById('ciResult');
+    var btn = document.getElementById('btnCheckin');
+    btn.disabled = true;
+    api('POST', '/v1/ticket/check-in', { qrPayload: payload, gate: document.getElementById('ciGate').value.trim() }).then(function (j) {
+      var d = j.data || {};
+      result.className = 'lc-keybar ok';
+      result.textContent = '核销成功：' + d.ticketNo + ' · ' + (d.seatLabel || '—') + ' · ' + fmtTime(d.usedAt);
+      document.getElementById('ciPayload').value = '';
+      loadCheckinLogs();
+    }).catch(function (e) {
+      result.className = 'lc-keybar warn';
+      result.textContent = '核销失败：' + e.message + (e.code ? '（' + e.code + '）' : '');
+    }).then(function () { btn.disabled = false; });
+  }
+
+  // ---------------------------------------------------------------- 财务
+  function currentPeriod() {
+    var d = new Date();
+    var p = function (n) { return String(n).padStart(2, '0'); };
+    return d.getFullYear() + '-' + p(d.getMonth() + 1);
+  }
+  function loadFinance() {
+    var input = document.getElementById('fPeriod');
+    if (input && !input.value) input.value = currentPeriod();
+    var period = input ? input.value : '';
+    api('GET', '/v1/ticket/finance/summary' + (period ? '?period=' + encodeURIComponent(period) : '')).then(function (j) {
+      var d = j.data || {};
+      document.getElementById('fGross').textContent = '¥' + money(d.grossAmount);
+      document.getElementById('fFee').textContent = '¥' + money(d.feeAmount);
+      document.getElementById('fSplit').textContent = '¥' + money(d.splitAmount);
+      document.getElementById('fNet').textContent = '¥' + money(d.netAmount);
+      document.getElementById('fCount').textContent = d.orderCount || 0;
+      document.getElementById('fLedger').textContent = '¥' + money(d.ledgerAmount) + '（差额 ' + money(d.diffAmount) + '）';
+      var byTb = document.getElementById('fTypeTbody');
+      var byType = d.byType || [];
+      byTb.innerHTML = byType.length ? byType.map(function (t) {
+        return '<tr><td>' + esc(ENTRY_LABEL[t.entryType] || t.entryType) + '</td><td>' + t.count + '</td><td>¥' + money(t.amount) + '</td><td>¥' + money(t.feeAmount) + '</td><td>¥' + money(t.splitAmount) + '</td></tr>';
+      }).join('') : '<tr><td colspan="5" class="lc-empty">该周期暂无票务收入</td></tr>';
+      var eTb = document.getElementById('fEntryTbody');
+      var entries = d.entries || [];
+      eTb.innerHTML = entries.length ? entries.map(function (e) {
+        return '<tr><td>' + esc(e.orderNo) + '</td><td>' + esc(ENTRY_LABEL[e.entryType] || e.entryType) + '</td><td>¥' + money(e.amount) + '</td><td>¥' + money(e.feeAmount) + '</td><td>' + (Number(e.splitRate) * 100).toFixed(1) + '%</td><td>¥' + money(e.splitAmount) + '</td><td>' + esc(e.voucherNo || '—') + '</td><td>' + esc(e.status) + '</td></tr>';
+      }).join('') : '<tr><td colspan="8" class="lc-empty">暂无分录</td></tr>';
+    }).catch(function (e) { toast('财务汇总加载失败：' + e.message, 'error'); });
+    api('GET', '/v1/ticket/finance/status').then(function (j) {
+      var d = j.data || {};
+      var latest = d.latestReconcile;
+      var box = document.getElementById('fReconcileState');
+      if (!box) return;
+      box.textContent = latest
+        ? '最近对账：' + latest.period + ' · ' + (latest.status === 'matched' ? '一致' : '不一致') + ' · 差额 ¥' + money(latest.diffAmount) + ' · ' + fmtTime(latest.checkedAt) + '；待同步分录 ' + (d.pending || 0) + ' 条'
+        : '尚未执行月度对账；待同步分录 ' + (d.pending || 0) + ' 条';
+    }).catch(function () {});
+  }
+  function doReconcile() {
+    var period = document.getElementById('fPeriod').value;
+    if (!/^\d{4}-\d{2}$/.test(period)) { toast('请填写对账周期（YYYY-MM）', 'info'); return; }
+    var btn = document.getElementById('btnReconcile');
+    btn.disabled = true;
+    api('POST', '/v1/ticket/finance/reconcile', { period: period }).then(function (j) {
+      var d = j.data || {};
+      var box = document.getElementById('fReconcileState');
+      box.className = 'lc-keybar ' + (d.status === 'matched' ? 'ok' : 'warn');
+      box.textContent = '对账完成：' + d.period + ' · ' + (d.status === 'matched' ? '账实一致' : '存在差异') +
+        ' · 订单实收 ¥' + money(d.grossAmount) + ' · 台账凭证 ¥' + money(d.ledgerAmount) + ' · 差额 ¥' + money(d.diffAmount);
+      loadFinance();
+    }).catch(function (e) { toast(e.message, 'error'); }).then(function () { btn.disabled = false; });
+  }
+
+  // ---------------------------------------------------------------- 弹窗
+  function openModal(id) { var el = document.getElementById(id); if (el) el.classList.add('open'); }
+  function closeModal(id) { var el = document.getElementById(id); if (el) el.classList.remove('open'); }
+  document.querySelectorAll('[data-close]').forEach(function (btn) {
+    btn.addEventListener('click', function () { closeModal(btn.getAttribute('data-close')); });
+  });
+  document.querySelectorAll('.lc-modal-backdrop').forEach(function (mask) {
+    mask.addEventListener('click', function (e) { if (e.target === mask) mask.classList.remove('open'); });
+  });
+  document.querySelectorAll('[data-tab-jump]').forEach(function (btn) {
+    btn.addEventListener('click', function () {
+      var tab = btn.getAttribute('data-tab-jump');
+      var target = document.querySelector('.tk-tab[data-tab="' + tab + '"]');
+      if (target) target.click();
+    });
+  });
+
+  // ---------------------------------------------------------------- 绑定
+  document.getElementById('btnRefreshAll').addEventListener('click', function () {
+    loadVenues().then(loadEvents);
+    toast('已刷新', 'success');
+  });
+  document.getElementById('evType').addEventListener('change', loadEvents);
+  document.getElementById('evStatus').addEventListener('change', loadEvents);
+  document.getElementById('btnNewEvent').addEventListener('click', openEventModal);
+  document.getElementById('eType').addEventListener('change', function () {
+    var welfare = this.value === 'public_welfare';
+    var freeEl = document.getElementById('eFree');
+    var identityEl = document.getElementById('eIdentity');
+    if (welfare) { freeEl.checked = true; freeEl.disabled = true; identityEl.checked = true; identityEl.disabled = true; }
+    else { freeEl.disabled = false; identityEl.disabled = false; }
+  });
+  document.getElementById('btnEventSave').addEventListener('click', submitEvent);
+  document.getElementById('btnNewSession').addEventListener('click', function () { openSessionModal(''); });
+  document.getElementById('btnAddType').addEventListener('click', function () {
+    var wrap = document.getElementById('sTypes');
+    wrap.insertAdjacentHTML('beforeend', typeRowHtml({}));
+    refreshTypeStock();
+  });
+  document.getElementById('btnSessionSave').addEventListener('click', submitSession);
+  document.getElementById('btnSessionEditSave').addEventListener('click', submitSessionEdit);
+  document.getElementById('btnEsAddType').addEventListener('click', function () {
+    document.getElementById('esTypes').insertAdjacentHTML('beforeend', esTypeRowHtml({}));
+  });
+  document.getElementById('esTypes').addEventListener('click', function (e) {
+    var del = e.target.closest ? e.target.closest('[data-del-estype]') : null;
+    if (!del) return;
+    var rows = document.querySelectorAll('#esTypes .tk-type-row');
+    if (rows.length <= 1) { toast('至少保留一个票种', 'info'); return; }
+    del.closest('.tk-type-row').remove();
+  });
+  document.getElementById('btnNewVenue').addEventListener('click', function () { openVenueModal(''); });
+  document.getElementById('btnVenueSave').addEventListener('click', submitVenue);
+  document.getElementById('orderTbody').addEventListener('click', function (e) {
+    var c = e.target.closest ? e.target.closest('[data-order-confirm]') : null;
+    if (c) { confirmOrderPayment(c.getAttribute('data-order-confirm')); return; }
+    var x = e.target.closest ? e.target.closest('[data-order-cancel]') : null;
+    if (x) cancelPendingOrder(x.getAttribute('data-order-cancel'));
+  });
+  document.getElementById('oStatus').addEventListener('change', function () { loadOrders(1); });
+  document.getElementById('btnOrderSearch').addEventListener('click', function () { loadOrders(1); });
+  document.getElementById('orderPrev').addEventListener('click', function () { if (state.orderPage > 1) loadOrders(state.orderPage - 1); });
+  document.getElementById('orderNext').addEventListener('click', function () { loadOrders(state.orderPage + 1); });
+  document.getElementById('btnCheckin').addEventListener('click', doCheckIn);
+  document.getElementById('btnRefreshLogs').addEventListener('click', loadCheckinLogs);
+  document.getElementById('btnFinanceLoad').addEventListener('click', loadFinance);
+  document.getElementById('btnReconcile').addEventListener('click', doReconcile);
+  bindTypeRows();
+
+  if (!canWrite) {
+    ['btnNewEvent', 'btnNewSession', 'btnNewVenue', 'btnAddType'].forEach(function (id) {
+      var el = document.getElementById(id);
+      if (el) el.style.display = 'none';
+    });
+  }
+
+  // ---------------------------------------------------------------- 全局委托隔离
+  // app.js「超级补丁」用 document 级 click 委托劫持「新增/新建」等按钮弹出假表单，
+  // 会叠加生成 qaxqjt-gen-create-记录 遮罩并盖住本页真实弹窗，导致「保存」点不到。
+  // 本页按钮全部由 tickets.js 真实接线，打标后该委托会早退（btn.__superPatchBound）。
+  function markRealButtons() {
+    var nodes = document.querySelectorAll('.admin-content button, .admin-content a, .lc-modal-backdrop button, .lc-modal-backdrop a');
+    for (var i = 0; i < nodes.length; i++) nodes[i].__superPatchBound = true;
+  }
+  markRealButtons();
+  if (window.MutationObserver) {
+    new MutationObserver(markRealButtons).observe(document.querySelector('.admin-content') || document.body, { childList: true, subtree: true });
+  }
+
+  // ---------------------------------------------------------------- 初始化
+  if (isStaffOnly) {
+    var checkinTab = document.querySelector('.tk-tab[data-tab="checkin"]');
+    if (checkinTab) checkinTab.click();
+    var refreshAll = document.getElementById('btnRefreshAll');
+    if (refreshAll) refreshAll.style.display = 'none';
+  } else {
+    loadVenues().then(loadEvents).then(function () { loadFinance(); });
+  }
+})();

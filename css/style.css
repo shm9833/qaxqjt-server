@@ -676,8 +676,8 @@ nav a.admin-link::after {
 
 .about-image img {
   width: 100%;
-  height: 420px;
-  object-fit: cover;
+  height: auto; /* 上传后自适应比例：跟随图片原始宽高比，不再强制裁剪 */
+  object-fit: contain;
   transition: transform 0.5s ease;
 }
 
@@ -928,6 +928,8 @@ nav a.admin-link::after {
   position: relative;
   height: 220px;
   overflow: hidden;
+  /* 上传海报比例不一（横版/竖版混合），底色兜底让留边看起来是有意设计 */
+  background: linear-gradient(160deg, #fdf2e9 0%, #f5e7d0 100%);
 }
 
 .repertoire-image::after {
@@ -944,7 +946,8 @@ nav a.admin-link::after {
 .repertoire-image img {
   width: 100%;
   height: 100%;
-  object-fit: cover;
+  /* 完整显示上传海报：cover 会把竖版海报裁掉近半，改为 contain 全图呈现 */
+  object-fit: contain;
   transition: transform 0.5s ease;
 }
 
@@ -3543,7 +3546,7 @@ tbody tr:nth-child(even):hover td {
   }
 
   .about-image img {
-    height: 360px;
+    height: auto;
   }
 
   .footer-grid {
@@ -3797,7 +3800,7 @@ tbody tr:nth-child(even):hover td {
   }
 
   .about-image img {
-    height: 280px;
+    height: auto;
   }
 
   .contact-info-card,
@@ -4617,7 +4620,11 @@ tbody tr:nth-child(even):hover td {
   }
 
   .about-image img {
+    width: auto !important;
+    max-width: 100% !important;
+    height: auto !important;
     max-height: 300px !important;
+    object-fit: contain !important;
     page-break-inside: avoid;
   }
 
@@ -6284,4 +6291,66 @@ form > table th:nth-child(1),
   }
   nav.admin-sidebar-menu.open { transform: none; opacity: 1; }
   nav.admin-sidebar-menu ul { flex-direction: column; }
+}
+
+/* 微信小程序入口（首页首屏按钮滚动目标 / 预约表单上方卡片） */
+.mp-entry {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 14px;
+  margin-bottom: 18px;
+  border-radius: 12px;
+  background: linear-gradient(135deg, #f0fdf4 0%, #ecfdf5 100%);
+  border: 1px solid #bbf7d0;
+  scroll-margin-top: 90px;
+}
+.mp-entry-qr {
+  flex: 0 0 auto;
+  width: 84px;
+  height: 84px;
+  padding: 4px;
+  object-fit: contain;
+  background: #fff;
+  border: 1px solid #d1fae5;
+  border-radius: 8px;
+  /* 保证微信/QQ 等内置浏览器可长按识别，且可点击放大 */
+  -webkit-touch-callout: default;
+  user-select: auto;
+  -webkit-user-select: auto;
+  cursor: zoom-in;
+}
+.mp-entry-body { min-width: 0; }
+.mp-entry-title {
+  margin: 0 0 4px 0;
+  font-size: 0.98rem;
+  font-weight: 700;
+  color: #166534;
+}
+.mp-entry-desc {
+  margin: 0;
+  font-size: 0.82rem;
+  line-height: 1.65;
+  color: #4b5563;
+}
+.mp-entry-tag {
+  display: inline-block;
+  margin-top: 6px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: #d1fae5;
+  color: #047857;
+  font-size: 0.75rem;
+  font-weight: 600;
+}
+.mp-entry-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+@media (max-width: 480px) {
+  .mp-entry { gap: 10px; padding: 12px; }
+  /* 移动端放大到 96px，保证可长按识别/点击放大 */
+  .mp-entry-qr { width: 96px; height: 96px; }
+  .mp-entry-desc { font-size: 0.78rem; }
 }

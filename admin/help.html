@@ -1,0 +1,520 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <!-- Lightning pre-auth check -->
+  <script src="../js/admin-pages/index.pre-1.js?v=20261126a"></script>
+
+  <meta http-equiv="X-UA-Compatible" content="IE=edge,chrome=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>帮助中心 - 秦安县秦剧团云端预约管理系统</title>
+  <link rel="icon" type="image/svg+xml" href="../favicon.svg">
+  <link rel="stylesheet" href="../css/style.css?v=20261126a">
+  <style>
+    html, body { overflow-x: hidden !important; max-width: 100vw !important; }
+    * { box-sizing: border-box; }
+
+    .admin-help-wrap {
+      margin-left: 260px; padding: 24px 28px 60px; min-height: 100vh;
+      background: var(--bg-light, #FDF7EC);
+    }
+    .admin-help-topbar {
+      background: linear-gradient(135deg, var(--primary, #8B0000) 0%, #5C0000 100%);
+      border-radius: 12px; padding: 24px 28px; margin-bottom: 24px;
+      color: var(--cream, #FFFAF0);
+    }
+    .admin-help-topbar h1 { margin: 0 0 6px; font-size: 1.4rem; font-weight: 700; }
+    .admin-help-topbar p { margin: 0; font-size: 0.9rem; opacity: 0.85; }
+    .admin-help-topbar .search-box {
+      margin-top: 16px; position: relative; max-width: 560px;
+    }
+    .admin-help-topbar .search-box input {
+      width: 100%; padding: 12px 44px 12px 16px;
+      border: none; border-radius: 10px; outline: none;
+      background: rgba(255,255,255,0.15); color: var(--cream, #FFFAF0); font-size: 0.95rem;
+    }
+    .admin-help-topbar .search-box input::placeholder { color: rgba(255,250,240,0.7); }
+    .admin-help-topbar .search-box input:focus { background: rgba(255,255,255,0.22); }
+    .admin-help-topbar .search-box .i {
+      position: absolute; right: 14px; top: 50%; transform: translateY(-50%);
+      font-size: 1rem; opacity: 0.7;
+    }
+
+    .admin-help-body {
+      display: grid; grid-template-columns: 240px 1fr; gap: 24px;
+    }
+    .admin-help-toc {
+      position: sticky; top: 20px; align-self: start;
+      max-height: calc(100vh - 60px); overflow-y: auto;
+      background: #fff; border-radius: 10px; padding: 14px;
+      border: 1px solid var(--border-light, #E8E2D4);
+    }
+    .admin-help-toc::-webkit-scrollbar { width: 5px; }
+    .admin-help-toc::-webkit-scrollbar-thumb { background: var(--gold, #C9A962); border-radius: 3px; }
+    .admin-help-toc .sec-title {
+      font-size: 0.78rem; font-weight: 700; color: var(--primary, #8B0000);
+      text-transform: uppercase; letter-spacing: 0.05em;
+      padding: 8px 10px 4px; cursor: pointer; user-select: none;
+      display: flex; justify-content: space-between;
+    }
+    .admin-help-toc .sec-title .caret { font-size: 0.65rem; transition: transform .2s; color: var(--gold-dark, #A9883F); }
+    .admin-help-toc .sec.collapsed .sec-title .caret { transform: rotate(-90deg); }
+    .admin-help-toc .sec.collapsed ul { display: none; }
+    .admin-help-toc ul { list-style: none; padding: 0; margin: 0; }
+    .admin-help-toc ul li a {
+      display: block; padding: 6px 10px; border-radius: 6px;
+      color: var(--text-dark, #1F2937); text-decoration: none;
+      font-size: 0.82rem; line-height: 1.5;
+      border-left: 2px solid transparent;
+    }
+    .admin-help-toc ul li a:hover { background: rgba(201,169,98,0.12); color: var(--primary); }
+    .admin-help-toc ul li a.active {
+      background: rgba(139,0,0,0.08); color: var(--primary); font-weight: 600;
+      border-left-color: var(--gold);
+    }
+
+    .admin-help-main { min-width: 0; }
+    .admin-help-result {
+      background: rgba(201,169,98,0.12); border-radius: 8px;
+      padding: 10px 14px; margin-bottom: 16px;
+      font-size: 0.85rem; color: var(--text-dark);
+      display: none;
+    }
+    .admin-help-result.show { display: block; }
+
+    .admin-help-art {
+      background: #fff; border-radius: 12px; padding: 28px 32px;
+      border: 1px solid var(--border-light, #E8E2D4);
+      margin-bottom: 20px; scroll-margin-top: 20px;
+    }
+    .admin-help-art h2 {
+      margin: 0 0 16px; padding-bottom: 12px;
+      font-size: 1.3rem; color: var(--primary-dark, #5C0000);
+      border-bottom: 2px solid var(--gold, #C9A962);
+    }
+    .admin-help-art h2 .anchor { font-size: 0.68rem; color: var(--gold-dark, #A9883F); font-weight: 400; margin-left: 6px; }
+    .admin-help-art h3 { font-size: 1rem; color: var(--primary, #8B0000); margin: 18px 0 8px; font-weight: 600; }
+    .admin-help-art p { line-height: 1.8; color: #374151; margin: 6px 0; font-size: 0.9rem; }
+    .admin-help-art ul, .admin-help-art ol { line-height: 1.85; color: #374151; padding-left: 22px; margin: 6px 0; font-size: 0.9rem; }
+    .admin-help-art table { width: 100%; border-collapse: collapse; margin: 10px 0; font-size: 0.86rem; }
+    .admin-help-art th, .admin-help-art td { border: 1px solid #E8E2D4; padding: 8px 12px; text-align: left; }
+    .admin-help-art th { background: linear-gradient(135deg, var(--primary), var(--primary-dark)); color: #FFFAF0; font-weight: 600; }
+    .admin-help-art tr:nth-child(even) td { background: #FFFAF0; }
+    .admin-help-art code { background: #FFF1E6; color: #8B0000; padding: 1px 6px; border-radius: 3px; font-size: 0.84rem; }
+    .admin-help-art pre { background: #2D2D2D; color: #F8F8F2; padding: 14px; border-radius: 6px; overflow-x: auto; font-size: 0.84rem; line-height: 1.55; }
+    .admin-help-art .tip { background: #FFF8E7; border-left: 4px solid var(--gold); padding: 12px 16px; border-radius: 0 6px 6px 0; margin: 10px 0; font-size: 0.88rem; color: #5A4A1F; }
+    .admin-help-art .warn { background: #FFF0F0; border-left: 4px solid #8B0000; padding: 12px 16px; border-radius: 0 6px 6px 0; margin: 10px 0; font-size: 0.88rem; color: #5C0000; }
+    .admin-help-art .step-list { list-style: none; counter-reset: s; padding: 0; margin: 10px 0; }
+    .admin-help-art .step-list li { counter-increment: s; position: relative; padding: 10px 14px 10px 40px; background: #FFFAF0; border-radius: 8px; margin: 6px 0; font-size: 0.88rem; line-height: 1.7; }
+    .admin-help-art .step-list li::before {
+      content: counter(s); position: absolute; left: 10px; top: 50%; transform: translateY(-50%);
+      width: 22px; height: 22px; border-radius: 50%;
+      background: linear-gradient(135deg, var(--primary), var(--primary-dark));
+      color: #FFFAF0; font-size: 0.72rem; font-weight: 700;
+      display: flex; align-items: center; justify-content: center;
+    }
+    .admin-help-art .hl { background: linear-gradient(120deg, rgba(201,169,98,0.4), rgba(201,169,98,0.15)); padding: 0 2px; border-radius: 2px; }
+    .admin-help-art .menu-ref {
+      display: inline-block; background: rgba(139,0,0,0.08); color: var(--primary);
+      padding: 2px 8px; border-radius: 4px; font-size: 0.8rem; font-weight: 600;
+      margin: 2px 2px;
+    }
+
+    .admin-help-none { text-align: center; padding: 60px; color: #9CA3AF; }
+    .admin-help-none .i { font-size: 2.5rem; margin-bottom: 12px; }
+
+    /* 移动端：复用后台已有响应式规则 */
+    @media (max-width: 900px) {
+      .admin-help-wrap { margin-left: 0; padding: 16px; }
+      .admin-help-body { grid-template-columns: 1fr; }
+      .admin-help-toc { position: static; max-height: none; }
+    }
+  </style>
+</head>
+<body>
+
+<!-- 复用后台侧边栏（由 pre-1.js 之后的 admin 脚本注入；此处简化为独立布局，但保留 pre-1.js 登录守卫） -->
+<div class="admin-help-wrap">
+  <div class="admin-help-topbar">
+    <h1>🛠 后台帮助中心</h1>
+    <p>秦安县秦剧团 · 云端预约管理系统 · 版本 V2026.8.3 &nbsp;|&nbsp; <span style="font-size:0.85rem;opacity:0.9;">帮助中心 v2.0 · 2026-11-10</span></p>
+    <div class="search-box">
+      <input type="text" id="ahSearch" placeholder="🔍 搜索：考勤、工资、财务、备份、权限、角色、密码…">
+      <span class="i">🔍</span>
+    </div>
+  </div>
+
+  <div class="admin-help-body">
+    <aside class="admin-help-toc" id="ahToc"></aside>
+    <main class="admin-help-main" id="ahMain">
+      <div class="admin-help-result" id="ahResult"></div>
+    </main>
+  </div>
+</div>
+
+<script>
+/* ========= 后台帮助中心内容（admin） ========= */
+const ahSections = [
+  { key:'feat',  label:'📖 功能说明（17 大菜单 + 权限）' },
+  { key:'guide', label:'📝 操作指南（按业务流程）' },
+  { key:'faq',   label:'❓ 常见问题 FAQ（17 条高频）' },
+  { key:'troub', label:'🛠 故障排查（真实巡检记录汇总）' },
+];
+const ahData = [
+/* ======= 功能说明 ======= */
+{ id:'feat-overview', section:'feat', title:'系统总览：17 大功能菜单', keywords:'菜单,功能,总览,首页,看板,导航', body:`
+  <p>后台左侧侧边栏菜单结构（按角色自动显隐）：</p>
+  <table>
+    <tr><th>分组</th><th>菜单</th><th>路径</th><th>最低权限</th></tr>
+    <tr><td rowspan="1">📊 核心看板</td><td>数据看板</td><td><span class="menu-ref">index.html</span></td><td>level ≥ 100 staff+</td></tr>
+    <tr><td rowspan="4">📋 业务核心</td><td>订单预约管理</td><td><span class="menu-ref">orders.html</span></td><td>≥ 100</td></tr>
+    <tr><td>演出档期排班</td><td><span class="menu-ref">schedule.html</span></td><td>≥ 800 ops+</td></tr>
+    <tr><td>演员表配置</td><td><span class="menu-ref">cast-sheet.html</span></td><td>≥ 800 ops+</td></tr>
+    <tr><td>剧目资源库</td><td><span class="menu-ref">operas.html</span></td><td>≥ 100</td></tr>
+    <tr><td rowspan="2">👥 人事</td><td>演职人员管理</td><td><span class="menu-ref">staff.html</span></td><td>≥ 100</td></tr>
+    <tr><td>考勤与薪酬</td><td><span class="menu-ref">attendance.html</span></td><td>≥ 100</td></tr>
+    <tr><td rowspan="2">📦 物资</td><td>道具服装库存</td><td><span class="menu-ref">inventory.html</span></td><td>≥ 100</td></tr>
+    <tr><td>财务收支台账</td><td><span class="menu-ref">finance.html</span></td><td>≥ 500 caiwu+</td></tr>
+    <tr><td rowspan="3">📢 官网运营</td><td>官网内容管理</td><td><span class="menu-ref">content.html</span></td><td>≥ 800 ops+</td></tr>
+    <tr><td>站点图片投放</td><td><span class="menu-ref">assets.html</span></td><td>≥ 800 ops+</td></tr>
+    <tr><td>账号权限管理</td><td><span class="menu-ref">accounts.html</span></td><td>≥ 999 super_admin</td></tr>
+    <tr><td rowspan="2">📊 报表</td><td>数据统计报表</td><td><span class="menu-ref">reports.html</span></td><td>≥ 100</td></tr>
+    <tr><td>系统日志备份</td><td><span class="menu-ref">system.html</span></td><td>≥ 999</td></tr>
+    <tr><td>🆘 帮助</td><td>帮助中心</td><td><span class="menu-ref">help.html</span></td><td>≥ 100 staff+</td></tr>
+  </table>` },
+
+{ id:'feat-auth', section:'feat', title:'角色等级与权限矩阵', keywords:'权限,角色,等级,admin,caiwu,yuangong,权限矩阵,role,level', body:`
+  <p>权限模型 = <strong>level 整数阈值</strong>（100 起，999 顶）+ 操作码白名单。</p>
+  <table>
+    <tr><th>角色</th><th>level</th><th>核心权限</th><th>不能做的事</th></tr>
+    <tr><td>🔴 super_admin / admin</td><td>999</td><td>全部</td><td>—</td></tr>
+    <tr><td>🟠 ops / director 运营/团长</td><td>800-899</td><td>业务核心 + 官网运营</td><td>账号权限/财务结账/系统备份</td></tr>
+    <tr><td>🟡 caiwu 财务岗</td><td>500-600</td><td>财务 + 考勤 + 报表</td><td>账号权限/系统备份/业务核心写操作</td></tr>
+    <tr><td>🟢 yuangong 员工岗</td><td>100</td><td>考勤查询 + 花名册只读 + 档期只读</td><td>任何写操作/财务</td></tr>
+    <tr><td>未登录 / 会话过期</td><td>0</td><td>—</td><td>跳 login.html</td></tr>
+  </table>
+  <div class="tip">💡 权限校验落在每个 admin 页面的 <code>pre-1.js</code> 里（0.5ms 内判断 → 未登录立即跳登录页），菜单按钮级二次校验在 <code>pre-2.js</code>。</div>` },
+
+/* ======= 操作指南 ======= */
+{ id:'guide-login', section:'guide', title:'登录与模式切换（生产 vs 演示）', keywords:'登录,模式,演示模式,生产模式,密码,找回密码', body:`
+  <ol class="step-list">
+    <li>打开 <code>/admin/login.html</code></li>
+    <li>生产模式：输入账号 + 密码（后端鉴权）</li>
+    <li>本地验收演示模式：
+      <pre>F12 Console → localStorage.setItem("qaxqjt_deploy_mode","demo") → 刷新</pre>
+    </li>
+    <li>三岗演示账号同密码，密码每小时变更（登录框里自动显示当小时密码）</li>
+    <li>切回生产：<code>localStorage.removeItem("qaxqjt_deploy_mode") → 刷新</code></li>
+  </ol>
+  <div class="warn">⚠️ 连续输错密码 5 次 → 强制出现图片验证码；连续 10 次 → 账号锁定 30 分钟。</div>` },
+
+{ id:'guide-order', section:'guide', title:'订单预约审核 → 转正式订单（业务主链路）', keywords:'订单,预约,审核,approval,booking,转订单,合同,节目单', body:`
+  <p>路径：<span class="menu-ref">订单预约管理 → Tab 1 预约申请审核</span></p>
+  <ol class="step-list">
+    <li>查看列表（按申请时间倒序，24小时内必处理）</li>
+    <li>点「查看详情」→ 核对客户 5 项：实名 / 手机号 / 地点 / 剧目 / 场数</li>
+    <li>通过 → 弹出「转订单」对话框：
+      <ul>
+        <li>合同总额 = 单场报价 × 场数 + 运输差旅 ± 其他</li>
+        <li>收款计划：定金 30% / 中期 40% / 尾款 30%</li>
+        <li>节目单：每天 1 本戏 + 1 折子戏</li>
+      </ul></li>
+    <li>确认 → Toast「订单已创建：QX-YYYYMMDD-XXX」→ 自动写入 orders + customers + schedules</li>
+  </ol>
+  <div class="tip">💡 拒绝时必须填拒绝原因（例：档期已排满），系统自动发短信给客户（后端对接后生效）。</div>` },
+
+{ id:'guide-finance-pay', section:'guide', title:'财务登记收款 / 月度对账 / 关账', keywords:'财务,收款,对账,关账,收款登记,红冲,凭证', body:`
+  <p>路径：<span class="menu-ref">财务收支台账 · finance.html</span></p>
+  <p>月底关账 5 步流程（admin + caiwu 双人在场）：</p>
+  <ol class="step-list">
+    <li><strong>Tab 2 收款登记</strong>：当月所有订单收款已登记（与银行流水逐笔对）</li>
+    <li><strong>Tab 1 收支流水</strong>：所有凭证 draft → reviewed → reconciled</li>
+    <li><strong>Tab 4 未收欠款</strong>：≥ 30 天未收 → 团长催款</li>
+    <li><strong>Tab 5 发票</strong>：开票记录全部关联流水，无漏票</li>
+    <li><strong>Tab 6 月度对账</strong>：导入银行流水 CSV → 自动核销 → 差异 0 → 关账</li>
+  </ol>
+  <div class="warn">⚠️ 关账后当月所有凭证<strong>锁定只读</strong>。凭证错误禁止物理删除，必须走「作废红冲」流程。</div>` },
+
+{ id:'guide-attendance', section:'guide', title:'考勤打卡录入 + 月度工资结算', keywords:'考勤,打卡,工资,结算,工资条,全勤奖,月结算', body:`
+  <p>路径：<span class="menu-ref">考勤与薪酬 · attendance.html</span></p>
+  <p>标准月末结算节奏：</p>
+  <pre>1日-月末 每日打卡（门禁自动 / CSV导入 / 单条补录）
+     ↓
+每日下班前核对（考勤岗 yuangong 可看，caiwu 可改）
+     ↓
+当月25日 工资预结算（草稿态）→ 全团复核 3 天
+     ↓
+当月28日 admin 批准 → 推送财务 → 打印工资条 → 发工资
+     ↓
+次月1日 上月数据锁定（只能查，改需特殊权限）</pre>
+  <p>3 种打卡录入方式（选 1 不混用）：</p>
+  <table>
+    <tr><th>方式</th><th>操作</th><th>适用</th></tr>
+    <tr><td>① ISAPI 门禁自动同步（推荐）</td><td>右上角「门禁配置」→ 填 IP / 账号 → 立即同步</td><td>≥ 30 人团</td></tr>
+    <tr><td>② 上传考勤 CSV</td><td>下载示例 CSV → 填 → 上传 → 确认导入</td><td>中型团</td></tr>
+    <tr><td>③ 人工补录</td><td>选员工 + 日期 + 类型（正常/迟到/旷工…）</td><td>小团/临时</td></tr>
+  </table>` },
+
+{ id:'guide-inventory', section:'guide', title:'道具服装库存 · 盘点 · 预警', keywords:'库存,盘点,借用,预警,服装,盔头,道具', body:`
+  <p>路径：<span class="menu-ref">道具服装库存 · inventory.html · 5 Tab</span></p>
+  <p>盘点标准流程（默认 1% 容差自动通过）：</p>
+  <ol class="step-list">
+    <li>新建盘点单（名称 + 类别范围）→ 系统自动快照账面库存</li>
+    <li>手机扫码盘点 → 每扫 1 行实时比对</li>
+    <li>结束 → 差异 ≤ 1% 自动通过；> 1% 必须 admin 财务总监复审</li>
+    <li>复核通过 → 自动生成库存调整凭证写入 fin_ledger</li>
+  </ol>
+  <p>借用登记：<strong>内部员工 / 外部客户</strong> + 批量扫条码 + 借期 + 押金（蟒袍 500 元/件）。超 7 天黄色预警，超 15 天红色。</p>` },
+
+{ id:'guide-cast', section:'guide', title:'演员表配置 · 组团模板 · 版本历史 · 权限', keywords:'阵容,演员表,组团,模板,版本历史,权限,A4打印,cast-sheet', body:`
+  <p>路径：<span class="menu-ref">演员表配置 · cast-sheet.html</span></p>
+  <p>核心 4 大功能：</p>
+  <ul>
+    <li>🎭 <strong>左侧人员池 + 右侧阵容卡</strong>（演员/乐队/前场/服装/电工 5 大类）</li>
+    <li>⚡ <strong>组团模板套用</strong>（36 人标配 + 议价：按组改人数 + 按个人改日工资）</li>
+    <li>🕘 <strong>版本历史自动快照</strong>（上限 30 条 FIFO，每条 ≥ 400KB 跳过；回滚前自动备份当前）</li>
+    <li>🔗 <strong>角色关联库</strong>（角色 → 行当 + 角色 → 常用演员，localStorage 持久化）</li>
+  </ul>
+  <div class="warn">⚠️ 破坏性操作（删除存档、重置空白、批量导入、版本回滚/清空）<strong>仅 super_admin（999）可做</strong>，ops 运营（800-899）按钮自动禁用。</div>` },
+
+{ id:'guide-content', section:'guide', title:'官网内容发布管理（7 类 + 定时发布）', keywords:'内容发布,内容管理,banner,新闻,剧目介绍,资质,定时', body:`
+  <p>路径：<span class="menu-ref">官网内容管理 · content.html</span></p>
+  <table>
+    <tr><th>类型</th><th>前台显示位置</th></tr>
+    <tr><td>banner 轮播图</td><td>首页顶部轮播（3-5 张）</td></tr>
+    <tr><td>news 新闻动态</td><td>首页「剧团动态」栏目</td></tr>
+    <tr><td>opera_intro 剧目介绍</td><td>官网「剧目赏析」页</td></tr>
+    <tr><td>about_us 关于我们</td><td>官网「关于」页</td></tr>
+    <tr><td>contact 联系方式</td><td>官网「联系」页 + footer</td></tr>
+    <tr><td>qualification 资质公示</td><td>关于页下方「资质核验」入口</td></tr>
+    <tr><td>custom_html 自定义代码块</td><td>高级：可嵌入第三方预约 iframe（含 XSS 过滤）</td></tr>
+  </table>
+  <p>发布流程：编辑草稿 → 选「立即发布」或「定时发布」→ 未发布时前台 404（私密内容可加访问密码）</p>` },
+
+/* ======= FAQ ======= */
+{ id:'faq-1', section:'faq', title:'登录提示「🔐 生产模式：请先配置后端鉴权地址」', keywords:'生产模式,后端鉴权,鉴权地址,demo,演示,登录失败', body:`
+  <p>原因：默认生产模式未切 demo / 未接后端。</p>
+  <ul>
+    <li>本地验收：F12 → <code>localStorage.setItem("qaxqjt_deploy_mode","demo")</code> → 刷新</li>
+    <li>生产上线：按 <code>E-2 后端 REST 鉴权规范 v1.0</code> 配置 <code>__BACKEND_AUTH_URL</code></li>
+  </ul>` },
+
+{ id:'faq-2', section:'faq', title:'未收欠款 Tab 显示空白橙色面板（不是 Bug！）', keywords:'未收欠款,空白,橙色面板,空态,欠款', body:`
+  <p><strong>不是 Bug</strong>，所有订单都结清了就会显示。</p>
+  <p>面板上有「📋 去订单预约管理」按钮 → 新增一个订单 → 故意不付清 → 回来就看到列表了。</p>` },
+
+{ id:'faq-3', section:'faq', title:'未收欠款 Tab 连滚十几屏不到底', keywords:'未收欠款,滚动,分页,分页器,滚动条', body:`
+  <p>旧版本 Bug。V2026.8.3 已修复，现在 scrollHeight / clientHeight = 3.74，≤ 4 屏。</p>
+  <p>解决：请升级到 V2026.8.3 最终版 ZIP。</p>` },
+
+{ id:'faq-4', section:'faq', title:'上传考勤 CSV 提示「未找到姓名列」', keywords:'考勤CSV,姓名列,CSV,导入,上传', body:`
+  <p>原因：CSV 列名没写「姓名」或写成了「名字/员工姓名」。</p>
+  <p>解决：点「📥 下载示例 CSV」严格按示例列名填。模糊匹配支持：<strong>员工名 / 员工姓名 / Name</strong>。</p>` },
+
+{ id:'faq-5', section:'faq', title:'员工迟到 20 分钟但系统没扣款？', keywords:'迟到,扣款,工资规则,wage_rule,扣钱', body:`
+  <p>20 分钟应该扣 30 元（阶梯：0-15=0，16-30=30，31-60=50，>60=半薪）。请检查：</p>
+  <ol>
+    <li>该员工对应的 wage_rule 是否正确绑定</li>
+    <li>考勤类型是不是「迟到」（不是「事假」）</li>
+  </ol>` },
+
+{ id:'faq-6', section:'faq', title:'财务「推送工资」后 fin_ledger 里没看到凭证', keywords:'推送工资,凭证,fin_ledger,财务,工资条没到账', body:`
+  <p>检查 3 项：</p>
+  <ol>
+    <li>当前用户是不是 admin / caiwu（有权限）？</li>
+    <li>工资表是不是已批准（draft 态不能推）？</li>
+    <li>当月是不是已关账（关账后禁止新凭证）？</li>
+  </ol>` },
+
+{ id:'faq-7', section:'faq', title:'库存盘点差异 1.2% 不让通过', keywords:'盘点,差异,容差,1%,复审', body:`
+  <p>默认容差 1% 自动通过，> 1% 必须 admin 财务总监复审：</p>
+  <p>路径：<span class="menu-ref">账号权限管理</span> → 给账号加 <code>inventory:stocktake_override</code> 权限 → 再点通过。</p>` },
+
+{ id:'faq-8', section:'faq', title:'cast-sheet 打印 A4 阵容卡时空白', keywords:'打印,阵容卡,A4,打印空白,pdf', body:`
+  <p>原因：PDF 生成前未选场次。</p>
+  <p>解决：顶部切「📋 多场管理」Tab → 勾选 2-3 场前面的勾选框 → 再点「🖨 勾选打印」。</p>` },
+
+{ id:'faq-9', section:'faq', title:'民营组团套用模板后 36 人没填满', keywords:'组团,模板,36人,没填满,缺人', body:`
+  <p>正常现象。模板里某行可选「可缺人 1-2 名」，预算不会报错。补齐需要的人即可。</p>` },
+
+{ id:'faq-10', section:'faq', title:'手机微信里上传 PDF/扫描件失败', keywords:'微信,X5,上传,PDF,扫描件,文件大', body:`
+  <p>微信 X5 内核偶发 FormData 文件 > 8MB 拦截。</p>
+  <ul>
+    <li>图片先压缩（微信拍照 2-3MB 可过）</li>
+    <li>换 Edge / Chrome 独立浏览器打开</li>
+    <li>后端对接后调 <code>maxUploadSize = 20MB</code></li>
+  </ul>` },
+
+{ id:'faq-11', section:'faq', title:'忘记密码 + 短信也收不到', keywords:'忘记密码,短信,收不到,重置密码', body:`
+  <p>联系 admin 超级管理员 → <span class="menu-ref">账号权限管理 · accounts.html</span> → 找到对应账号 → 点「重置密码」→ 系统生成 12 位新密码 + 强制 7 天内改密。</p>` },
+
+{ id:'faq-12', section:'faq', title:'月末关账后发现 1 张凭证错了', keywords:'关账,凭证错,红冲,作废,改凭证', body:`
+  <p>关账后不能改原凭证，走「红冲」：</p>
+  <ol>
+    <li>fin_ledger 里作废原凭证</li>
+    <li>新增一张正确凭证</li>
+    <li>备注写清楚「红冲 202608XX 号凭证，原因：XXX」</li>
+    <li>财务审核人签字</li>
+  </ol>` },
+
+{ id:'faq-13', section:'faq', title:'备份 ZIP 下载失败（「超出 localStorage 配额」）', keywords:'备份,ZIP,下载失败,localStorage,配额', body:`
+  <p>浏览器 localStorage 通常 5-10MB，数据超量。</p>
+  <ul>
+    <li>清理旧备份：backups_v2 删 90 天前备份 + 清浏览器缓存</li>
+    <li>后端对接后备份直接存 COS，不走 localStorage</li>
+  </ul>` },
+
+{ id:'faq-14', section:'faq', title:'浏览器刷新/换电脑后登录态消失', keywords:'登录态,刷新,换电脑,session,过期,2小时', body:`
+  <p>正常安全机制：Session 2 小时 TTL，跨电脑必须重新登录。</p>
+  <p>⚠️ 勾选「记住用户名」≠ 记住登录态，仅记住用户名，密码仍需输。</p>` },
+
+{ id:'faq-15', section:'faq', title:'图片投放保存成功，前台却没变化', keywords:'图片投放,缓存,刷新,favicon,没变化', body:`
+  <p>老访客浏览器有最长 5 分钟投放清单缓存；favicon 缓存更久。</p>
+  <ol>
+    <li>前台按 <code>Ctrl+F5</code> 强制刷新</li>
+    <li>等 5 分钟再看</li>
+    <li>favicon 需关闭标签页重开或重启浏览器</li>
+    <li>仍异常点后台「🔄 刷新」确认卡片是「已投放」状态</li>
+  </ol>` },
+
+/* ======= 故障排查（真实巡检记录汇总） ======= */
+{ id:'troub-keyboard', section:'troub', title:'RDP 键盘注入失败（远程部署时）', keywords:'RDP,键盘注入,SendInput,鼠标点击,远程部署,IM', body:`
+  <div class="warn">⚠️ 真实巡检发现：仅 <code>SetForegroundWindow</code> 置前不够，必须先 <strong>向 RDP 客户区中心发送真实鼠标点击</strong> 才能激活输入通道。</div>
+  <p>正确注入流程：</p>
+  <pre>Activate: ForceFore(TscShellContainerClass) → GetWindowRect → ClickAt(center) → 600ms
+SendCmd:  Tap(ESC) → Chord(Win,R) → TypeUnicode(cmd) → Tap(Enter)</pre>
+  <p>已验证命令：<code>cmd /c C:\nodejs\node.exe \\tsclient\D\script.js</code></p>` },
+
+{ id:'troub-fin-mismatch', section:'troub', title:'财务凭证对不上 / 月度对账差异非零', keywords:'财务,对账,差异,凭证对不上,银行流水,核销', body:`
+  <ol>
+    <li>先导出银行流水 CSV（对应对公户网银导出格式）</li>
+    <li>Tab 6 月度对账 → 选月份 + 账户 → 上传 CSV</li>
+    <li>系统自动核销（金额 + 日期 ± 3 天 匹配）</li>
+    <li>未核销的 → 手动点「匹配 → 选对应账面凭证」</li>
+    <li>全部核销完 → 差异 0 → 关账</li>
+  </ol>
+  <p>仍有差异？检查是否有 <strong>跨月凭证</strong> 没入账，或 <strong>微信/支付宝对公</strong> 漏了。</p>` },
+
+{ id:'troub-inv-diff', section:'troub', title:'库存盘点差异 > 1% 无法通过', keywords:'盘点,差异,复审,override,容差', body:`
+  <p>见 FAQ-7。最终解决：账号加 <code>inventory:stocktake_override</code> 权限。</p>` },
+
+{ id:'troub-image-redx', section:'troub', title:'图片投放后前台出现红叉 / 裂图', keywords:'图片,红叉,裂图,外链,防盗链,混合内容', body:`
+  <ul>
+    <li>原因 A：外链图片（微信公众号 mmbiz.qpic.cn 等）带防盗链</li>
+    <li>原因 B：<code>http://</code> 图片被 HTTPS 页面拦截（混合内容）</li>
+  </ul>
+  <p>解决：<strong>不要用外链</strong>，点卡片「⬆ 上传图片」直接上传本地文件（≤ 10MB）。</p>` },
+
+{ id:'troub-page-blank', section:'troub', title:'后台某页面打不开 / 白屏 / 404', keywords:'白屏,404,打不开,JS报错,控制台,页面挂了', body:`
+  <ol>
+    <li><strong>F12 → Console 看红色报错</strong>（90% 的问题这里就能定位）</li>
+    <li>清 localStorage 缓存：<code>localStorage.clear()</code> + <code>Ctrl + F5</code></li>
+    <li>权限问题：侧边栏菜单有没有显示这个菜单项？没显示 = 你的 level 不够</li>
+    <li>后端接口 404/500 问题：Network 面板看哪个请求失败了 → 联系运维</li>
+  </ol>` },
+
+{ id:'troub-rollback', section:'troub', title:'cast-sheet 改坏了阵容怎么恢复？', keywords:'阵容,改坏,恢复,回滚,版本历史,版本', body:`
+  <p>cast-sheet.html 工具栏 → 🕘 <strong>版本历史</strong>：</p>
+  <ol>
+    <li>每次点「💾 保存本地」自动快照（<code>qaxqjt_cast_versions_v1</code>）</li>
+    <li>找之前正确的版本 → 点「↩ 回滚」</li>
+    <li>系统自动备份当前 state（note="回滚前自动备份"）→ 立即保存一次</li>
+  </ol>
+  <p>⚠️ 低权限（800-899 ops）按钮自动禁用，需 super_admin。</p>` },
+
+{ id:'troub-rbac', section:'troub', title:'角色加了权限但菜单还是不显示', keywords:'权限,角色,菜单,不显示,刷新,缓存,预载', body:`
+  <ol>
+    <li>后台 <code>pre-1.js</code> 启动时已读权限（0.5ms），<strong>改完权限必须重新登录</strong>（不是刷新）</li>
+    <li>菜单按钮级权限在 <code>pre-2.js</code>，改完同样要重登录</li>
+    <li>浏览器 localStorage 里存了旧角色缓存 → 控制台执行 <code>localStorage.removeItem('qaxqjt_admin_session')</code> + 重登</li>
+  </ol>` },
+
+{ id:'troub-backup-restore', section:'troub', title:'数据恢复流程（紧急情况）', keywords:'恢复,数据恢复,备份,覆盖,紧急,restore', body:`
+  <div class="warn">⚠️ 会覆盖当前所有数据！操作前<strong>立刻备份当前状态</strong>！</div>
+  <pre>系统日志备份 · Tab 2 → 选择历史备份点 → 恢复
+→ 弹出 3 次确认框 + 输入 admin 账号密码 2 次
+→ 恢复完成自动刷新 → 登录 → 冒烟测试 14 页</pre>` },
+];
+ahData.forEach(it => { it.sectionLabel = (ahSections.find(s => s.key === it.section)||{}).label || ''; });
+
+/* ========= 渲染逻辑（复用前端 help.html 的逻辑，适配后台） ========= */
+const tocEl = document.getElementById('ahToc');
+const mainEl = document.getElementById('ahMain');
+const searchEl = document.getElementById('ahSearch');
+const resultEl = document.getElementById('ahResult');
+let activeId = null;
+
+function renderToc(filter='') {
+  tocEl.innerHTML = '';
+  const kw = filter.trim().toLowerCase();
+  ahSections.forEach(sec => {
+    const items = ahData.filter(d => d.section === sec.key);
+    const match = kw ? items.filter(d =>
+      d.title.toLowerCase().includes(kw) ||
+      d.keywords.toLowerCase().includes(kw) ||
+      d.body.toLowerCase().includes(kw)
+    ) : items;
+    if (kw && match.length === 0) return;
+    const secEl = document.createElement('div');
+    secEl.className = 'sec';
+    secEl.innerHTML = `
+      <div class="sec-title" data-sec="${sec.key}"><span>${sec.label}</span><span class="caret">▼</span></div>
+      <ul>${match.map(it=>`<li><a href="#${it.id}" data-id="${it.id}">${it.title}</a></li>`).join('')}</ul>
+    `;
+    tocEl.appendChild(secEl);
+  });
+  tocEl.querySelectorAll('.sec-title').forEach(t=>{
+    t.addEventListener('click',()=> t.parentElement.classList.toggle('collapsed'));
+  });
+  tocEl.querySelectorAll('a[data-id]').forEach(a=>{
+    a.addEventListener('click',e=>{
+      e.preventDefault(); const id=a.dataset.id;
+      const el=document.getElementById(id);
+      if(el){ el.scrollIntoView({behavior:'smooth',block:'start'}); setActive(id); history.replaceState(null,'','#'+id); }
+    });
+  });
+}
+function setActive(id){ activeId=id; tocEl.querySelectorAll('a[data-id]').forEach(a=>a.classList.toggle('active', a.dataset.id===id)); }
+function esc(s){ const d=document.createElement('div'); d.textContent=s; return d.innerHTML; }
+function render(filter='') {
+  const kw = filter.trim().toLowerCase();
+  mainEl.innerHTML = '';
+  if (kw) {
+    const matched = ahData.filter(d=> d.title.toLowerCase().includes(kw)||d.keywords.toLowerCase().includes(kw)||d.body.toLowerCase().includes(kw));
+    if (matched.length === 0) {
+      mainEl.innerHTML = `<div class="admin-help-none"><div class="i">🔎</div><p>没有找到与「<strong>${esc(kw)}</strong>」相关的帮助内容</p><p style="margin-top:8px;font-size:0.85rem;">试试简化关键词，或从左侧目录树浏览</p></div>`;
+      return;
+    }
+    resultEl.classList.add('show');
+    resultEl.textContent = `🔎 找到 ${matched.length} 条与「${kw}」相关的帮助内容`;
+    matched.forEach(it=> mainEl.appendChild(buildArt(it,kw)));
+  } else {
+    resultEl.classList.remove('show');
+    ahData.forEach(it=> mainEl.appendChild(buildArt(it,'')));
+  }
+}
+function buildArt(it,kw){
+  const a=document.createElement('article');
+  a.className='admin-help-art'; a.id=it.id; a.dataset.section=it.section;
+  a.innerHTML=`<h2>${it.title}<span class="anchor">#${it.id}</span></h2><div>${it.body}</div>`;
+  if(kw) hlIn(a,kw);
+  return a;
+}
+function hlIn(el,kw){
+  const regex=new RegExp(esc(kw),'gi');
+  el.querySelectorAll('p,li,th,td,span,h3').forEach(n=>{
+    if(n.children.length>0) return;
+    if(regex.test(n.innerHTML)) n.innerHTML=n.innerHTML.replace(regex,m=>`<span class="hl">${m}</span>`);
+  });
+}
+let t; searchEl.addEventListener('input',()=>{ clearTimeout(t); t=setTimeout(()=>{ renderToc(searchEl.value); render(searchEl.value); },150); });
+
+renderToc(); render();
+const io = new IntersectionObserver(es=>{ es.forEach(e=>{ if(e.isIntersecting) setActive(e.target.id); }); }, { rootMargin:'-100px 0px -70% 0px', threshold:0.01 });
+ahData.forEach(it=>{ const el=document.getElementById(it.id); if(el) io.observe(el); });
+if(location.hash && document.getElementById(location.hash.slice(1))){
+  setTimeout(()=>{ const el=document.getElementById(location.hash.slice(1)); if(el){ el.scrollIntoView({behavior:'smooth'}); setActive(el.id); } }, 300);
+}
+</script>
+</body>
+</html>

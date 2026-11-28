@@ -160,8 +160,10 @@
       var __STORAGE_KEYS = {
         USERS: 'qaxqjt_admin_users_v1',
         ROLE_PERMS: 'qaxqjt_admin_role_perms_v1'
+
+
       };
-      var __ROLE_LABELS = { admin: '超级管理员', finance: '财务人员', scheduler: '演出调度', staff: '普通员工' };
+      var __ROLE_LABELS = { super_admin: '超级管理员', admin: '管理员', ops: '运营调度', director: '团长', finance_admin: '财务主管', finance_maker: '会计 · 制单', finance_checker: '会计 · 复核', finance_cashier: '出纳', finance_view: '财务 · 只读', staff: '普通员工' };
       var __ALL_PERMS = [
         { key: 'accounts.manage', label: '账号权限管理' },
         { key: 'finance.manage', label: '财务收支管理' },
@@ -704,6 +706,8 @@
           if (btns[1]) btns[1].onclick = function(){ showResetPwdModal(uname, real); };
           if (btns[2]) btns[2].onclick = function(){ toggleUserStatus(uname, real, statusInt); };
           if (btns[3]) btns[3].onclick = function(){ confirmDeleteUser(uname, real); };
+          // v20261104: 重新绑定后同步打标，避免兜底机制首击误吞
+          [].forEach.call(btns, function(b){ b.__bindDone = 1; b.__superPatchBound = 1; });
         } catch(_){}
       }
 
@@ -1218,11 +1222,14 @@
 
       // ========== 🎯 自动事件绑定：给 69 个按钮加 click（不再依赖 HTML 写 onclick，避免漏绑卡死） ==========
       function __bindAllActionButtons() {
+        // v20261104: 本页全部按钮用 onclick 属性赋值，兜底机制看不到；统一打标避免首击被吞
+        function __markWired(els){ [].forEach.call(els || [], function(b){ if(b){ b.__bindDone = 1; b.__superPatchBound = 1; } }); }
         // 1. 顶栏：权限配置 + 新增账号（admin-page-actions 下 2 个）
         try {
           var actionBtns = document.querySelectorAll('.admin-page-actions .btn');
           if (actionBtns && actionBtns[0]) actionBtns[0].onclick = showPermConfig;
           if (actionBtns && actionBtns[1]) actionBtns[1].onclick = showAddUserModal;
+          __markWired(actionBtns);
         } catch(_){}
         // 2. 查询 + 重置 + 批量 启用/禁用/导出（用户选项卡）
         try {
@@ -1233,6 +1240,7 @@
           if (bBtns && bBtns[0]) bBtns[0].onclick = batchEnableUsers;
           if (bBtns && bBtns[1]) bBtns[1].onclick = batchDisableUsers;
           if (bBtns && bBtns[2]) bBtns[2].onclick = exportUsers;
+          __markWired(qBtns); __markWired(bBtns);
         } catch(_){}
         // 3. 角色管理 4 个卡片的「🛡️ 编辑权限」
         try {
@@ -1243,6 +1251,7 @@
             var b = roleCardFooters[r].querySelector('.btn');
             if (b) {
               (function(k, lab){ b.onclick = function(){ editRolePerm(k, lab); }; })(roleKeyMap[r] || 'staff', roleLabelMap[r] || '未知角色');
+              __markWired([b]);
             }
           }
         } catch(_){}
@@ -1251,6 +1260,7 @@
           var lBtns = document.querySelectorAll('.tab-panel[data-tab-panel="logs"] .admin-filter-bar .btn');
           if (lBtns && lBtns[0]) lBtns[0].onclick = queryLogs;
           if (lBtns && lBtns[1]) lBtns[1].onclick = exportLogs;
+          __markWired(lBtns);
         } catch(_){}
         // 5. 每行操作按钮：编辑/重置/禁用或启用/删除（10 行 × 4 = 40 个）
         try {
@@ -1274,6 +1284,8 @@
               (function(id, u, rl, st){ if (btns[2]) btns[2].onclick = function(){ toggleUserStatus(id,u, rl, st); }; })(accId, uname, real, statusInt);
               // 3 = 删除
               (function(id, u, rl){ if (btns[3]) btns[3].onclick = function(){ confirmDeleteUser(id,u, rl); }; })(accId, uname, real);
+              // v20261104: onclick 属性赋值兜底机制不可见，显式打标避免首击被误吞/误报未接入后端
+              __markWired(btns);
             }
           }
         } catch(e){ if (window.console && console.warn) console.warn('[accounts.html 按钮绑定异常]', e); }

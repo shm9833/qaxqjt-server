@@ -3,6 +3,8 @@
   var LS_KEY = 'qaxqjt_cast_sheet_v3';
   var LS_PERFORMERS = 'qaxqjt_performers_v1';
   var $ = function(id){ return document.getElementById(id); };
+  // 剧名统一书名号：已含《》的不再外层包裹，避免《《周仁回府》夜逃》这类叠加
+  var _wrapTitle = function(s){ var t = String(s == null ? '' : s).trim(); if (!t) return ''; return /[《》]/.test(t) ? t : ('《' + t + '》'); };
 
   // 20260922 真实化：不再内置任何假演职人员；名单由 /v1/performers 同步
   var DEFAULT_PERFORMERS = {};
@@ -175,7 +177,7 @@
     if(/电工|灯光|音响/.test(name)) return '电工';
     if(/剧务|舞台监督|场记|催场/.test(name)) return '剧务';
     if(/前场|前台|检票|引导/.test(name)) return '前场';
-    if(/媒婆|媒人|媒|奶妈|奶娘|老妈|妈|巫婆|稳婆|婆子|鸨/.test(name)) return '彩旦';
+    if(/媒婆|媒人|媒|奶妈|奶娘|老妈|妈|婆|鸨/.test(name)) return '彩旦';
     if(/二架旦|二路旦/.test(name)) return '二架旦';
     if(/小旦|花旦|闺门|武旦|刀马旦/.test(name)) return '小旦';
     if(/大花脸|大净|铜锤|包公|包拯|徐延昭|尉迟恭|尉迟/.test(name)) return '大花脸';
@@ -788,7 +790,7 @@
       if(c.actorB) cpChecked[c.actorB]=true;
       if(c.actorC) cpChecked[c.actorC]=true;
     });
-    $('cpTitle').textContent = '选择《'+(op.opera||op.name||'未命名剧目')+'》演员阵容（勾选后自动按行当匹配角色）';
+    $('cpTitle').textContent = '选择' + _wrapTitle(op.opera || op.name || '未命名剧目') + '演员阵容（勾选后自动按行当匹配角色）';
     $('cpBody').innerHTML = buildCastPickerBody();
     window.__revealLayer($('cpOverlay')).classList.add('show');
     window.__revealLayer($('cpModal')).classList.add('show');
@@ -864,7 +866,7 @@
     });
     renderOperaBlock(key, key==='mainOpera'?'blkMainOpera':'blkAddOpera');
     closeCastPicker();
-    if(typeof toast !== 'undefined') toast('✅ 已为《'+op.opera+'》分配：'+chosenNames.length+' 位演员','success',3000);
+    if(typeof toast !== 'undefined') toast('✅ 已为'+_wrapTitle(op.opera)+'分配：'+chosenNames.length+' 位演员','success',3000);
     else alert('✅ 已分配 '+chosenNames.length+' 位演员');
   }
 
@@ -874,7 +876,7 @@
     if(typeof window.__OP_LOCKS!=='undefined'){ if(window.__OP_LOCKS['op_csv_'+key+'_'+oidx]){ if(typeof toast!=='undefined')toast('⏳ 正在导出，请稍候…','warning'); return; } window.__OP_LOCKS['op_csv_'+key+'_'+oidx]=Date.now(); setTimeout(function(){try{delete window.__OP_LOCKS['op_csv_'+key+'_'+oidx];}catch(_){}},1500); }
     try{
       var h = state.header || {};
-      var csvTitle = (key==='mainOpera'?'主场本戏':'加演折戏') + '·第'+(oidx+1)+'部 - 《'+(op.opera||'未命名剧目')+'》';
+      var csvTitle = (key==='mainOpera'?'主场本戏':'加演折戏') + '·第'+(oidx+1)+'部 - ' + _wrapTitle(op.opera||'未命名剧目');
       var ls=[]; var eesc=function(s){ s=(s==null?'':String(s)); if(/[",\r\n]/.test(s)) return '"'+s.replace(/"/g,'""')+'"'; return s; };
       ls.push(['秦安县秦剧团文化演出有限公司 · 单场演出报名表 / 阵容卡（CSV）'].map(eesc).join(','));
       ls.push(['剧目信息',csvTitle,'导出时间',new Date().toLocaleString('zh-CN')].map(eesc).join(','));
@@ -924,7 +926,7 @@
       // 滚动到卡片
       try{ card.scrollIntoView({behavior:'instant' in Element.prototype?'auto':'smooth', block:'start'}); }catch(_){}
       var cardName = (op.opera||('剧目'+(oidx+1)));
-      if(typeof toast!=='undefined') toast('🎴 已进入《'+cardName+'》A4横版卡式打印模式…','info',1800);
+      if(typeof toast!=='undefined') toast('🎴 已进入'+_wrapTitle(cardName)+'A4横版卡式打印模式…','info',1800);
       setTimeout(function(){
         try{ window.print(); }catch(_e){ try{ document.execCommand('print'); }catch(__e){ if(typeof toast!=='undefined')toast('⚠️ 打印调用失败，请用Ctrl+P/Cmd+P手动触发','warning'); } }
         setTimeout(function(){
