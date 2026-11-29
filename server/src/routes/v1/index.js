@@ -38,6 +38,9 @@ v1.get('/healthz', async ctx => {
 
 // ========== 版本更新检测（公开，无鉴权，小程序/桌面端启动时调用）==========
 v1.get('/app/version', appVersionCtrl.getVersion);
+// ========== 版本发布配置（仅超级管理员；保存即生效并广播 config 域）==========
+v1.get('/admin/app-versions', requireRole('super_admin'), appVersionCtrl.adminGet);
+v1.put('/admin/app-versions', requireRole('super_admin'), appVersionCtrl.adminSave);
 
 // ========== auth ==========
 v1.post(
@@ -140,7 +143,7 @@ v1.get('/admin/realtime/status', requireRole(['super_admin', 'ops', 'director'])
 v1.post('/admin/realtime/rebroadcast', requireRole('super_admin'), realtimeCtrl.rebroadcast);
 
 // ========== 审批流 / 消息模板 / 退款申请（运营后台）==========
-const approvalAdmin = requireRole(['super_admin', 'ops']);
+const approvalAdmin = requireRole(['super_admin', 'admin', 'ops']);
 
 v1.get('/approval/flows', approvalAdmin, approvalCtrl.listFlows);
 v1.get('/approval/flows/:flowCode', approvalAdmin, approvalCtrl.getFlow);
@@ -470,12 +473,25 @@ v1.get(
       packageType: Joi.string().optional(),
       source: Joi.string().optional(),
       customerId: Joi.string().optional(),
+      callbackStatus: Joi.string().valid('pending', 'overdue', 'done').optional(),
       fromDate: Joi.string().optional(),
       toDate: Joi.string().optional()
     })
   }),
   requireRole(['super_admin', 'ops', 'director', 'finance_view']),
   appointmentsCtrl.list
+);
+// 待回访 / 已超时视图（必须注册在 /appointments/:id 之前）
+v1.get(
+  '/appointments/callbacks',
+  validate({
+    paginate: true,
+    query: Joi.object({
+      status: Joi.string().valid('pending', 'overdue', 'done', 'all').optional()
+    })
+  }),
+  requireRole(['super_admin', 'ops', 'director']),
+  appointmentsCtrl.listCallbacks
 );
 v1.get(
   '/appointments/stats',
@@ -626,6 +642,26 @@ v1.post(
   }),
   requireRole(['super_admin', 'ops', 'director']),
   appointmentsCtrl.transition
+);
+v1.post(
+  '/appointments/:id/callback',
+  validate({
+    body: Joi.object({
+      result: Joi.string().valid('已确认', '改期', '取消', '无法联系').required(),
+      confirmedPlay: Joi.string().allow('').max(200).optional(),
+      confirmedDate: Joi.string().allow('').optional(),
+      confirmedSession: Joi.string().allow('').max(100).optional(),
+      confirmedVenue: Joi.string().allow('').max(300).optional(),
+      remark: Joi.string().allow('').max(1000).optional()
+    })
+  }),
+  requireRole(['super_admin', 'ops', 'director']),
+  appointmentsCtrl.submitCallback
+);
+v1.post(
+  '/appointments/:id/callback/remind',
+  requireRole(['super_admin', 'ops', 'director']),
+  appointmentsCtrl.remindCallback
 );
 v1.get(
   '/appointments/:id/audit-logs',
@@ -1601,8 +1637,25 @@ v1.get('/travel-expenses/summary/:performerId/:month', requireRole(['super_admin
 /* ====== 员工借款 employee-loans 路由注册（v20261017）====== */
 const loanCtrl = require('../../controllers/employee-loans');
 v1.get('/employee-loans', requireRole(['super_admin', 'ops', 'director', 'finance_view']), loanCtrl.list);
-v1.get('/employee-loans/mine', loanCtrl.myLoans);
-v1.post('/employee-loans', validate({ body: Joi.object({ performerId: Joi.string().required(), amount: Joi.number().positive().required(), loanDate: Joi.string().optional(), reason: Joi.string().allow('').optional(), remark: Joi.string().allow('').optional() }).unknown(true) }), loanCtrl.create);
+// 员工自助：身份只认 performer token；匿名 401，跨用户 403
+v1.get('/employee-loans/mine', requireRole('performer'), loanCtrl.myLoans);
+v1.post(
+  '/employee-loans',
+  requireRole('performer'),
+  validate({
+    body: Joi.object({
+      // performerId 可选：仅用于与 token 身份比对，不匹配直接 403；实际借款人始终取 token
+      performerId: Joi.string().optional(),
+      amount: Joi.number().positive().required(),
+      loanDate: Joi.string().optional(),
+      reason: Joi.string().allow('').optional(),
+      remark: Joi.string().allow('').optional(),
+      requestId: Joi.string().trim().max(64).optional(),
+      idempotencyKey: Joi.string().trim().max(64).optional()
+    }).unknown(true)
+  }),
+  loanCtrl.create
+);
 v1.post('/employee-loans/:id/approve', requireRole(['super_admin', 'ops', 'director']), loanCtrl.approve);
 v1.post('/employee-loans/:id/reject', requireRole(['super_admin', 'ops', 'director']), loanCtrl.reject);
 v1.post('/employee-loans/:id/repay', requireRole(['super_admin', 'ops', 'director', 'finance_admin']), loanCtrl.repay);

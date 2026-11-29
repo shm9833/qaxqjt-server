@@ -1934,7 +1934,7 @@
       });
 
       function _finalizeSuccess(saved, viaFallback) {
-        /* P1修复:假受理已改诚实暂存 —— 本地降级时仅诚实提示，不伪造「预约提交成功/24小时联系/预约编号」 */
+        /* P1修复:假受理已改诚实暂存 —— 本地降级时仅诚实提示，不伪造「预约提交成功/30分钟回访/预约编号」 */
         if (viaFallback) {
           try { Utils.toast('⚠️ 在线提交暂不可用：您的预约信息已暂存在您的设备本地，不会自动提交给剧团。请拨打 13993839833 或通过页面下方的电话/微信联系我们', 'warn', 6500); } catch (_teFb) {}
           var smFb = document.getElementById('formSuccessMsg');
@@ -1959,11 +1959,22 @@
           } catch (eFb4) {}
           return;
         }
-        Utils.toast('预约提交成功！我们将在24小时内与您联系', 'success');
+        /* P0-1：优先使用后端下发的 notice（受理标题 + 30分钟内电话回访），无则本地兜底 */
+        var submitNotice = (saved && saved.notice && typeof saved.notice === 'object') ? saved.notice : null;
+        var noticeTitle = (submitNotice && submitNotice.title) ? String(submitNotice.title) : '预约已受理';
+        var noticeText = (submitNotice && submitNotice.message) ? String(submitNotice.message) : '业务进行中，剧团专人将在 30 分钟内与您电话回访，确认演出剧目、日期、地点、场次等细节。';
         var finalBookingId = (saved && (saved.bookingId || saved.bookingNo)) ? (saved.bookingId || saved.bookingNo) : bookingId;
+        // 验收要求：提交成功后自动弹出标准受理弹窗（标题/正文均取自后端 notice）
+        Utils.showAcceptModal(noticeTitle, noticeText, finalBookingId);
 
         var successMsg = document.getElementById('formSuccessMsg');
         if (successMsg) {
+          var titleEl = successMsg.querySelector('.success-title');
+          if (titleEl) titleEl.textContent = noticeTitle;
+          var descEl = successMsg.querySelector('.success-desc');
+          if (descEl) {
+            descEl.innerHTML = Utils.escapeHtml(noticeText) + '<br>如有紧急需求，请直接拨打 <a href="tel:13993839833">13993839833</a>。';
+          }
           var idDisplay = successMsg.querySelector('[data-booking-id-display]');
           if (idDisplay) {
             idDisplay.textContent = finalBookingId;
@@ -3860,14 +3871,19 @@
             }
           }, 600);
         }
-        function _showSuccess(rec) {
-          Utils.toast('快速预约提交成功！我们将在 24 小时内与您联系', 'success');
+        function _showSuccess(rec, notice) {
+          /* P0-1：统一「受理标题 + 30 分钟内电话回访」口径，优先用后端 notice */
+          var qbTitle = (notice && notice.title) ? String(notice.title) : '预约已受理';
+          var qbNotice = (notice && notice.message) ? String(notice.message) : '业务进行中，剧团专人将在 30 分钟内与您电话回访，确认演出剧目、日期、地点、场次等细节。';
+          var qbNo = (rec && (rec.bookingId || rec.id)) || '';
+          Utils.showAcceptModal(qbTitle, qbNotice, qbNo);
           var successCard = document.getElementById('quickBookSuccess');
           var bookingIdEl = document.getElementById('qbBookingId');
           if (successCard && bookingIdEl) {
-            bookingIdEl.textContent = (rec && (rec.bookingId || rec.id)) || '已受理';
+            var cardTitle = successCard.querySelector('h4');
+            if (cardTitle) cardTitle.textContent = qbTitle;
+            bookingIdEl.textContent = qbNo || '已受理';
             successCard.style.display = 'block';
-            try { successCard.scrollIntoView({ behavior: 'smooth', block: 'center' }); } catch (e) {}
           }
           form.reset();
           var cc = form.querySelector('.qb-char-count');
@@ -3886,7 +3902,7 @@
         }
 
         var localRecord = _genLocalRecord();
-        /* P1修复:假受理已改诚实暂存 —— 网络降级仅本地暂存并诚实提示，不伪造「快速预约提交成功/24小时联系」 */
+        /* P1修复:假受理已改诚实暂存 —— 网络降级仅本地暂存并诚实提示，不伪造「快速预约提交成功/30分钟回访」 */
         function _qbHonestLocal() {
           try {
             var dk = 'qaxqjt_public_form_draft_index';
@@ -3926,7 +3942,7 @@
               var sid = saved && (saved.bookingNo || saved.bookingId || saved.appointmentNo);
               if (sid) rec.bookingId = sid;
             } catch (_) {}
-            _showSuccess(rec);
+            _showSuccess(rec, saved && saved.notice);
           }).catch(function (err) {
             console.error('[QuickBook] API submit failed:', err);
             Utils.toast('提交失败：' + ((err && err.message) ? err.message : '请稍后重试') + '。也可直接致电 13993839833', 'error');
@@ -4261,6 +4277,32 @@
       bindFooter(modal);
       try { document.body.classList.add('body-modal-locked'); } catch (_e) {}
       return { close: closeIt, el: modal };
+    },
+
+    /**
+     * 预约受理标准弹窗（网页端统一入口）
+     * 标题/正文由后端 notice 下发；缺失时使用与后端一致的口径兜底
+     */
+    showAcceptModal: function (title, text, bookingNo) {
+      var t = title ? String(title) : '预约已受理';
+      var m = text ? String(text) : '业务进行中，剧团专人将在 30 分钟内与您电话回访，确认演出剧目、日期、地点、场次等细节。';
+      if (typeof Utils.injectOrReuseModal !== 'function') {
+        try { Utils.toast(t + '：' + m, 'success', 6000); } catch (_e) {}
+        return;
+      }
+      var body = '<div style="font-size:.95rem;line-height:1.9;color:#334155;white-space:pre-line;">' + Utils.escapeHtml(m) + '</div>';
+      if (bookingNo) {
+        body += '<div style="margin-top:14px;padding:10px 12px;background:#f8fafc;border:1px solid #e2e8f0;border-radius:8px;font-size:.86rem;color:#475569;">预约编号：<strong style="color:#0f4c81;letter-spacing:1px;">' + Utils.escapeHtml(String(bookingNo)) + '</strong></div>';
+      }
+      Utils.injectOrReuseModal({
+        id: 'bookingAcceptModal',
+        title: t,
+        icon: '✅',
+        body: body,
+        width: 480,
+        showCancel: false,
+        confirmText: '我知道了'
+      });
     }
   };
 
@@ -9636,4 +9678,18 @@
 
   }
 })(typeof window !== 'undefined' ? window : this);
+
+/* v20261129a：后台页面自动加载版本检测（公开站点不加载，避免打扰）
+ * 检测逻辑统一在 js/admin-pages/app-version.js，包含强制升级遮罩与一般更新横幅。 */
+(function () {
+  if (typeof window === 'undefined' || typeof document === 'undefined') return;
+  if (!/\/admin\//i.test(window.location.pathname || '')) return;
+  if (window.__QAXQJT_APP_VERSION_LOADED__) return;
+  if (document.getElementById('qaxqjtAppVersionScript')) return;
+  var script = document.createElement('script');
+  script.id = 'qaxqjtAppVersionScript';
+  script.src = '../js/admin-pages/app-version.js?v=20261129a';
+  script.async = true;
+  document.head.appendChild(script);
+})();
 
