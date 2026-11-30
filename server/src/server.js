@@ -23,6 +23,7 @@ const { startTicketExpiryWorker, stopTicketExpiryWorker } = require('./services/
 const { startReminderWorker, stopReminderWorker } = require('./services/wx-subscribe');
 const { startRetryWorker: startNotifyRetryWorker, stopRetryWorker: stopNotifyRetryWorker } = require('./services/notify');
 const { startWorker: startRetentionWorker, stopWorker: stopRetentionWorker } = require('./services/data-retention');
+const { startCallbackWorker, stopCallbackWorker } = require('./services/callback-worker');
 const runtimeConfig = require('./services/runtime-config');
 const realtime = require('./services/realtime');
 const realtimeGateway = require('./realtime/gateway');
@@ -37,6 +38,7 @@ const shutdown = async signal => {
   stopTicketExpiryWorker();
   stopReminderWorker();
   stopNotifyRetryWorker();
+  stopCallbackWorker();
   stopRetentionWorker();
   realtimeGateway.stop();
   const prisma = require('./utils/prisma');
@@ -76,6 +78,8 @@ const server = app.listen(PORT, HOST, async () => {
   startRetentionWorker();
   // 消息中心：微信渠道投递重试（每 60 秒扫描，失败按 1/5/30 分钟退避，3 次置 dead）
   startNotifyRetryWorker();
+  // 预约回访：30 分钟时限扫描（临期提醒 + 超时升级，每 60 秒）
+  startCallbackWorker();
   // 实时同步：恢复域版本号并启动 WebSocket 网关（默认 127.0.0.1:3002/ws）
   // PM2 cluster 下仅 0 号 worker 持有 WS 端口；其余 worker 的变更通过 DB 版本号 + 客户端 1s 轮询兜底
   try {

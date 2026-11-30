@@ -13,7 +13,12 @@ const prisma = require('../utils/prisma');
 const publicUrls = [
   /^\/v1\/healthz$/,
   /^\/v1\/auth\/(login|refresh)$/,
+  // 版本检测与实时版本轮询：小程序/桌面端未登录时也要可用
+  /^\/v1\/app\/version$/,
+  /^\/v1\/realtime\/(version|snapshot)$/,
   /^\/v1\/public\//,
+  // 各业务族的 /public 公开只读接口（剧目/排期/演员/内容/票务等）
+  /^\/v1\/(plays|play-categories|performers|schedules|stats|cast-sheets|contents|site-assets|ticket)\/public(\/.*)?$/,
   /^\/v1\/appointments(\/.*)?$/ // 预约公开页提交可匿名，写操作会二次校验
 ];
 

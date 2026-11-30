@@ -18,6 +18,7 @@ const { idByCtx, nowMs } = require('../../config');
 const { BusinessError } = require('../../middleware/error-handler');
 const { audit } = require('../../services/audit-service');
 const notify = require('../../services/notify');
+const realtime = require('../../services/realtime');
 const { syncOrderPayments } = require('../../services/order-payment-sync');
 const retention = require('../../services/data-retention');
 const { _normalizeAmounts, _mapOrderItems, _genOrderNo, _syncOrderSchedules, _checkFlow, MONEY_FIELDS, _syncDispatchToCastSheet, round2, _cnStamp } = require('./helpers');
@@ -99,6 +100,9 @@ const create = async ctx => {
 
   // 订单收款 → 收付款流水 + 台账收入凭证（建单即带已收款时；幂等，失败隔离）
   await _syncPaymentLedger(row, ctx);
+
+  // 两端同步：订单变化会联动排期/预约展示，推进 booking + schedule 域版本
+  realtime.bumpMany(['booking', 'schedule'], { action: 'order_create', id: row.id });
 
   await audit({
     ctx,
@@ -192,6 +196,8 @@ const update = async ctx => {
   // 订单收款 → 收付款流水 + 台账收入凭证（paidAmount 增量自动补差；幂等，失败隔离）
   if (moneyTouched) await _syncPaymentLedger(row, ctx);
 
+  realtime.bumpMany(['booking', 'schedule'], { action: 'order_update', id });
+
   await audit({ ctx, module: 'order', action: 'ORDER_UPDATE', targetId: id, detail: { from: old.status, to: patch.status || old.status } });
   return success(ctx, row);
 };
@@ -244,6 +250,7 @@ const remove = async ctx => {
   }
   await prisma.order.delete({ where: { id } });
   await audit({ ctx, module: 'order', action: 'ORDER_DELETE', targetId: id, detail: { no: old.orderNo } });
+  realtime.bumpMany(['booking', 'schedule'], { action: 'order_delete', id });
   return noContent(ctx);
 };
 
@@ -292,6 +299,7 @@ const transition = async ctx => {
   }
   // 取消/完成订单时同步排期状态
   await _syncOrderSchedules(row);
+  realtime.bumpMany(['booking', 'schedule'], { action: 'order_transition', id, status: to });
   await audit({ ctx, module: 'order', action: 'ORDER_TRANSITION', targetId: id, detail: { from: old.status, to, reason: reason || null } });
   // 订单取消站内消息（模板缺失时 notify 内部跳过并 warn，不影响主流程）
   if (to === 'cancelled' && old.customerId) {

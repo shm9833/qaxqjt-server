@@ -55,6 +55,9 @@
     APPOINTMENTS_TRANSITION: function (id) { return '/v1/appointments/' + id + '/transition'; },
     APPOINTMENTS_PLAYS: function (id) { return '/v1/appointments/' + id + '/plays'; },
     APPOINTMENTS_AUDITS: function (id) { return '/v1/appointments/' + id + '/audit-logs'; },
+    APPOINTMENTS_CALLBACKS: '/v1/appointments/callbacks',
+    APPOINTMENT_CALLBACK: function (id) { return '/v1/appointments/' + id + '/callback'; },
+    APPOINTMENT_CALLBACK_REMIND: function (id) { return '/v1/appointments/' + id + '/callback/remind'; },
 
     // ---- orders ----
     ORDERS: '/v1/orders',

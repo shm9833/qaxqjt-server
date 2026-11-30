@@ -2906,11 +2906,23 @@ try{
       return m[t] || (t || '—');
     },
     _apptCanTransition: function(){ return ['super_admin','ops','director'].indexOf(this._role()) >= 0; },
+    _apptCallbackText: function(s){ return ({ pending:'待回访', overdue:'已超时', done:'已回访' })[s] || ''; },
+    _apptCallbackBadge: function(a){
+      var s = a && a.callbackStatus;
+      if (!s || !a.callbackDueAt) return '';
+      var cls = s === 'done' ? 'badge-success' : (s === 'overdue' ? 'badge-danger' : 'badge-warning');
+      return '<span class="badge ' + cls + '" style="font-size:.7rem;">回访·' + this._apptCallbackText(s) + '</span>';
+    },
     _apptActionBtns: function(a){
       var id = String(a.id || '');
       var st = a.status;
       var btns = '';
       if (!this._apptCanTransition()) return '<span style="color:#94a3b8;font-size:.8rem;">—</span>';
+      // 回访登记：待回访/超时高亮，已回访可查看补录
+      if (['pending', 'confirmed'].indexOf(st) >= 0 && a.callbackStatus && a.callbackDueAt) {
+        var cbLabel = a.callbackStatus === 'done' ? '📋 回访记录' : '📞 回访';
+        btns += '<button class="btn btn-info btn-sm" data-appt-callback="1" data-appt-id="' + id + '" title="登记/查看回访">' + cbLabel + '</button>';
+      }
       function add(to, label, style, hint){ btns += '<button class="' + style + '" data-appt-act="tr" data-appt-to="' + to + '" data-appt-id="' + id + '" title="' + (hint||label) + '">' + label + '</button>'; }
       if (st === 'pending') {
         add('confirmed', '✅ 确认', 'btn btn-success btn-sm');
@@ -2934,6 +2946,7 @@ try{
           if (st.apptFilter.keyword) q.keyword = st.apptFilter.keyword;
           if (st.apptFilter.status) q.status = st.apptFilter.status;
           if (st.apptFilter.packageType) q.packageType = st.apptFilter.packageType;
+          if (st.apptFilter.callbackStatus) q.callbackStatus = st.apptFilter.callbackStatus;
           if (st.apptFilter.includeArchived) q.includeArchived = 1;
         }
         var self = this;
@@ -2970,7 +2983,7 @@ try{
           '<td>' + (a.preferredStartDate ? esc(String(a.preferredStartDate).slice(0,10)) : '—') + '</td>' +
           '<td>' + (a.performanceCount || 1) + ' 场</td>' +
           '<td>' + (budget != null ? '¥' + self._fmtMoney(budget) : '—') + '</td>' +
-          '<td><span class="badge ' + self._apptStatusBadge(a.status) + '">' + esc(self._apptStatusText(a.status)) + '</span>' + (a.rejectReason ? '<br><span style="color:#dc2626;font-size:.75rem;">' + esc(a.rejectReason) + '</span>' : '') + '</td>' +
+          '<td><span class="badge ' + self._apptStatusBadge(a.status) + '">' + esc(self._apptStatusText(a.status)) + '</span>' + (a.status === 'pending' ? '<span class="badge badge-success" style="font-size:.7rem;margin-left:4px;" title="提交即受理，等待人工确认">已受理</span>' : '') + (self._apptCallbackBadge(a) ? '<br>' + self._apptCallbackBadge(a) : '') + (a.rejectReason ? '<br><span style="color:#dc2626;font-size:.75rem;">' + esc(a.rejectReason) + '</span>' : '') + '</td>' +
           '<td>' + self._fmtDateTime(a.createdAt) + '</td>' +
           '<td><div class="admin-table-actions" style="display:flex;gap:6px;flex-wrap:wrap;">' + self._apptActionBtns(a) + '</div></td>';
         tbody.appendChild(tr);
@@ -3045,6 +3058,100 @@ try{
         this._toast('⚠️ 状态更新失败：' + (e && e.message ? e.message : e), 'error');
       }
     },
+    // P0-2：回访登记弹窗（30 分钟时限 / 四项细节确认 / 回访记录）
+    openCallbackModal: async function(id){
+      var self = this;
+      var detail = null;
+      try {
+        detail = await QAXQJT_API.get((QAXQJT_PATHS.APPOINTMENTS_BY_ID || function (i) { return '/v1/appointments/' + i; })(encodeURIComponent(id)));
+      } catch (e) {
+        this._toast('⚠️ 加载预约详情失败：' + (e && e.message ? e.message : e), 'error');
+        return;
+      }
+      if (!detail) return;
+      var esc = function(s){ return self._escape(s); };
+      var due = detail.callbackDueAt ? new Date(detail.callbackDueAt) : null;
+      var delta = due ? (due.getTime() - Date.now()) : null;
+      var cdText = '—';
+      if (detail.callbackStatus === 'done') cdText = '已回访（' + (detail.callbackResult || '') + '）';
+      else if (delta != null) cdText = delta > 0 ? ('剩余 ' + Math.ceil(delta / 60000) + ' 分钟') : ('已超时 ' + Math.ceil(-delta / 60000) + ' 分钟');
+      var cdColor = detail.callbackStatus === 'overdue' || (delta != null && delta <= 0) ? '#dc2626' : (detail.callbackStatus === 'done' ? '#059669' : '#b45309');
+      var venue = [detail.venueProvince, detail.venueCity, detail.venueDistrict, detail.venueAddress].filter(Boolean).join('');
+      var dateVal = detail.preferredStartDate ? String(detail.preferredStartDate).slice(0, 10) : '';
+      var history = Array.isArray(detail.callbacks) ? detail.callbacks : [];
+      var historyHtml = history.length
+        ? '<div style="margin-top:12px;border-top:1px dashed #e2e8f0;padding-top:10px;"><div style="font-size:.8rem;color:#666;margin-bottom:6px;">历史回访记录</div>' +
+          history.map(function(c){
+            return '<div style="font-size:.8rem;color:#475569;line-height:1.7;">· ' + esc(self._fmtDateTime(c.calledAt)) + '　' + esc(c.result || '') + '　' + esc(c.operatorName || '') +
+              (c.confirmedPlay ? '　剧目：' + esc(c.confirmedPlay) : '') + (c.confirmedSession ? '　场次：' + esc(c.confirmedSession) : '') + '</div>';
+          }).join('') + '</div>'
+        : '';
+
+      var old = document.getElementById('apptCallbackModal');
+      if (old && old.parentNode) old.parentNode.removeChild(old);
+      var mask = document.createElement('div');
+      mask.id = 'apptCallbackModal';
+      mask.style.cssText = 'position:fixed;left:0;top:0;right:0;bottom:0;background:rgba(0,0,0,.45);z-index:4000;display:flex;align-items:center;justify-content:center;padding:16px;';
+      mask.innerHTML =
+        '<div style="background:#fff;border-radius:12px;width:520px;max-width:100%;max-height:88vh;overflow:auto;padding:20px 22px;box-shadow:0 18px 50px rgba(0,0,0,.25);">' +
+          '<div style="font-size:1rem;font-weight:700;color:#0f4c81;margin-bottom:4px;">预约回访 · ' + esc(detail.appointmentNo || detail.id) + '</div>' +
+          '<div style="font-size:.82rem;color:#475569;margin-bottom:10px;">' + esc(detail.customerName || '') + '　' + esc(detail.phone || '') + '　期望 ' + esc(dateVal || '—') + ' · ' + (detail.performanceCount || 1) + ' 场</div>' +
+          '<div style="background:#f8fafc;border:1px solid #e2e8f0;border-radius:8px;padding:8px 12px;font-size:.84rem;margin-bottom:12px;">回访时限：<strong style="color:' + cdColor + ';">' + esc(cdText) + '</strong>　' +
+            (due ? '<span style="color:#94a3b8;">截止 ' + esc(self._fmtDateTime(due)) + '</span>' : '') + '</div>' +
+          (detail.callbackStatus === 'done' ? '' :
+            '<label style="display:block;font-size:.8rem;color:#666;margin-bottom:4px;">回访结果 *</label>' +
+            '<select id="apptCbResult" style="width:100%;padding:8px 10px;border:1px solid #e2e8f0;border-radius:8px;font-size:.88rem;margin-bottom:10px;background:#fff;">' +
+              '<option value="已确认">已确认</option><option value="改期">改期</option><option value="取消">取消</option><option value="无法联系">无法联系</option>' +
+            '</select>' +
+            '<div style="display:flex;gap:10px;">' +
+              '<div style="flex:1;"><label style="display:block;font-size:.8rem;color:#666;margin-bottom:4px;">确认剧目</label><input id="apptCbPlay" placeholder="如：铡美案" style="width:100%;padding:8px 10px;border:1px solid #e2e8f0;border-radius:8px;font-size:.88rem;box-sizing:border-box;"></div>' +
+              '<div style="flex:1;"><label style="display:block;font-size:.8rem;color:#666;margin-bottom:4px;">确认日期</label><input id="apptCbDate" type="date" value="' + esc(dateVal) + '" style="width:100%;padding:8px 10px;border:1px solid #e2e8f0;border-radius:8px;font-size:.88rem;box-sizing:border-box;"></div>' +
+            '</div>' +
+            '<div style="display:flex;gap:10px;margin-top:10px;">' +
+              '<div style="flex:1;"><label style="display:block;font-size:.8rem;color:#666;margin-bottom:4px;">确认场次</label><input id="apptCbSession" placeholder="如：下午场 2 场" style="width:100%;padding:8px 10px;border:1px solid #e2e8f0;border-radius:8px;font-size:.88rem;box-sizing:border-box;"></div>' +
+              '<div style="flex:1;"><label style="display:block;font-size:.8rem;color:#666;margin-bottom:4px;">确认地点</label><input id="apptCbVenue" value="' + esc(venue) + '" placeholder="演出地点" style="width:100%;padding:8px 10px;border:1px solid #e2e8f0;border-radius:8px;font-size:.88rem;box-sizing:border-box;"></div>' +
+            '</div>' +
+            '<label style="display:block;font-size:.8rem;color:#666;margin:10px 0 4px;">回访备注</label>' +
+            '<textarea id="apptCbRemark" rows="2" style="width:100%;padding:8px 10px;border:1px solid #e2e8f0;border-radius:8px;font-size:.88rem;resize:vertical;box-sizing:border-box;"></textarea>') +
+          historyHtml +
+          '<div style="display:flex;justify-content:flex-end;gap:8px;margin-top:16px;">' +
+            '<button type="button" id="apptCbRemind" style="padding:8px 14px;border:1px solid #e2e8f0;background:#fff;border-radius:8px;cursor:pointer;font-size:.86rem;color:#b45309;">🔔 催办</button>' +
+            '<button type="button" id="apptCbCancel" style="padding:8px 16px;border:1px solid #e2e8f0;background:#fff;border-radius:8px;cursor:pointer;font-size:.86rem;">关闭</button>' +
+            (detail.callbackStatus === 'done' ? '' : '<button type="button" id="apptCbOk" style="padding:8px 16px;border:none;background:#0f4c81;color:#fff;border-radius:8px;cursor:pointer;font-size:.86rem;">提交回访</button>') +
+          '</div>' +
+        '</div>';
+      document.body.appendChild(mask);
+      var close = function(){ if (mask.parentNode) mask.parentNode.removeChild(mask); };
+      mask.querySelector('#apptCbCancel').onclick = close;
+      mask.addEventListener('click', function(e){ if (e.target === mask) close(); });
+      mask.querySelector('#apptCbRemind').onclick = async function(){
+        try {
+          await QAXQJT_API.post((QAXQJT_PATHS.APPOINTMENT_CALLBACK_REMIND || function (i) { return '/v1/appointments/' + i + '/callback/remind'; })(encodeURIComponent(id)), {});
+          self._toast('✅ 已发送催办提醒', 'success');
+        } catch (e) { self._toast('⚠️ 催办失败：' + (e && e.message ? e.message : e), 'error'); }
+      };
+      var okBtn = mask.querySelector('#apptCbOk');
+      if (okBtn) okBtn.onclick = async function(){
+        var body = {
+          result: mask.querySelector('#apptCbResult').value,
+          confirmedPlay: (mask.querySelector('#apptCbPlay').value || '').trim(),
+          confirmedDate: mask.querySelector('#apptCbDate').value || '',
+          confirmedSession: (mask.querySelector('#apptCbSession').value || '').trim(),
+          confirmedVenue: (mask.querySelector('#apptCbVenue').value || '').trim(),
+          remark: (mask.querySelector('#apptCbRemark').value || '').trim()
+        };
+        okBtn.disabled = true;
+        try {
+          await QAXQJT_API.post((QAXQJT_PATHS.APPOINTMENT_CALLBACK || function (i) { return '/v1/appointments/' + i + '/callback'; })(encodeURIComponent(id)), body);
+          self._toast('✅ 回访记录已保存（' + body.result + '）', 'success');
+          close();
+          await self.loadAppointments();
+        } catch (e) {
+          okBtn.disabled = false;
+          self._toast('⚠️ 回访保存失败：' + (e && e.message ? e.message : e), 'error');
+        }
+      };
+    },
     _bindApptDelegation: function(){
       var self = this;
       if (this._apptDelegBound) return;
@@ -3052,6 +3159,13 @@ try{
       var tbody = document.getElementById('apptsMainTbody');
       if (!tbody) return;
       tbody.addEventListener('click', function(e){
+        var cbBtn = e.target.closest ? e.target.closest('button[data-appt-callback]') : null;
+        if (cbBtn) {
+          var cbId = cbBtn.getAttribute('data-appt-id') || '';
+          try { e.stopImmediatePropagation(); e.stopPropagation(); } catch(_){}
+          if (cbId) self.openCallbackModal(cbId);
+          return;
+        }
         var btn = e.target.closest ? e.target.closest('button[data-appt-act]') : null;
         if (!btn) return;
         var id = btn.getAttribute('data-appt-id') || '';
@@ -3068,6 +3182,7 @@ try{
           keyword: (el('apptFilterKeyword') ? el('apptFilterKeyword').value : '').trim(),
           status: el('apptFilterStatus') ? el('apptFilterStatus').value : '',
           packageType: el('apptFilterType') ? el('apptFilterType').value : '',
+          callbackStatus: el('apptFilterCallback') ? el('apptFilterCallback').value : '',
           includeArchived: !!(el('apptFilterIncludeArchived') && el('apptFilterIncludeArchived').checked)
         };
         self.state.apptPage = 1;
@@ -3082,8 +3197,9 @@ try{
           if (el('apptFilterKeyword')) el('apptFilterKeyword').value = '';
           if (el('apptFilterStatus')) el('apptFilterStatus').value = 'pending';
           if (el('apptFilterType')) el('apptFilterType').value = '';
+          if (el('apptFilterCallback')) el('apptFilterCallback').value = '';
           if (el('apptFilterIncludeArchived')) el('apptFilterIncludeArchived').checked = false;
-          self.state.apptFilter = { keyword: '', status: 'pending', packageType: '', includeArchived: false };
+          self.state.apptFilter = { keyword: '', status: 'pending', packageType: '', callbackStatus: '', includeArchived: false };
           self.state.apptPage = 1;
           self.loadAppointments();
         });

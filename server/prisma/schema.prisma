@@ -481,6 +481,12 @@ model Appointment {
   conversionToOrderDate DateTime? @map("conversion_to_order_date")
   convertedOrderId      String?   @map("converted_order_id")
   rejectReason          String?   @map("reject_reason")
+  // 30 分钟回访机制（P0-2）：创建时写入 callbackDueAt = createdAt + 30 分钟
+  callbackDueAt         DateTime? @map("callback_due_at")
+  callbackStatus        String    @default("pending") @map("callback_status") // pending/done/overdue
+  callbackAt            DateTime? @map("callback_at")
+  callbackBy            String?   @map("callback_by")
+  callbackResult        String?   @map("callback_result") // 已确认/改期/取消/无法联系
   createdBy             String?   @map("created_by")
   createdAt             DateTime  @default(now()) @map("created_at")
   updatedAt             DateTime  @updatedAt @map("updated_at")
@@ -490,13 +496,36 @@ model Appointment {
 
   plays             AppointmentPlay[]
   appointmentAudits AppointmentAudit[]
+  callbacks         AppointmentCallback[]
   order             Order?
   customer          CustomersV1       @relation(fields: [customerId], references: [id])
 
   @@index([phone, status, createdAt], map: "idx_appt_phone_status")
   @@index([status, preferredStartDate], map: "idx_appt_status_date")
   @@index([archivedAt, purgeAfter], map: "idx_appt_archive_purge")
+  @@index([callbackStatus, callbackDueAt], map: "idx_appt_callback")
   @@map("appointments")
+}
+
+// 回访记录（P0-2）：一次回访一条，保留剧目/日期/场次/地点四项细节确认结果
+model AppointmentCallback {
+  id                String      @id
+  appointmentId     String      @map("appointment_id")
+  operatorId        String?     @map("operator_id")
+  operatorName      String?     @map("operator_name")
+  calledAt          DateTime    @default(now()) @map("called_at")
+  result            String // 已确认/改期/取消/无法联系
+  confirmedPlay     String?     @map("confirmed_play")
+  confirmedDate     DateTime?   @map("confirmed_date")
+  confirmedSession  String?     @map("confirmed_session")
+  confirmedVenue    String?     @map("confirmed_venue")
+  remark            String?
+  createdAt         DateTime    @default(now()) @map("created_at")
+  ts                BigInt      @map("_ts")
+  Appointment       Appointment @relation(fields: [appointmentId], references: [id])
+
+  @@index([appointmentId, calledAt], map: "idx_apptcb_aid")
+  @@map("appointment_callbacks")
 }
 
 model AppointmentPlay {

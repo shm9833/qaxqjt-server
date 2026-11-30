@@ -55,6 +55,24 @@ function render(tpl, vars) {
  * 说明：DB 中存在同 code 记录时以 DB 为准（含 enabled=false 的禁用语义）
  */
 const DEFAULT_TEMPLATES = {
+    appointment_submitted: {
+        code: 'appointment_submitted', category: 'appointment', channels: 'inapp',
+        titleTpl: '预约已受理',
+        pagePath: '/pages/my-tickets/index?tab=appointment',
+        bodyTpl: '您的预约 {{appointmentNo}} 已受理，业务进行中，剧团专人将在 30 分钟内电话回访（{{phone}}），确认演出剧目、日期、地点、场次等细节。'
+    },
+    appointment_callback_due: {
+        code: 'appointment_callback_due', category: 'appointment', channels: 'inapp',
+        titleTpl: '预约待回访提醒',
+        pagePath: '',
+        bodyTpl: '预约 {{appointmentNo}}（{{customerName}} / {{phone}}）即将到达 30 分钟回访时限，请尽快电话回访。'
+    },
+    appointment_callback_overdue: {
+        code: 'appointment_callback_overdue', category: 'appointment', channels: 'inapp',
+        titleTpl: '预约回访已超时',
+        pagePath: '',
+        bodyTpl: '预约 {{appointmentNo}}（{{customerName}} / {{phone}}）已超过 30 分钟回访时限，请立即处理并升级跟进。'
+    },
     appointment_confirmed: {
         code: 'appointment_confirmed', category: 'appointment', channels: 'inapp',
         titleTpl: '预约已确认', pagePath: '/pages/my-tickets/index?tab=appointment',
@@ -190,6 +208,7 @@ async function emit({ code, userType = 'customer', userId, vars, biz, dedupeKey,
  * 消息类型 → 微信订阅模板场景（复用既有 3 个订阅模板，不新增模板）
  */
 const WX_SCENE_BY_TYPE = {
+    appointment_submitted: 'order',
     appointment_confirmed: 'order',
     appointment_rejected: 'order',
     appointment_cancelled: 'order',

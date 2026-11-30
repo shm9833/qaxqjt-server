@@ -12,7 +12,7 @@
       try { raw = localStorage.getItem('qaxqjt_admin_session'); s = raw ? JSON.parse(raw) : null; } catch (_e) {}
       var okSession = !!(s && s.id && (!s.expiresAt || Date.now() < parseInt(s.expiresAt, 10)));
       var role = s && s.role;
-      // 本页接口要求 super_admin / ops（admin 与 super_admin 同级）
+      // 本页接口要求 super_admin / admin / ops（admin 与 super_admin 同级）
       var okRole = role === 'super_admin' || role === 'admin' || role === 'ops';
       if (!okSession || !okRole) location.replace('login.html');
     } catch (e) {
@@ -34,7 +34,7 @@
   <script src="../js/api-config.js?v=20261126a"></script>
   <script src="../js/api-request.js?v=20261126a"></script>
   <script src="../js/admin-global-search.js?v=20261126a"></script>
-  <script src="../js/app.js?v=20261127a"></script>
+  <script src="../js/app.js?v=20261129a"></script>
   <script src="../js/tooltip.js?v=20261126a"></script>
   <script src="../js/admin-notifications.js?v=20261126a"></script>
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
@@ -194,6 +194,7 @@
     }
 
     .apv-form-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+    @media (max-width: 1100px) { .apv-form-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
     @media (max-width: 720px) { .apv-form-grid { grid-template-columns: 1fr; } }
     .apv-field { display: flex; flex-direction: column; gap: 6px; margin-bottom: 12px; }
     .apv-field > label { font-size: 0.79rem; color: var(--text-light); font-weight: 600; }
@@ -276,6 +277,8 @@
     .apv-empty-tip { padding: 18px; text-align: center; color: var(--text-light); font-size: 0.85rem; border: 1px dashed var(--border-light); border-radius: var(--radius); background: #fff; }
     .apv-mono { font-family: Consolas, 'Courier New', monospace; font-size: 0.78rem; word-break: break-all; }
     .apv-nowrap { white-space: nowrap; }
+    /* 错误列：长错误串不撑破表格，超出换行并限宽 */
+    .apv-err-cell { max-width: 260px; white-space: normal; word-break: break-all; line-height: 1.5; }
     .apv-empty { padding: 32px 16px; text-align: center; color: var(--text-light); font-size: 0.85rem; line-height: 1.8; }
     .apv-empty.err { color: #b91c1c; }
 
@@ -560,7 +563,7 @@
           <div>
             <h1>🛡️ 审批与消息配置</h1>
             <div class="apv-desc">
-              审批流程定义（规则 / guard 保护）、消息模板文案 · 仅 super_admin / ops 可访问 ·
+              审批流程定义（规则 / guard 保护）、消息模板文案 · 仅 super_admin / admin / ops 可访问 ·
               保存草稿不生效，发布后对新事件生效
             </div>
           </div>
@@ -570,23 +573,27 @@
           </div>
         </div>
 
-        <div class="apv-tabs" role="tablist">
-          <button type="button" class="apv-tab active" data-tab="flows" id="tabFlows">
+        <div class="apv-tabs" role="tablist" aria-label="审批与消息配置页签">
+          <button type="button" class="apv-tab active" data-tab="flows" id="tabFlows"
+                  role="tab" aria-selected="true" aria-controls="pane-flows">
             🛡️ 审批流程 <span class="apv-count" id="countFlows">—</span>
           </button>
-          <button type="button" class="apv-tab" data-tab="templates" id="tabTemplates">
+          <button type="button" class="apv-tab" data-tab="templates" id="tabTemplates"
+                  role="tab" aria-selected="false" aria-controls="pane-templates">
             ✉️ 消息模板 <span class="apv-count" id="countTemplates">—</span>
           </button>
-          <button type="button" class="apv-tab" data-tab="deliveries" id="tabDeliveries">
+          <button type="button" class="apv-tab" data-tab="deliveries" id="tabDeliveries"
+                  role="tab" aria-selected="false" aria-controls="pane-deliveries">
             📮 投递记录 <span class="apv-count" id="countDeliveries">—</span>
           </button>
-          <button type="button" class="apv-tab" data-tab="shadowstats" id="tabShadowStats">
+          <button type="button" class="apv-tab" data-tab="shadowstats" id="tabShadowStats"
+                  role="tab" aria-selected="false" aria-controls="pane-shadowstats">
             🔍 影子对比 <span class="apv-count" id="countShadow">—</span>
           </button>
         </div>
 
         <!-- ==================== Tab 1：审批流程 ==================== -->
-        <div class="apv-pane active" id="pane-flows">
+        <div class="apv-pane active" id="pane-flows" role="tabpanel" aria-labelledby="tabFlows">
           <div class="apv-card">
             <div class="apv-card-head">
               <div>
@@ -620,6 +627,13 @@
                   <div class="apv-field">
                     <label for="flowBizType">业务类型 bizType</label>
                     <input class="apv-input" id="flowBizType" type="text" maxlength="40" placeholder="如 appointment">
+                  </div>
+                  <div class="apv-field">
+                    <label for="flowStatus">状态 status</label>
+                    <select class="apv-select" id="flowStatus">
+                      <option value="active">启用 active</option>
+                      <option value="disabled">停用 disabled</option>
+                    </select>
                   </div>
                 </div>
 
@@ -719,6 +733,11 @@
                     <option value="cancelled">已取消 cancelled</option>
                   </select>
                 </div>
+                <div class="apv-filter">
+                  <label for="instBizType">业务类型</label>
+                  <input class="apv-input" id="instBizType" type="text" maxlength="40"
+                         style="width:170px;" placeholder="如 appointment" title="按业务类型过滤，回车或下拉状态即生效">
+                </div>
                 <button class="apv-btn" id="btnInstRefresh" type="button">🔄 刷新</button>
               </div>
             </div>
@@ -744,7 +763,7 @@
         </div>
 
         <!-- ==================== Tab 2：消息模板 ==================== -->
-        <div class="apv-pane" id="pane-templates">
+        <div class="apv-pane" id="pane-templates" role="tabpanel" aria-labelledby="tabTemplates">
           <div class="apv-card">
             <div class="apv-card-head">
               <div>
@@ -755,7 +774,7 @@
                 <button class="apv-btn" id="btnTplRefresh" type="button">🔄 刷新</button>
               </div>
             </div>
-            <div class="apv-hint">提示：未配置的消息模板在发送时使用系统内置兜底模板；已配置的模板修改后立即生效（无需重启）。</div>
+            <div class="apv-hint">提示：未配置的消息模板在发送时使用系统内置兜底模板；已配置的模板修改后立即生效（无需重启）。页签计数与下表仅统计数据库已配置模板，<b>不含内置兜底模板</b>；加载失败时显示「—」。</div>
             <div class="apv-table-wrap">
               <table class="apv-table">
                 <thead>
@@ -776,7 +795,7 @@
           </div>
         </div>
         <!-- ==================== Tab 3：投递记录 ==================== -->
-        <div class="apv-pane" id="pane-deliveries">
+        <div class="apv-pane" id="pane-deliveries" role="tabpanel" aria-labelledby="tabDeliveries">
           <div class="apv-card">
             <div class="apv-card-head">
               <div>
@@ -827,7 +846,7 @@
         </div>
 
         <!-- ==================== Tab 4：影子对比 ==================== -->
-        <div class="apv-pane" id="pane-shadowstats">
+        <div class="apv-pane" id="pane-shadowstats" role="tabpanel" aria-labelledby="tabShadowStats">
           <div class="apv-card">
             <div class="apv-card-head">
               <div>
@@ -930,7 +949,7 @@
       flows: [],
       currentFlowCode: '',
       currentFlow: null,
-      inst: { page: 1, pageSize: 10, total: 0, status: '', flowCode: '', loaded: false, loading: false },
+      inst: { page: 1, pageSize: 10, total: 0, status: '', bizType: '', flowCode: '', loaded: false, loading: false },
       tpl: { rows: [], loaded: false, loading: false },
       dlv: { page: 1, pageSize: 20, total: 0, loaded: false, loading: false },
       ss: { page: 1, pageSize: 20, total: 0, loaded: false, loading: false, data: null },
@@ -1004,7 +1023,7 @@
     function errMsg(e) {
       if (!e) return '未知错误';
       if (e.status === 401) return '登录状态已失效，请重新登录';
-      if (e.status === 403) return '当前账号无权限（需要 super_admin / ops）';
+      if (e.status === 403) return '当前账号无权限（需要 super_admin / admin / ops）';
       return e.message || String(e);
     }
 
@@ -1221,7 +1240,10 @@
       state.tab = name;
       var tabs = document.querySelectorAll('.apv-tab');
       for (var i = 0; i < tabs.length; i++) {
-        tabs[i].classList.toggle('active', tabs[i].getAttribute('data-tab') === name);
+        var on = tabs[i].getAttribute('data-tab') === name;
+        tabs[i].classList.toggle('active', on);
+        tabs[i].setAttribute('aria-selected', on ? 'true' : 'false');
+        tabs[i].setAttribute('tabindex', on ? '0' : '-1');
       }
       var panes = document.querySelectorAll('.apv-pane');
       for (var j = 0; j < panes.length; j++) {
@@ -1256,7 +1278,7 @@
         if ($('countFlows')) $('countFlows').textContent = '0';
         if (box) {
           box.innerHTML = '<div class="apv-empty err">⚠️ 流程列表加载失败：' + esc(errMsg(e)) +
-            '<br>（后端未连通或当前账号无 super_admin / ops 权限时会出现此提示）</div>';
+            '<br>（后端未连通或当前账号无 super_admin / admin / ops 权限时会出现此提示）</div>';
         }
       }
     }
@@ -1344,6 +1366,7 @@
       $('flowCode').readOnly = true;
       $('flowName').value = detail.name || '';
       $('flowBizType').value = detail.bizType || '';
+      if ($('flowStatus')) $('flowStatus').value = detail.status === 'disabled' ? 'disabled' : 'active';
 
       var def = pickDefinition(detail);
       $('flowJson').value = def
@@ -1424,6 +1447,7 @@
       $('flowCode').readOnly = false;
       $('flowName').value = '预约确认审批';
       $('flowBizType').value = 'appointment';
+      if ($('flowStatus')) $('flowStatus').value = 'active';
       $('flowJson').value = JSON.stringify(SAMPLE_DEFINITION, null, 2);
       if ($('flowMeta')) {
         $('flowMeta').textContent = '新建模式：保存草稿时后端按 flowCode 创建/追加版本；发布后对新事件生效。';
@@ -1446,6 +1470,7 @@
           var r = await api().put('/v1/approval/flows/' + encodeURIComponent(code), {
             name: name,
             bizType: bizType,
+            status: String(($('flowStatus') && $('flowStatus').value) || 'active'),
             definition: definition
           }, { showErrorToast: false });
           toast('草稿已保存' + (r && r.version ? '（版本 v' + r.version + '）' : ''), 'success');
@@ -1503,6 +1528,7 @@
           page: state.inst.page,
           pageSize: state.inst.pageSize,
           status: state.inst.status,
+          bizType: state.inst.bizType,
           flowCode: state.inst.flowCode
         });
         var items = normalizeItems(env.data);
@@ -1656,7 +1682,7 @@
       } catch (e) {
         state.tpl.loading = false;
         state.tpl.loaded = true;
-        if ($('countTemplates')) $('countTemplates').textContent = '0';
+        if ($('countTemplates')) $('countTemplates').textContent = '—';
         if (tb) {
           tb.innerHTML = '<tr><td colspan="6" class="apv-empty err">⚠️ 加载失败：' + esc(errMsg(e)) + '</td></tr>';
         }
@@ -1784,7 +1810,7 @@
               '<td>' + esc(d.channel) + '</td>' +
               '<td>' + dlvStatusTag(d.status) + '</td>' +
               '<td>' + esc(String(d.attempts || 0)) + '</td>' +
-              '<td class="apv-err-cell" title="' + esc(d.lastError || '') + '">' + esc(d.lastError || '—') + '</td>' +
+              '<td><div class="apv-err-cell" title="' + esc(d.lastError || '') + '">' + esc(d.lastError || '—') + '</div></td>' +
               '<td>' + action + '</td></tr>';
           }).join('');
         }
@@ -1852,7 +1878,7 @@
         if ($('countShadow')) $('countShadow').textContent = '0';
         if ($('ssEmpty')) $('ssEmpty').innerHTML = '<div class="apv-empty err">⚠️ 影子统计加载失败：' + esc(errMsg(e)) + '</div>';
         if (rt) rt.innerHTML = '<tr><td colspan="3" class="apv-empty err">加载失败</td></tr>';
-        if (dt) dt.innerHTML = '<tr><td colspan="6" class="apv-empty err">加载失败</td></tr>';
+        if (dt) dt.innerHTML = '<tr><td colspan="7" class="apv-empty err">加载失败</td></tr>';
       } finally {
         state.ss.loading = false;
       }
@@ -2061,6 +2087,16 @@
       if ($('instStatus')) {
         $('instStatus').addEventListener('change', function () {
           loadInstances(1, state.inst.pageSize, this.value, state.inst.flowCode);
+        });
+      }
+      if ($('instBizType')) {
+        var applyBizType = function () {
+          state.inst.bizType = String($('instBizType').value || '').trim();
+          loadInstances(1, state.inst.pageSize, state.inst.status, state.inst.flowCode);
+        };
+        $('instBizType').addEventListener('change', applyBizType);
+        $('instBizType').addEventListener('keydown', function (ev) {
+          if (ev.key === 'Enter') { ev.preventDefault(); applyBizType(); }
         });
       }
       if ($('btnInstRefresh')) {

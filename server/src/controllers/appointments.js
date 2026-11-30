@@ -89,6 +89,13 @@ const STATUS_TEXT = {
 
 const IDEMPOTENCY_ACTION = 'IDEMPOTENCY_KEY';
 
+// 提交后即时反馈统一口径（前端/小程序/消息中心共用，禁止再出现「24 小时」表述）
+const SUBMIT_NOTICE = {
+  title: '预约已受理',
+  message: '业务进行中，剧团专人将在 30 分钟内与您电话回访，确认演出剧目、日期、地点、场次等细节。',
+  callbackMinutes: 30
+};
+
 /** 取客户端幂等键：body.requestId / body.idempotencyKey / Header Idempotency-Key */
 const _idemKeyOf = (ctx, body) => {
   const raw =
@@ -166,12 +173,19 @@ const list = async ctx => {
       { phone: { contains: kw } }
     ];
   }
-  if (ctx.query.status) where.status = ctx.query.status;
+  // 回访视图自带状态语义（待回访/超时/已回访），此时忽略预约状态筛选，避免两个状态维度互相遮蔽
+  if (ctx.query.status && !ctx.query.callbackStatus) where.status = ctx.query.status;
   // 归档口径：作废数据默认不进默认视图，显式 ?includeArchived=1 才可见（用于运营追溯）
   if (String(ctx.query.includeArchived || '') !== '1') where.archivedAt = null;
   if (ctx.query.packageType) where.packageType = ctx.query.packageType;
   if (ctx.query.source) where.source = ctx.query.source;
   if (ctx.query.customerId) where.customerId = ctx.query.customerId;
+  // 回访筛选：pending=待回访 / overdue=已超时 / done=已回访
+  // 仅统计启用回访机制的记录（历史预约 callbackDueAt 为空，不进入回访视图）
+  if (ctx.query.callbackStatus) {
+    where.callbackStatus = String(ctx.query.callbackStatus);
+    where.callbackDueAt = { not: null };
+  }
   if (ctx.query.fromDate) where.preferredStartDate = { gte: new Date(ctx.query.fromDate) };
   if (ctx.query.toDate) {
     where.preferredStartDate = { ...(where.preferredStartDate || {}), lte: new Date(ctx.query.toDate) };
@@ -317,6 +331,9 @@ const _createOnce = async (ctx, b, isPublic, idemKey) => {
   const packageType = b.packageType || _guessPackage(b);
   const scheduleId = b.scheduleId ? String(b.scheduleId) : null;
   const ticketCount = Math.min(Math.max(Number(b.ticketCount) || 1, 1), 999);
+  // 30 分钟回访时限：以落库时间为起点，worker 按 callbackDueAt 扫描提醒/升级
+  const createdAt = new Date();
+  const callbackDueAt = new Date(createdAt.getTime() + SUBMIT_NOTICE.callbackMinutes * 60 * 1000);
   const appointment = await prisma.$transaction(async tx => {
     if (scheduleId) await _reserveTickets(tx, scheduleId, ticketCount);
     const appt = await tx.appointment.create({
@@ -325,6 +342,9 @@ const _createOnce = async (ctx, b, isPublic, idemKey) => {
         appointmentNo: _genAppointmentNo(),
         source: isPublic ? 'website' : b.source || 'manual',
         status: 'pending',
+        callbackStatus: 'pending',
+        callbackDueAt,
+        createdAt,
         customerId: customer.id,
         customerName: b.customerName,
         customerType: customer.customerType,
@@ -493,6 +513,40 @@ const _createOnce = async (ctx, b, isPublic, idemKey) => {
     }
   }
 
+  // 7.5 提交即受理提醒（P0-1）：客户站内消息 + 后台调度提醒，失败不影响主流程
+  //     回访时限（30 分钟）在 P0-2 中以 callbackDueAt 落库，worker 负责超时升级
+  try {
+    const customerUserId = (await notify.resolveCustomerUserId(b.phone)) || customer.id;
+    await notify.emit({
+      code: 'appointment_submitted',
+      userType: 'customer',
+      userId: customerUserId,
+      vars: {
+        appointmentNo: appointment.appointmentNo,
+        customerName: b.customerName,
+        phone: b.phone
+      },
+      biz: { type: 'appointment', id: appointment.id },
+      dedupeKey: `appointment_submitted:${appointment.id}`,
+      category: 'appointment'
+    });
+    await notify.emit({
+      code: 'appointment_submitted',
+      userType: 'admin',
+      userId: 'ops',
+      vars: {
+        appointmentNo: appointment.appointmentNo,
+        customerName: b.customerName,
+        phone: b.phone
+      },
+      biz: { type: 'appointment', id: appointment.id },
+      dedupeKey: `appointment_submitted_ops:${appointment.id}`,
+      category: 'appointment'
+    });
+  } catch (_notifyErr) {
+    console.error('[appointments] submit notify failed:', _notifyErr && _notifyErr.message);
+  }
+
   // 8. 审批流：预约创建后自动判定（首期仅 appointment_created 场景）
   //    引擎内部任何异常都会降级为人工并写 error 消息，不影响预约主流程；
   //    自动通过时状态推进与实例落库在引擎同一事务内完成（回写器复用本文件状态机）
@@ -557,7 +611,8 @@ const _createOnce = async (ctx, b, isPublic, idemKey) => {
     id: appointment.id,
     appointmentNo: appointment.appointmentNo
   });
-  return created(ctx, result);
+  // 即时反馈：三端共用同一文案，前端直接展示 notice，不再各自维护
+  return created(ctx, Object.assign({}, result, { notice: SUBMIT_NOTICE }));
 };
 const detail = async ctx => {
   const r = await prisma.appointment.findUnique({
@@ -565,6 +620,7 @@ const detail = async ctx => {
     include: {
       plays: { orderBy: { sortOrder: 'asc' } },
       appointmentAudits: { orderBy: { actionTs: 'desc' } },
+      callbacks: { orderBy: { calledAt: 'desc' } },
       customer: true,
       order: true
     }
@@ -1186,6 +1242,121 @@ const _applyApprovalApprove = async (tx, { bizId, actor }) => {
 
 approvalEngine.registerApplier('appointment', _applyApprovalApprove);
 
+// ============================================================
+// P0-2 30 分钟回访机制
+//   · GET  /v1/appointments/callbacks        待回访 / 超时列表
+//   · POST /v1/appointments/:id/callback     提交回访记录（剧目/日期/场次/地点）
+//   · POST /v1/appointments/:id/callback/remind  手动催办
+// ============================================================
+
+/** 待回访列表：默认 pending，可传 overdue / done / all */
+const listCallbacks = async ctx => {
+  const { skip, take, page, pageSize } = parsePage(ctx.query);
+  const status = String(ctx.query.status || 'pending');
+  const cbStatus = status === 'all' ? ['pending', 'overdue'] : [status];
+  const where = {
+    archivedAt: null,
+    status: { in: ['pending', 'confirmed'] },
+    callbackStatus: { in: cbStatus },
+    callbackDueAt: { not: null }
+  };
+  if (status === 'done') {
+    delete where.status;
+  }
+  const [rows, total] = await Promise.all([
+    prisma.appointment.findMany({
+      where,
+      skip,
+      take,
+      orderBy: { callbackDueAt: 'asc' },
+      include: {
+        plays: true,
+        customer: { select: { id: true, customerName: true, phone: true, level: true } }
+      }
+    }),
+    prisma.appointment.count({ where })
+  ]);
+  return pagedSuccess(ctx, rows, total, page, pageSize);
+};
+
+/** 提交回访记录：落库四项细节确认结果，并将预约标记为已回访 */
+const submitCallback = async ctx => {
+  const id = ctx.params.id;
+  const b = ctx.request.body || {};
+  const appt = await prisma.appointment.findUnique({ where: { id } });
+  if (!appt) throw new BusinessError('NOT_FOUND', '预约不存在');
+  const result = String(b.result || '').trim();
+  if (!result) throw new BusinessError('VALIDATION_ERROR', 'result 必填（已确认/改期/取消/无法联系）');
+
+  const now = new Date();
+  const operatorId = ctx.state.user?.sub || null;
+  const operatorName = ctx.state.user?.realName || ctx.state.user?.username || 'system';
+  const [record] = await prisma.$transaction([
+    prisma.appointmentCallback.create({
+      data: {
+        id: idByCtx('apptCallback', 14, nanoid),
+        appointmentId: id,
+        operatorId,
+        operatorName,
+        calledAt: now,
+        result,
+        confirmedPlay: b.confirmedPlay || null,
+        confirmedDate: b.confirmedDate ? new Date(b.confirmedDate) : null,
+        confirmedSession: b.confirmedSession || null,
+        confirmedVenue: b.confirmedVenue || null,
+        remark: b.remark || null,
+        createdAt: now,
+        ts: BigInt(nowMs())
+      }
+    }),
+    prisma.appointment.update({
+      where: { id },
+      data: {
+        callbackStatus: 'done',
+        callbackAt: now,
+        callbackBy: operatorName,
+        callbackResult: result,
+        updatedAt: now,
+        ts: BigInt(nowMs())
+      }
+    })
+  ]);
+
+  await audit({
+    ctx,
+    module: 'booking',
+    action: 'APPOINTMENT_CALLBACK',
+    targetId: id,
+    detail: { result, play: b.confirmedPlay || null, date: b.confirmedDate || null, session: b.confirmedSession || null, venue: b.confirmedVenue || null }
+  });
+  realtime.bump('booking', { action: 'appointment_callback', id });
+  return created(ctx, record);
+};
+
+/** 手动催办：给调度/运营发一条站内提醒（不改变回访状态） */
+const remindCallback = async ctx => {
+  const id = ctx.params.id;
+  const appt = await prisma.appointment.findUnique({ where: { id } });
+  if (!appt) throw new BusinessError('NOT_FOUND', '预约不存在');
+  if (appt.callbackStatus === 'done') {
+    throw new BusinessError('UNPROCESSABLE', '该预约已完成回访，无需催办');
+  }
+  await notify.emit({
+    code: 'appointment_callback_due',
+    userType: 'admin',
+    userId: 'ops',
+    vars: {
+      appointmentNo: appt.appointmentNo,
+      customerName: appt.customerName,
+      phone: appt.phone
+    },
+    biz: { type: 'appointment', id },
+    dedupeKey: `appointment_callback_manual:${id}:${Date.now()}`,
+    category: 'appointment'
+  });
+  return success(ctx, { ok: true, appointmentNo: appt.appointmentNo });
+};
+
 module.exports = {
   list,
   stats,
@@ -1199,5 +1370,8 @@ module.exports = {
   setPlays,
   publicMine,
   publicDetail,
-  publicCancel
+  publicCancel,
+  listCallbacks,
+  submitCallback,
+  remindCallback
 };

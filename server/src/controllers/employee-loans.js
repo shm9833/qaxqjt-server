@@ -4,8 +4,8 @@
  * 额度：已审批未还借款总额 + 本次申请 ≤ 月工资(dailyRate×21.75) × 80%
  *
  * GET    /v1/employee-loans                  后台列表
- * GET    /v1/employee-loans/mine             员工端查自己的
- * POST   /v1/employee-loans                  员工提交申请
+ * GET    /v1/employee-loans/mine             员工端查自己的（performer token，身份取 sub）
+ * POST   /v1/employee-loans                  员工提交申请（performer token，额度 + 幂等）
  * POST   /v1/employee-loans/:id/approve      审批通过
  * POST   /v1/employee-loans/:id/reject       驳回
  * POST   /v1/employee-loans/:id/repay        标记还款
@@ -109,10 +109,89 @@ const list = async ctx => {
   return success(ctx, { list: rows.map(_toApi), total, page, pageSize });
 };
 
+/** 员工自助身份：只认 token.sub（自助登录签发的 sub 即 performers_db_v1.id） */
+function _tokenPerformerId(ctx) {
+  const u = ctx.state?.user || {};
+  if (!u.sub || u.role !== 'performer') {
+    throw new BusinessError('UNAUTHORIZED', '请先登录员工自助账号');
+  }
+  return String(u.sub);
+}
+
+/**
+ * 校验请求声明的 performerId 是否属于当前登录员工。
+ * 身份始终取 token；仅在客户端显式传入 performerId 时做一致性校验，不一致直接 403。
+ */
+function _assertSelfPerformer(ctx, claimed) {
+  const me = _tokenPerformerId(ctx);
+  const raw = claimed === undefined || claimed === null ? '' : String(claimed).trim();
+  if (raw && raw !== me) {
+    throw new BusinessError('FORBIDDEN', '无权操作其他员工的借款');
+  }
+  return me;
+}
+
+/** 幂等键：body.requestId / body.idempotencyKey / Header Idempotency-Key */
+function _idemKeyOf(ctx, body) {
+  const raw =
+    (body && (body.requestId || body.idempotencyKey)) ||
+    (typeof ctx.get === 'function' ? ctx.get('Idempotency-Key') : '') ||
+    '';
+  return String(raw).trim().replace(/[^A-Za-z0-9_-]/g, '').slice(0, 64);
+}
+
+/** 同 key 串行化：并发重试只允许一个请求真正落库 */
+const _idemChains = new Map();
+function _withIdemLock(key, fn) {
+  if (!key) return fn();
+  const prev = _idemChains.get(key) || Promise.resolve();
+  const next = prev.catch(() => {}).then(fn);
+  const guard = next.catch(() => {});
+  _idemChains.set(key, guard);
+  guard.then(() => {
+    if (_idemChains.get(key) === guard) _idemChains.delete(key);
+  });
+  return next;
+}
+
+/** 按幂等键查找已落库借款；仅返回属于当前员工的记录 */
+async function _findIdempotent(key, performerId) {
+  if (!key) return null;
+  // 幂等键按员工隔离，避免不同员工使用相同 requestId 时相互串号
+  const scoped = `${performerId}:${key}`;
+  const rec = await prisma.auditLog.findFirst({
+    where: {
+      module: 'employee_loan',
+      action: 'LN_APPLY_IDEM',
+      targetId: { not: null },
+      detailJson: { contains: `"requestId":"${scoped}"` }
+    },
+    orderBy: { actionTs: 'desc' }
+  });
+  if (!rec || !rec.targetId) return null;
+  const row = await prisma.employeeLoanV1.findUnique({ where: { id: rec.targetId } });
+  if (!row || row.performerId !== performerId) return null;
+  return row;
+}
+
+/** 无幂等键时兜底：2 分钟内同人/同金额/同日期/同事由的待审批申请视为重复提交 */
+async function _findRecentDuplicate(performerId, amount, loanDate, reason) {
+  return prisma.employeeLoanV1.findFirst({
+    where: {
+      performerId,
+      status: 'pending',
+      amount,
+      loanDate,
+      reason: reason || '',
+      createdAt: { gte: new Date(Date.now() - 120000) }
+    },
+    orderBy: { createdAt: 'desc' }
+  });
+}
+
 // 员工端查自己的
 const myLoans = async ctx => {
-  const performerId = ctx.state?.user?.performerId || ctx.query.performerId;
-  if (!performerId) throw new BusinessError('VALIDATION_ERROR', '缺少 performerId');
+  const performerId = _assertSelfPerformer(ctx, ctx.query && ctx.query.performerId);
   const page = Math.max(1, Number(ctx.query.page) || 1);
   const pageSize = Math.min(100, Math.max(1, Number(ctx.query.pageSize) || 20));
   const [total, rows] = await Promise.all([
@@ -136,37 +215,74 @@ const myLoans = async ctx => {
 
 // 员工提交申请
 const create = async ctx => {
-  const b = ctx.request.body;
-  if (!b.performerId) throw new BusinessError('VALIDATION_ERROR', 'performerId 必填');
+  const b = ctx.request.body || {};
+  // 身份只取 token；body.performerId 仅用于一致性校验
+  const performerId = _assertSelfPerformer(ctx, b.performerId);
   if (!b.amount || Number(b.amount) <= 0) throw new BusinessError('VALIDATION_ERROR', '金额必须大于0');
 
-  const limitInfo = await _calcLoanLimit(b.performerId);
-  if (!limitInfo.name) throw new BusinessError('NOT_FOUND', '人员不存在');
-
   const reqAmount = Number(b.amount);
-  const outstanding = await _outstandingApproved(b.performerId);
-  if (outstanding + reqAmount > limitInfo.limit + 0.01) {
-    throw new BusinessError('VALIDATION_ERROR',
-      `借款额度不足：可借上限${limitInfo.limit.toFixed(2)}元，已借未还${outstanding.toFixed(2)}元，本次最多可借${Math.max(0, limitInfo.limit - outstanding).toFixed(2)}元`);
-  }
+  // 借款日期统一归一到 UTC 零点，保证同日重复提交可被幂等兜底识别
+  const today = new Date().toISOString().slice(0, 10);
+  const loanDate = new Date(`${b.loanDate || today}T00:00:00.000Z`);
+  if (Number.isNaN(loanDate.getTime())) throw new BusinessError('VALIDATION_ERROR', '借款日期格式不正确');
+  const reason = b.reason || '';
+  const idemKey = _idemKeyOf(ctx, b);
 
-  const loanNo = b.loanNo || ('LN-' + Date.now().toString(36).toUpperCase());
-  const data = {
-    id: b.id || idByCtx('ln', 12, nanoid),
-    loanNo,
-    performerId: b.performerId,
-    performerName: limitInfo.name,
-    amount: reqAmount,
-    loanDate: b.loanDate ? new Date(b.loanDate + 'T00:00:00.000Z') : new Date(),
-    reason: b.reason || '',
-    status: 'pending',
-    remark: b.remark || '',
-    createdBy: ctx.state?.user?.username || 'employee',
-    ts: BigInt(nowMs())
+  const run = async () => {
+    if (idemKey) {
+      const existed = await _findIdempotent(idemKey, performerId);
+      if (existed) return { row: existed, idempotent: true };
+    }
+
+    const limitInfo = await _calcLoanLimit(performerId);
+    if (!limitInfo.name) throw new BusinessError('NOT_FOUND', '人员不存在');
+
+    const outstanding = await _outstandingApproved(performerId);
+    if (outstanding + reqAmount > limitInfo.limit + 0.01) {
+      throw new BusinessError('VALIDATION_ERROR',
+        `借款额度不足：可借上限${limitInfo.limit.toFixed(2)}元，已借未还${outstanding.toFixed(2)}元，本次最多可借${Math.max(0, limitInfo.limit - outstanding).toFixed(2)}元`);
+    }
+
+    // 未带幂等键的重复点击：短窗口内同人/同金额/同日期/同事由直接复用
+    const recent = await _findRecentDuplicate(performerId, reqAmount, loanDate, reason);
+    if (recent) return { row: recent, idempotent: true };
+
+    const loanNo = 'LN-' + Date.now().toString(36).toUpperCase();
+    const data = {
+      id: idByCtx('ln', 12, nanoid),
+      loanNo,
+      performerId,
+      performerName: limitInfo.name,
+      amount: reqAmount,
+      loanDate,
+      reason,
+      status: 'pending',
+      remark: b.remark || '',
+      createdBy: ctx.state?.user?.username || `performer:${performerId}`,
+      ts: BigInt(nowMs())
+    };
+    const row = await prisma.employeeLoanV1.create({ data });
+    try { await audit({ ctx, module: 'employee_loan', action: 'LN_APPLY', targetId: row.id, detail: { loanNo, amount: reqAmount } }); } catch (_) {}
+    if (idemKey) {
+      // 幂等记录与业务记录同属一次申请，供超时重试/重复点击复用
+      try {
+        await audit({
+          ctx,
+          module: 'employee_loan',
+          action: 'LN_APPLY_IDEM',
+          targetType: 'employee_loan',
+          targetId: row.id,
+          detail: { requestId: `${performerId}:${idemKey}`, clientRequestId: idemKey, performerId }
+        });
+      } catch (_) {}
+    }
+    return { row, idempotent: false };
   };
-  const row = await prisma.employeeLoanV1.create({ data });
-  try { await audit({ ctx, module: 'employee_loan', action: 'LN_APPLY', targetId: row.id, detail: { loanNo, amount: reqAmount } }); } catch (_) {}
-  return created(ctx, _toApi(row));
+
+  const { row, idempotent } = await _withIdemLock(idemKey, run);
+  return idempotent
+    ? success(ctx, _toApi(row), { idempotent: true })
+    : created(ctx, _toApi(row));
 };
 
 // 审批通过
