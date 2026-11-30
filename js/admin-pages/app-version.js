@@ -1,6 +1,7 @@
-/* app-version.js v20261129a — 版本发布配置 + 后台升级提醒
+/* app-version.js v20261130a — 版本发布配置 + 后台升级提醒 + 备份回滚
  * 对接：GET /v1/app/version?platform=admin（公开）
- *       GET /v1/admin/app-versions · PUT /v1/admin/app-versions（仅超级管理员）
+ *       GET/PUT /v1/admin/app-versions（仅超级管理员）
+ *       GET /v1/admin/app-versions/backups · POST /v1/admin/app-versions/rollback（备份/回滚，仅超级管理员）
  * 作用：
  *   1. admin/system-config.html：按平台维护 latestVersion / minVersion / force / important / changelog
  *   2. admin/system.html：展示当前版本与服务器最新版本，并主动提示刷新
@@ -336,11 +337,90 @@
       try { localStorage.setItem(ACK_KEY, payload.latestVersion); localStorage.removeItem(SKIP_KEY); } catch (_) {}
       toast(changed ? '✅ 已发布 ' + item.platform + ' v' + payload.latestVersion + '，下次检测即生效' : '配置未变化，无需保存', 'success');
       await loadCfg();
+      await loadBackups();
     } catch (err) {
       toast('❌ 保存失败：' + ((err && err.message) || '未知错误'), 'error');
     } finally {
       cfgState.saving = false;
       if (btn) btn.disabled = false;
+    }
+  }
+
+  /* ---------------- 备份与回滚 ---------------- */
+
+  var BACKUP_BOX_ID = 'verBackupBox';
+
+  function ensureBackupPanel() {
+    var cfg = $('verCfgBox');
+    if (!cfg || !cfg.parentNode || $(BACKUP_BOX_ID)) return;
+    var box = document.createElement('div');
+    box.id = BACKUP_BOX_ID;
+    box.style.cssText = 'margin-top:18px;border-top:1px dashed #e2e8f0;padding-top:16px;';
+    cfg.parentNode.insertBefore(box, cfg.nextSibling);
+  }
+
+  function backupSummary(versions) {
+    if (!versions || typeof versions !== 'object') return '';
+    return Object.keys(versions).map(function (k) {
+      return esc(k) + ' v' + esc(versions[k] || '—');
+    }).join(' · ');
+  }
+
+  function renderBackupList(backups) {
+    var box = $(BACKUP_BOX_ID);
+    if (!box) return;
+    var head =
+      '<div style="display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:10px;">' +
+        '<div style="font-size:14px;font-weight:700;color:#0f172a;">备份与回滚 ' +
+          '<span style="font-weight:400;color:#94a3b8;font-size:12px;">最近保存前的配置快照</span></div>' +
+        '<button type="button" id="verBackupReload" style="border:1px solid #cbd5e1;border-radius:6px;padding:5px 12px;cursor:pointer;background:#fff;color:#334155;font-size:12px;">刷新</button>' +
+      '</div>';
+    var list;
+    if (!Array.isArray(backups) || !backups.length) {
+      list = '<div class="cfg-empty" style="padding:10px;">暂无备份（保存或回滚时会自动生成）</div>';
+    } else {
+      list = '<div style="display:flex;flex-direction:column;gap:8px;">' + backups.map(function (b) {
+        var name = b.name || '';
+        return '<div style="display:flex;align-items:center;gap:10px;padding:8px 10px;border:1px solid #e2e8f0;border-radius:8px;background:#f8fafc;font-size:12px;">' +
+          '<div style="flex:1;min-width:0;">' +
+            '<div style="color:#0f172a;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">' + esc(b.tag || name) + '</div>' +
+            '<div style="color:#64748b;margin-top:2px;">' + esc(fmt(b.mtime)) + (b.versions ? ' · ' + backupSummary(b.versions) : '') + '</div>' +
+          '</div>' +
+          '<button type="button" data-backup="' + esc(name) + '" style="border:1px solid #b91c1c;border-radius:6px;padding:5px 12px;cursor:pointer;background:#fff;color:#b91c1c;font-weight:600;white-space:nowrap;">恢复</button>' +
+        '</div>';
+      }).join('') + '</div>';
+    }
+    box.innerHTML = head + list;
+    var reload = $('verBackupReload');
+    if (reload) reload.addEventListener('click', loadBackups);
+    box.querySelectorAll('[data-backup]').forEach(function (btn) {
+      btn.addEventListener('click', function () { rollbackTo(btn.getAttribute('data-backup')); });
+    });
+  }
+
+  async function loadBackups() {
+    var box = $(BACKUP_BOX_ID);
+    if (!box) return;
+    try {
+      var r = await api().get('/v1/admin/app-versions/backups', { showErrorToast: false });
+      var data = dataOf(r);
+      renderBackupList(Array.isArray(data.backups) ? data.backups : []);
+    } catch (_) {
+      renderBackupList([]);
+    }
+  }
+
+  async function rollbackTo(name) {
+    if (!name) return;
+    if (!window.confirm('确定恢复到备份「' + name + '」？\n当前配置会先自动备份，恢复后小程序/后台下次检测即生效。')) return;
+    try {
+      var r = await api().post('/v1/admin/app-versions/rollback', { backup: name }, { showErrorToast: false });
+      var data = dataOf(r);
+      toast('✅ 已恢复至 ' + (data.restored || name), 'success');
+      await loadCfg();
+      await loadBackups();
+    } catch (err) {
+      toast('❌ 恢复失败：' + ((err && err.message) || '未知错误'), 'error');
     }
   }
 
@@ -350,7 +430,9 @@
     var hasCfg = !!$('verCfgBox');
     var hasCard = !!$('verCheckCard');
     if (hasCfg) {
+      ensureBackupPanel();
       loadCfg();
+      loadBackups();
       var saveBtn = $('verCfgSaveBtn');
       if (saveBtn) saveBtn.addEventListener('click', saveCfg);
       var reloadBtn = $('verCfgReloadBtn');

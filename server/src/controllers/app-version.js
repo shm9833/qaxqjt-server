@@ -308,4 +308,88 @@ async function adminPlatformList() {
   }));
 }
 
-module.exports = { getVersion, adminGet, adminSave, compareVersion };
+/* ---------------- 管理端：备份列表 / 一键回滚 ---------------- */
+
+const BACKUP_PREFIX = 'app-versions.json.bak-';
+
+/** 列出配置备份：按修改时间倒序，附带各平台 latestVersion 摘要 */
+function listBackups() {
+  let names = [];
+  try {
+    names = fs.readdirSync(CONFIG_DIR).filter(name => name.startsWith(BACKUP_PREFIX));
+  } catch (_) {
+    return [];
+  }
+  return names
+    .map(name => {
+      const full = path.join(CONFIG_DIR, name);
+      let size = 0;
+      let mtime = '';
+      try {
+        const st = fs.statSync(full);
+        size = st.size;
+        mtime = st.mtime.toISOString();
+      } catch (_) {}
+      let versions = null;
+      try {
+        const parsed = JSON.parse(fs.readFileSync(full, 'utf8'));
+        if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+          versions = {};
+          SUPPORTED_PLATFORMS.forEach(p => {
+            if (parsed[p] && typeof parsed[p] === 'object') versions[p] = String(parsed[p].latestVersion || '');
+          });
+        }
+      } catch (_) {}
+      return { name, tag: name.slice(BACKUP_PREFIX.length), size, mtime, versions };
+    })
+    .sort((a, b) => {
+      const ta = a.mtime ? Date.parse(a.mtime) : 0;
+      const tb = b.mtime ? Date.parse(b.mtime) : 0;
+      return tb - ta;
+    });
+}
+
+/** GET /v1/admin/app-versions/backups */
+async function adminBackups(ctx) {
+  success(ctx, { backups: listBackups(), max: MAX_BACKUPS });
+}
+
+/** POST /v1/admin/app-versions/rollback —— body: { backup: 'app-versions.json.bak-<tag>' } */
+async function adminRollback(ctx) {
+  const body = ctx.request.body || {};
+  const name = String(body.backup || '').trim();
+  if (!name) throw new BusinessError('VALIDATION_ERROR', '缺少 backup 参数（备份文件名）');
+  // 仅允许本目录下的备份文件，防路径穿越
+  if (path.basename(name) !== name || !name.startsWith(BACKUP_PREFIX)) {
+    throw new BusinessError('VALIDATION_ERROR', '非法的备份文件名');
+  }
+  const full = path.join(CONFIG_DIR, name);
+  if (!fs.existsSync(full)) throw new BusinessError('NOT_FOUND', '备份不存在：' + name);
+
+  let parsed;
+  try {
+    parsed = JSON.parse(fs.readFileSync(full, 'utf8'));
+  } catch (_) {
+    throw new BusinessError('VALIDATION_ERROR', '备份文件不是合法 JSON，无法恢复');
+  }
+  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+    throw new BusinessError('VALIDATION_ERROR', '备份文件内容不是对象，无法恢复');
+  }
+
+  writeVersions(parsed); // 原子写，并自动备份回滚前状态
+  try { realtime.bump('config', { action: 'app_version_rollback', backup: name }); } catch (_) {}
+  try {
+    await audit({
+      ctx,
+      module: 'app_version',
+      action: 'APP_VERSION_ROLLBACK',
+      targetType: 'app_versions',
+      targetId: name,
+      detail: { backup: name, restoredPlatforms: Object.keys(parsed) }
+    });
+  } catch (_) {}
+
+  success(ctx, { restored: name, platforms: await adminPlatformList() });
+}
+
+module.exports = { getVersion, adminGet, adminSave, adminBackups, adminRollback, compareVersion };

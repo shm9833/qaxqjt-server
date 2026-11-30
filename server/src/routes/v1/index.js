@@ -41,6 +41,9 @@ v1.get('/app/version', appVersionCtrl.getVersion);
 // ========== 版本发布配置（仅超级管理员；保存即生效并广播 config 域）==========
 v1.get('/admin/app-versions', requireRole('super_admin'), appVersionCtrl.adminGet);
 v1.put('/admin/app-versions', requireRole('super_admin'), appVersionCtrl.adminSave);
+// 备份列表 + 一键回滚（仅超级管理员；恢复前自动备份当前配置）
+v1.get('/admin/app-versions/backups', requireRole('super_admin'), appVersionCtrl.adminBackups);
+v1.post('/admin/app-versions/rollback', requireRole('super_admin'), appVersionCtrl.adminRollback);
 
 // ========== auth ==========
 v1.post(
