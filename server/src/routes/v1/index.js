@@ -18,6 +18,7 @@ const appVersionCtrl = require('../../controllers/app-version');
 const realtimeCtrl = require('../../controllers/realtime');
 const wxUsersCtrl = require('../../controllers/wx-users');
 const approvalCtrl = require('../../controllers/approval');
+const adminMessagesCtrl = require('../../controllers/admin-messages');
 
 /* ====== 演职人员 performers 路由注册（v1）====== */
 const performersCtrl = require('../../controllers/performers');
@@ -71,6 +72,13 @@ v1.post(
   authCtrl.logout
 );
 v1.get('/auth/me', authCtrl.me);
+
+// ========== 后台消息提醒（运营信箱；头部角标 + 消息面板）==========
+const adminMsgGuard = requireRole(['super_admin', 'ops', 'director']);
+v1.get('/admin/messages/unread', adminMsgGuard, adminMessagesCtrl.unread);
+v1.get('/admin/messages', adminMsgGuard, adminMessagesCtrl.list);
+v1.post('/admin/messages/read-all', adminMsgGuard, adminMessagesCtrl.readAll);
+v1.post('/admin/messages/:id/read', adminMsgGuard, adminMessagesCtrl.readOne);
 
 // ========== 扫码登录 ==========
 v1.post('/auth/qrcode/create', authCtrl.qrcodeCreate);
