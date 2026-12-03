@@ -435,7 +435,7 @@
           document.getElementById('inp_role').value = 'staff';
           document.getElementById('inp_phone').value = '';
           document.getElementById('inp_email').value = '';
-          document.getElementById('inp_password').value = 'Qaxqjt@2026';
+          document.getElementById('inp_password').value = '';
           document.getElementById('inp_status').value = '1';
         } catch(_){}
         openModal('userModal');
@@ -485,7 +485,7 @@
         var statusBack = __STATUS_FRONT_TO_BACK[status] || 'active';
         if (__editCtx.mode === 'add') {
           var rawPwd = (document.getElementById('inp_password') || {}).value || '';
-          var initialPwd = rawPwd || 'Qaxqjt@2026';
+          var initialPwd = rawPwd;
           if (!initialPwd || initialPwd.length < 8) { __toast('❌ 初始密码长度至少 8 位', 'error'); return; }
           (async function(){
             try {
@@ -500,7 +500,7 @@
                 status: statusBack,
                 forcePwdChange: true
               });
-              __toast('✅ 新增账号成功：' + uname + '（' + rname + '）· 初始密码：' + initialPwd + '（已写入后端）', 'success');
+              __toast('✅ 新增账号成功：' + uname + '（' + rname + '）· 请通过安全渠道告知初始密码', 'success');
               closeUserModal();
               await loadAccountsFromApi();
             } catch(e) {
@@ -534,7 +534,7 @@
         if (!accountId) { __toast('⚠️ 账号参数缺失', 'warning'); return; }
         __resetCtx = { accountId: String(accountId), username: String(username||''), label: String(label || username) };
         document.getElementById('resetUserLabel').innerText = String(__resetCtx.label) + '（账号：' + String(__resetCtx.username) + '）';
-        document.getElementById('inp_new_pwd').value = 'Qaxqjt@2026';
+        document.getElementById('inp_new_pwd').value = '';
         openModal('resetPwdModal');
       }
       function doResetPwd() {
@@ -551,7 +551,7 @@
             await QAXQJT_API.post('/v1/accounts/' + encodeURIComponent(accId) + '/reset-password', {
               password: String(newPwd)
             });
-            __toast('🔑 密码重置成功（账号：' + __resetCtx.username + '，新密码：' + newPwd + '，已吊销其全部会话）', 'success');
+            __toast('🔑 密码重置成功（账号：' + __resetCtx.username + '，已吊销其全部会话）· 请通过安全渠道告知新密码', 'success');
             closeResetPwdModal();
           } catch(e) {
             __toast('❌ 重置失败：' + (e && e.message ? e.message : e), 'error');

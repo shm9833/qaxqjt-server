@@ -291,7 +291,7 @@ async function main(){
   let authToken = '';
   try {
     const login = await httpRequest('POST', CFG.ONLINE_BASE + '/api/v1/auth/login', {
-      body: { username:'caiwu', password:'Qaxqjt@2026' }
+      body: { username: process.env.QAXQJT_MOCK_USER || 'caiwu', password: process.env.QAXQJT_MOCK_DEMO_PASSWORD || '' }
     });
     if(login.ok && login.data && login.data.data){ authToken = login.data.data.accessToken; LOG('LOGIN', 'OK role=' + login.data.data.user.role); }
   } catch(e) { LOG('LOGIN', 'WARN: 未登录 token=' + e.message); }

@@ -132,7 +132,7 @@ _txtMatch(txt,['保存','提交','确认','通过','签约',...  ← save 扩充
 
 1. **启动 Mock 服务**：3001 端口 mock-api-server 正常运行
 2. **设置演示模式**：F12 控制台执行 `localStorage.setItem('qaxqjt_deploy_mode', 'demo')` 后刷新（跳过验证码）
-3. **登录**：用户名 `admin` / 密码 `ChangeMe123!`
+3. **登录**：用户名 `admin` / 密码使用登录页显示的当小时演示密码（或环境变量 `QAXQJT_MOCK_DEMO_PASSWORD`，不写入仓库）
 4. **进入 orders.html**：左侧菜单「订单预约管理」
 5. **点击以下 5 类按钮，每类都必须弹 toast**：
    - 「👁 查看」→ 弹：`ℹ️ 查看 XXX 详情/编辑（演示模式）`

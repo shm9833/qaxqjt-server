@@ -1044,7 +1044,7 @@
         </div>
         <div class="form-group" id="box_pwd" style="margin-bottom:8px;">
           <label style="display:block;margin-bottom:6px;font-weight:500;">初始密码 *</label>
-          <input id="inp_password" type="text" class="form-control" placeholder="新增账号必填，建议 8~16 位字母数字组合" value="Qaxqjt@2026" style="padding:10px 14px;">
+          <input id="inp_password" type="text" class="form-control" placeholder="新增账号必填，建议 8~16 位字母数字组合" value="" style="padding:10px 14px;">
         </div>
         <div class="form-group" style="margin-bottom:8px;">
           <label style="display:block;margin-bottom:6px;font-weight:500;">状态</label>
@@ -1072,7 +1072,7 @@
         <div style="margin-bottom:14px;padding:12px 14px;background:var(--cream);border-left:3px solid var(--gold);border-radius:6px;font-size:0.9rem;color:#555;" id="resetPwdHint">即将重置用户 <strong id="resetUserLabel">—</strong> 的密码</div>
         <div class="form-group" style="margin-bottom:6px;">
           <label style="display:block;margin-bottom:6px;font-weight:500;">新密码 *</label>
-          <input id="inp_new_pwd" type="text" class="form-control" placeholder="输入新密码（8~16 位）" value="Qaxqjt@2026" style="padding:10px 14px;">
+          <input id="inp_new_pwd" type="text" class="form-control" placeholder="输入新密码（8~16 位）" value="" style="padding:10px 14px;">
         </div>
       </div>
       <div class="modal-footer" style="padding:18px 25px;border-top:1px solid var(--border-light);display:flex;justify-content:flex-end;gap:10px;">
@@ -1388,7 +1388,7 @@
           document.getElementById('inp_role').value = 'staff';
           document.getElementById('inp_phone').value = '';
           document.getElementById('inp_email').value = '';
-          document.getElementById('inp_password').value = 'Qaxqjt@2026';
+          document.getElementById('inp_password').value = '';
           document.getElementById('inp_status').value = '1';
         } catch(_){}
         openModal('userModal');
@@ -1438,7 +1438,7 @@
           var dup = __findRowByUsername(String(uname));
           if (dup) { __toast('❌ 新增失败：账号 ' + String(uname) + ' 已存在，请换一个账号名', 'error'); return; }
           var rawPwd = (document.getElementById('inp_password') || {}).value || '';
-          var initialPwd = rawPwd || 'Qaxqjt@2026';
+          var initialPwd = rawPwd;
           // 密码校验：和重置密码保持一致，至少 6 位
           if (!initialPwd || initialPwd.length < 6) { __toast('❌ 初始密码长度至少 6 位', 'error'); return; }
           try {
@@ -1453,7 +1453,7 @@
           } catch(_insErr) { console.warn('[saveUser 新增模式插入 DOM 失败]', _insErr); }
           // 🔧 B8 FIX：新增账号 → 写入 localStorage patch（刷新不丢）
           try { __patchUpsert({ username: String(uname), realname: String(rname), role: String(role), phone: String(phone), email: String(email), status: String(status), _isNew: true }); } catch(_pc){}
-          __toast('✅ 新增账号成功：' + uname + '（' + rname + '）· 初始密码：' + initialPwd + '（已自动插入列表第 1 行 + 本地持久化，刷新不丢失；正式环境将写入后端）', 'success');
+          __toast('✅ 新增账号成功：' + uname + '（' + rname + '）· 请通过安全渠道告知初始密码（已自动插入列表第 1 行 + 本地持久化，刷新不丢失）', 'success');
         } else {
           // —— 🔴 Bug Fix B1：编辑模式保存后实时同步 DOM 单行数据，避免 UI 还是旧值
           try { __updateRowAfterEdit(String(uname), { realname: String(rname), role: String(role), phone: String(phone), email: String(email), status: String(status) }); } catch(_u){}
@@ -1468,7 +1468,7 @@
         if (!username) { __toast('⚠️ 账号参数缺失', 'warning'); return; }
         __resetCtx = { username: String(username), label: String(label || username) };
         document.getElementById('resetUserLabel').innerText = String(__resetCtx.label) + '（账号：' + String(__resetCtx.username) + '）';
-        document.getElementById('inp_new_pwd').value = 'Qaxqjt@2026';
+        document.getElementById('inp_new_pwd').value = '';
         openModal('resetPwdModal');
       }
       function doResetPwd() {
@@ -1477,7 +1477,7 @@
         try { if (!window.__OP_LOCKS) window.__OP_LOCKS = {}; window.__OP_LOCKS.doResetPwd = true; setTimeout(function () { try { delete window.__OP_LOCKS.doResetPwd; } catch (_) { } }, 600); } catch (_lo) { }
         var newPwd = (document.getElementById('inp_new_pwd') || {}).value || '';
         if (!newPwd || newPwd.length < 6) { __toast('❌ 新密码长度至少 6 位', 'error'); return; }
-        __toast('🔑 密码重置成功（账号：' + __resetCtx.username + '，新密码：' + newPwd + '）', 'success');
+        __toast('🔑 密码重置成功（账号：' + __resetCtx.username + '）', 'success');
         closeResetPwdModal();
       }
 

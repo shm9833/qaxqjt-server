@@ -44,7 +44,8 @@ const MIME = {
 // ====================== 模拟账号 ======================
 // 同时支持两套密码：
 //   1) 前端 Demo 动态密码格式：Qaxqjt@YYYYMMddHH! （每小时变化，与 login.html __getDemoUsers 完全一致）
-//   2) 固定演示密码（兼容 Postman / 自动化脚本）：admin/ChangeMe123!  caiwu/Qaxqjt@2026  yuangong/Qaxqjt@2026
+//   2) 固定演示密码：仅从环境变量读取（QAXQJT_MOCK_DEMO_PASSWORD），禁止在仓库中硬编码
+const MOCK_DEMO_PASSWORD = process.env.QAXQJT_MOCK_DEMO_PASSWORD || '';
 function getDynamicPassword() {
   const now = new Date();
   const pad2 = (n) => (n < 10 ? '0' + n : '' + n);
@@ -52,9 +53,9 @@ function getDynamicPassword() {
   return 'Qaxqjt@' + suffix + '!';
 }
 const MOCK_USERS = [
-  { id: 'acc_admin', username: 'admin', password: 'ChangeMe123!', realName: '系统管理员', role: 'super_admin', roleName: '超级管理员', phone: '13800000000', email: 'admin@demo.local', status: 'active', forcePwdChange: false },
-  { id: 'acc_ops',   username: 'caiwu', password: 'Qaxqjt@2026',  realName: '财务人员',   role: 'finance_view', roleName: '财务', phone: '13800000002', email: 'caiwu@demo.local', status: 'active', forcePwdChange: false },
-  { id: 'acc_ops2',  username: 'yuangong', password: 'Qaxqjt@2026', realName: '剧团员工', role: 'staff', roleName: '剧团员工', phone: '13800000003', email: 'yg@demo.local', status: 'active', forcePwdChange: false }
+  { id: 'acc_admin', username: 'admin', password: MOCK_DEMO_PASSWORD, realName: '系统管理员', role: 'super_admin', roleName: '超级管理员', phone: '13800000000', email: 'admin@demo.local', status: 'active', forcePwdChange: false },
+  { id: 'acc_ops',   username: 'caiwu', password: MOCK_DEMO_PASSWORD,  realName: '财务人员',   role: 'finance_view', roleName: '财务', phone: '13800000002', email: 'caiwu@demo.local', status: 'active', forcePwdChange: false },
+  { id: 'acc_ops2',  username: 'yuangong', password: MOCK_DEMO_PASSWORD, realName: '剧团员工', role: 'staff', roleName: '剧团员工', phone: '13800000003', email: 'yg@demo.local', status: 'active', forcePwdChange: false }
 ];
 function verifyPassword(user, inputPwd) {
   if (!inputPwd) return false;
@@ -439,7 +440,7 @@ server.listen(PORT, '127.0.0.1', () => {
   console.log('     · 预约提交(公开)     POST http://127.0.0.1:' + PORT + '/v1/appointments');
   console.log('');
   console.log('🧑‍💻 演示账号 (admin/login.html):');
-  MOCK_USERS.forEach(u => console.log('     · ' + u.username.padEnd(10, ' ') + ' / ' + u.password.padEnd(15, ' ') + ' → ' + u.roleName + ' (' + u.role + ')'));
+  MOCK_USERS.forEach(u => console.log('     · ' + u.username.padEnd(10, ' ') + ' / ' + (u.password ? '(已配置固定密码)' : '(仅动态密码)').padEnd(15, ' ') + ' → ' + u.roleName + ' (' + u.role + ')'));
   console.log('');
   console.log('🔁 API ↔ localStorage 降级验证：');
   console.log('   · 现在前端发请求 →  200 ✅  (Mock 返回真实 token / bookingId)');

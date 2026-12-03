@@ -122,8 +122,11 @@ Write-Output @"
 **通过标准**：4 行全部方括号内预期匹配 → ✅ 同源托管成立，可继续 §三 测降级。
 
 ### 2.2 账号登录 + 预约列表（受保护接口）
+> 安全：账号与密码从环境变量读取，禁止写入仓库、脚本或聊天。
 ```powershell
-$body = @{ username="caiwu"; password="Qaxqjt@2026" } | ConvertTo-Json
+$user = $env:QAXQJT_ADMIN_USER
+$pass = $env:QAXQJT_ADMIN_PASSWORD
+$body = @{ username=$user; password=$pass } | ConvertTo-Json
 $L = Invoke-RestMethod -Method Post -Uri http://127.0.0.1:3001/v1/auth/login -Body $body -ContentType "application/json"
 $H = @{ Authorization = "Bearer $($L.data.accessToken)" }
 Write-Output "登录 OK: role=$($L.data.user.role) tokenLen=$($L.data.accessToken.Length)"

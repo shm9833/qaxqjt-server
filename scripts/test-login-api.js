@@ -43,8 +43,8 @@ function post(path, body) {
   const tests = [
     { name: '路径 /api/v1/auth/login + 动态密码', path: '/api/v1/auth/login', body: { username: 'admin', password: dynPwd } },
     { name: '路径 /v1/auth/login + 动态密码',     path: '/v1/auth/login',      body: { username: 'admin', password: dynPwd } },
-    { name: '路径 /api/v1/auth/login + 固定密码', path: '/api/v1/auth/login', body: { username: 'admin', password: 'ChangeMe123!' } },
-    { name: '路径 /v1/auth/login + 固定密码',     path: '/v1/auth/login',      body: { username: 'admin', password: 'ChangeMe123!' } },
+    { name: '路径 /api/v1/auth/login + 固定密码', path: '/api/v1/auth/login', body: { username: 'admin', password: process.env.QAXQJT_MOCK_DEMO_PASSWORD || dynPwd } },
+    { name: '路径 /v1/auth/login + 固定密码',     path: '/v1/auth/login',      body: { username: 'admin', password: process.env.QAXQJT_MOCK_DEMO_PASSWORD || dynPwd } },
     { name: '路径 /api/v1/auth/login + 错误密码', path: '/api/v1/auth/login', body: { username: 'admin', password: 'WrongPassword' } },
   ];
 
