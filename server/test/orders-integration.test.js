@@ -29,21 +29,53 @@ let _orderRecord = null;
 
 const stubPrisma = {
   order: {
-    findMany: async args => { captured.findMany = args; return []; },
-    count: async args => { captured.count = args; return 0; },
+    findMany: async args => {
+      captured.findMany = args;
+      return [];
+    },
+    count: async args => {
+      captured.count = args;
+      return 0;
+    },
     groupBy: async () => [],
     aggregate: async () => ({ _count: { id: 0 }, _sum: { finalAmount: null } }),
-    findUnique: async args => { captured.findUnique = args; return _orderRecord; },
-    create: async args => { captured.create = args; _orderRecord = { id: 'ord_new_001', orderNo: 'TEST-001', status: 'draft', ...args.data }; return _orderRecord; },
-    update: async args => { captured.update = args; return { id: args.where.id, ...args.data }; },
-    delete: async args => { captured.delete = args; return {}; }
+    findUnique: async args => {
+      captured.findUnique = args;
+      return _orderRecord;
+    },
+    create: async args => {
+      captured.create = args;
+      _orderRecord = { id: 'ord_new_001', orderNo: 'TEST-001', status: 'draft', ...args.data };
+      return _orderRecord;
+    },
+    update: async args => {
+      captured.update = args;
+      return { id: args.where.id, ...args.data };
+    },
+    delete: async args => {
+      captured.delete = args;
+      return {};
+    }
   },
   orderItem: { createMany: async () => ({ count: 0 }), deleteMany: async () => ({ count: 0 }) },
   orderRefund: { deleteMany: async () => ({ count: 0 }), count: async () => 0 },
-  finPaymentV1: { deleteMany: async () => ({ count: 0 }), create: async () => ({}), findMany: async () => [], count: async () => 0 },
+  finPaymentV1: {
+    deleteMany: async () => ({ count: 0 }),
+    create: async () => ({}),
+    findMany: async () => [],
+    count: async () => 0
+  },
   finLedgerV1: { count: async () => 0 },
-  scheduleV2: { findFirst: async () => null, findMany: async () => [], create: async () => ({}), update: async () => ({}), deleteMany: async () => ({ count: 0 }) },
-  customersV1: { findFirst: async () => null, create: async args => ({ id: 'cust_new_001', ...args.data }) }
+  scheduleV2: {
+    findFirst: async () => null,
+    findMany: async () => [],
+    create: async () => ({}),
+    update: async () => ({}),
+    deleteMany: async () => ({ count: 0 })
+  },
+  customersV1: { findFirst: async () => null, create: async args => ({ id: 'cust_new_001', ...args.data }) },
+  // realtime.bumpMany 会异步落库版本号；桩补 setting.upsert 避免未处理拒绝
+  setting: { upsert: async () => ({}) }
 };
 require.cache[prismaId] = { id: prismaId, filename: prismaId, loaded: true, exports: stubPrisma };
 
@@ -61,7 +93,10 @@ function signToken(role) {
   );
 }
 const auth = role => ({ Authorization: 'Bearer ' + signToken(role) });
-const reset = () => { captured = {}; _orderRecord = null; };
+const reset = () => {
+  captured = {};
+  _orderRecord = null;
+};
 
 // ========== 鉴权守卫 ==========
 
@@ -98,10 +133,7 @@ test('GET /v1/orders?status=draft 透传到 where.status', async () => {
 
 test('POST /v1/orders 缺少 customerName 返回 400', async () => {
   reset();
-  const res = await request(handler)
-    .post('/v1/orders')
-    .set(auth('super_admin'))
-    .send({ phone: '13800000000' });
+  const res = await request(handler).post('/v1/orders').set(auth('super_admin')).send({ phone: '13800000000' });
   assert.strictEqual(res.status, 400);
   assert.strictEqual(res.body.error.code, 'VALIDATION_ERROR');
 });

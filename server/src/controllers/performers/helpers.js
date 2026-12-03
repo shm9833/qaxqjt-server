@@ -16,14 +16,16 @@ const punchParamsSvc = require('../../services/punch-params');
 
 const DATE_FIELDS = ['birthDate', 'hireDate'];
 
-
 const toDailyRate = v => {
-  if (v === undefined || v === null || v === '') return null;
+  if (v === undefined || v === null || v === '') {
+    return null;
+  }
   const n = Number(v);
-  if (!isFinite(n) || n < 0) return null;
+  if (!isFinite(n) || n < 0) {
+    return null;
+  }
   return Math.round(n * 100) / 100;
 };
-
 
 // ========== 行当(primaryRole) ↔ 部门(employmentType) 关联映射 ==========
 // DB 无 department 列：部门统一落 employment_type（队别：演员队/乐队/舞美队/服装道具/行政），
@@ -34,16 +36,128 @@ const DEPT_BY_CAT = { actor: '演员队', music: '乐队', stage: '舞美队' };
 // 完整 行当→队别 映射（与前端编辑弹窗 optgroup 分组、stdRole 归一口径一致，并覆盖历史遗留写法）。
 // 命中顺序：乐队 → 舞美队 → 演员队；均未命中（如"其他"）返回空串，保留用户所选队别。
 const ROLE_DEPT_RULES = [
-  ['乐队', ['武场', '文场', '文乐队', '打击', '司鼓', '板鼓', '堂鼓', '战鼓', '鼓师', '鼓', '大锣', '小锣', '马锣', '锣', '铙', '钹', '镲', '木鱼', '梆子', '武二手', '文二手', '二手', '板胡', '二胡', '高胡', '中胡', '椰胡', '胡', '扬琴', '月琴', '琴师', '琴', '琵琶', '三弦', '古筝', '竹笛', '笛', '笙', '唢呐', '海笛', '梅管', '大提琴', '贝斯', '贝司', '提琴', '电子琴']],
-  ['舞美队', ['帽箱', '盔箱', '衣箱', '电工', '灯光', '音响', '话筒', '耳麦', '剧务', '前场', '后勤', '后场', '化妆', '道具', '服装', '跟包', '布景', '装置', '字幕', '舞台监督', '装台', '催场', '场记']],
-  ['演员队', ['生', '旦', '净', '丑', '花脸', '青衣', '龙套', '青袍', '文堂', '校尉', '刀斧手', '刽子手', '丫鬟', '丫环', '使女', '彩女', '宫娥', '宫女', '长随', '门官', '家院', '管家', '老仆', '二架', '演员']]
+  [
+    '乐队',
+    [
+      '武场',
+      '文场',
+      '文乐队',
+      '打击',
+      '司鼓',
+      '板鼓',
+      '堂鼓',
+      '战鼓',
+      '鼓师',
+      '鼓',
+      '大锣',
+      '小锣',
+      '马锣',
+      '锣',
+      '铙',
+      '钹',
+      '镲',
+      '木鱼',
+      '梆子',
+      '武二手',
+      '文二手',
+      '二手',
+      '板胡',
+      '二胡',
+      '高胡',
+      '中胡',
+      '椰胡',
+      '胡',
+      '扬琴',
+      '月琴',
+      '琴师',
+      '琴',
+      '琵琶',
+      '三弦',
+      '古筝',
+      '竹笛',
+      '笛',
+      '笙',
+      '唢呐',
+      '海笛',
+      '梅管',
+      '大提琴',
+      '贝斯',
+      '贝司',
+      '提琴',
+      '电子琴'
+    ]
+  ],
+  [
+    '舞美队',
+    [
+      '帽箱',
+      '盔箱',
+      '衣箱',
+      '电工',
+      '灯光',
+      '音响',
+      '话筒',
+      '耳麦',
+      '剧务',
+      '前场',
+      '后勤',
+      '后场',
+      '化妆',
+      '道具',
+      '服装',
+      '跟包',
+      '布景',
+      '装置',
+      '字幕',
+      '舞台监督',
+      '装台',
+      '催场',
+      '场记'
+    ]
+  ],
+  [
+    '演员队',
+    [
+      '生',
+      '旦',
+      '净',
+      '丑',
+      '花脸',
+      '青衣',
+      '龙套',
+      '青袍',
+      '文堂',
+      '校尉',
+      '刀斧手',
+      '刽子手',
+      '丫鬟',
+      '丫环',
+      '使女',
+      '彩女',
+      '宫娥',
+      '宫女',
+      '长随',
+      '门官',
+      '家院',
+      '管家',
+      '老仆',
+      '二架',
+      '演员'
+    ]
+  ]
 ];
 const deptOfRoleFull = role => {
   const s = String(role || '');
-  if (!s) return '';
+  if (!s) {
+    return '';
+  }
   for (let i = 0; i < ROLE_DEPT_RULES.length; i++) {
     const kws = ROLE_DEPT_RULES[i][1];
-    for (let j = 0; j < kws.length; j++) { if (s.indexOf(kws[j]) >= 0) return ROLE_DEPT_RULES[i][0]; }
+    for (let j = 0; j < kws.length; j++) {
+      if (s.indexOf(kws[j]) >= 0) {
+        return ROLE_DEPT_RULES[i][0];
+      }
+    }
   }
   return '';
 };
@@ -86,8 +200,11 @@ const buildData = b => {
     ts: BigInt(nowMs())
   };
   DATE_FIELDS.forEach(k => {
-    if (b[k]) data[k] = new Date(b[k]);
-    else data[k] = null;
+    if (b[k]) {
+      data[k] = new Date(b[k]);
+    } else {
+      data[k] = null;
+    }
   });
   return data;
 };
@@ -106,26 +223,41 @@ const SYNC_WORK_DAY_TYPES = { full: 1, night: 1, double: 1, half: 0.5 };
 
 const _round2 = n => Math.round((Number(n) || 0) * 100) / 100;
 
-
 // v20261024 区间结算（wrange1024）：从批次解析结算周期 → 归集 range；整月批次返回 null（等价历史整月行为）
 function _batchPeriodRange(batch) {
   const p = batch && _parseBatchPeriod(batch.batchNo, batch.wageMonth);
-  if (!p) return null;
-  const ltT = Date.UTC(Number(p.end.substring(0, 4)), Number(p.end.substring(5, 7)) - 1, Number(p.end.substring(8, 10))) + 86400000;
+  if (!p) {
+    return null;
+  }
+  const ltT =
+    Date.UTC(Number(p.end.substring(0, 4)), Number(p.end.substring(5, 7)) - 1, Number(p.end.substring(8, 10))) +
+    86400000;
   return { gte: new Date(p.start + 'T00:00:00.000Z'), lt: new Date(ltT) };
 }
 
 async function _attendanceOfMonth(performerId, month, range) {
   // v20261024 区间结算：传 range（子区间批次）时按考勤日期过滤；缺省按 attendanceMonth 整月
   const rows = await prisma.attendanceV1.findMany({
-    where: range && range.gte && range.lt
-      ? { staffId: performerId, attendanceDate: { gte: range.gte, lt: range.lt } }
-      : { staffId: performerId, attendanceMonth: month },
+    where:
+      range && range.gte && range.lt
+        ? { staffId: performerId, attendanceDate: { gte: range.gte, lt: range.lt } }
+        : { staffId: performerId, attendanceMonth: month },
     select: { attendanceType: true, remark: true }
   });
   const m = {
-    workDays: 0, nightShows: 0, absent: 0, leave: 0, late: 0, lateOver: 0,
-    early: 0, earlyOver: 0, sick: 0, paidLeave: 0, accident1: 0, accident2: 0, accident3: 0
+    workDays: 0,
+    nightShows: 0,
+    absent: 0,
+    leave: 0,
+    late: 0,
+    lateOver: 0,
+    early: 0,
+    earlyOver: 0,
+    sick: 0,
+    paidLeave: 0,
+    accident1: 0,
+    accident2: 0,
+    accident3: 0
   };
   for (const r of rows) {
     const t = r.attendanceType;
@@ -136,50 +268,90 @@ async function _attendanceOfMonth(performerId, month, range) {
     }
     if (SYNC_WORK_DAY_TYPES[t] != null) {
       m.workDays += SYNC_WORK_DAY_TYPES[t];
-      if (t === 'night') m.nightShows += 1;
-    } else if (t === 'absent') m.absent += 1;
-    else if (t === 'late') m.late += 1;
-    else if (t === 'late_over') { m.lateOver += 1; m.late += 1; }
-    else if (t === 'early') m.early += 1;
-    else if (t === 'early_over') { m.earlyOver += 1; m.early += 1; }
-    else if (t === 'PL') m.leave += 1;
-    else if (t === 'SL') m.sick += 1;
-    else if (t === 'AL' || t === 'ML' || t === 'BL') m.leave += 1; // v20261029e 统一不带薪，与 wages/helpers 同口径（paidLeave 键保留恒 0）
-    else if (t === 'leave' || t === 'outing' || t === 'study' || t === 'business' || t === 'injury') m.leave += 1;
-    else if (t === 'OL' || t === 'OL2') m.leave += 1; // v20261029f 调休/字典外假类：一律不带薪，与 wages/helpers 同口径
-    else if (t === 'stage_in' || t === 'stage_out') { /* 装台/卸台日：不计薪资、不计迟到、不计奖励 */ }
-    else if (t === 'accident_l1') m.accident1 += 1;
-    else if (t === 'accident_l2') m.accident2 += 1;
-    else if (t === 'accident_l3') m.accident3 += 1;
+      if (t === 'night') {
+        m.nightShows += 1;
+      }
+    } else if (t === 'absent') {
+      m.absent += 1;
+    } else if (t === 'late') {
+      m.late += 1;
+    } else if (t === 'late_over') {
+      m.lateOver += 1;
+      m.late += 1;
+    } else if (t === 'early') {
+      m.early += 1;
+    } else if (t === 'early_over') {
+      m.earlyOver += 1;
+      m.early += 1;
+    } else if (t === 'PL') {
+      m.leave += 1;
+    } else if (t === 'SL') {
+      m.sick += 1;
+    } else if (t === 'AL' || t === 'ML' || t === 'BL') {
+      m.leave += 1;
+    } // v20261029e 统一不带薪，与 wages/helpers 同口径（paidLeave 键保留恒 0）
+    else if (t === 'leave' || t === 'outing' || t === 'study' || t === 'business' || t === 'injury') {
+      m.leave += 1;
+    } else if (t === 'OL' || t === 'OL2') {
+      m.leave += 1;
+    } // v20261029f 调休/字典外假类：一律不带薪，与 wages/helpers 同口径
+    else if (t === 'stage_in' || t === 'stage_out') {
+      /* 装台/卸台日：不计薪资、不计迟到、不计奖励 */
+    } else if (t === 'accident_l1') {
+      m.accident1 += 1;
+    } else if (t === 'accident_l2') {
+      m.accident2 += 1;
+    } else if (t === 'accident_l3') {
+      m.accident3 += 1;
+    }
   }
   return m;
 }
 
-
 async function syncPerformerToWageItems(performerId, fields) {
-  if (!performerId) return { synced: 0, created: 0 };
+  if (!performerId) {
+    return { synced: 0, created: 0 };
+  }
   try {
     const draftBatches = await prisma.wageBatchesV1.findMany({
       where: { status: 'draft' },
       select: { id: true, wageMonth: true }
     });
-    if (!draftBatches.length) return { synced: 0, created: 0 };
+    if (!draftBatches.length) {
+      return { synced: 0, created: 0 };
+    }
 
     // 取人员最新完整字段（create 调用时 fields 已够，但 update/approve 统一从库里取以保证口径一致）
     const perf = await prisma.performersDbV1.findUnique({
       where: { id: performerId },
-      select: { id: true, staffNo: true, name: true, rankGrade: true, dailyRate: true, employmentType: true, status: true }
+      select: {
+        id: true,
+        staffNo: true,
+        name: true,
+        rankGrade: true,
+        dailyRate: true,
+        employmentType: true,
+        status: true
+      }
     });
-    if (!perf || perf.status === 'deleted') return { synced: 0, created: 0 };
+    if (!perf || perf.status === 'deleted') {
+      return { synced: 0, created: 0 };
+    }
     // 只有在职（active）人员才自动新建工资条；pending/left 等状态仅更新已有明细，不新增
     const canCreate = perf.status === 'active';
 
     const newDailyRate = perf.dailyRate != null && Number(perf.dailyRate) > 0 ? Number(perf.dailyRate) : null;
 
     const basePatch = {};
-    if (perf.name != null) basePatch.performerName = perf.name;
-    if (perf.staffNo != null) basePatch.staffNo = perf.staffNo;
-    if (perf.rankGrade != null) basePatch.rankGrade = perf.rankGrade;
+    if (perf.name != null) {
+      basePatch.performerName = perf.name;
+    }
+    if (perf.staffNo != null) {
+      basePatch.staffNo = perf.staffNo;
+    }
+    if (perf.rankGrade != null) {
+      basePatch.rankGrade = perf.rankGrade;
+    }
 
     let synced = 0;
     let created = 0;
@@ -211,27 +383,48 @@ async function syncPerformerToWageItems(performerId, fields) {
           const newGross = _round2(oldGross + baseDiff);
           // 日工资变化会同步影响“旷工”等与日薪挂钩的扣罚；迟到罚款按打卡分钟口径不随日薪变化（从旧备注透传）
           let oldNote = {};
-          try { oldNote = JSON.parse(existing.otherDeductionNote || '{}'); } catch (_) {}
+          try {
+            oldNote = JSON.parse(existing.otherDeductionNote || '{}');
+          } catch (_) {}
           const punchP = await punchParamsSvc.getPunchParams();
           const penalty = computeAttendancePenalty(
             {
-              late: oldNote.lateTimes || 0, lateOver: oldNote.lateOverTimes || 0,
+              late: oldNote.lateTimes || 0,
+              lateOver: oldNote.lateOverTimes || 0,
               absent: oldNote.absentDays || 0,
               lateFinePunch: oldNote.lateFine || 0,
-              accident1: oldNote.accident1 || 0, accident2: oldNote.accident2 || 0, accident3: oldNote.accident3 || 0
+              accident1: oldNote.accident1 || 0,
+              accident2: oldNote.accident2 || 0,
+              accident3: oldNote.accident3 || 0
             },
-            newDailyRate, null, punchP
+            newDailyRate,
+            null,
+            punchP
           );
           const oldDeduct = Number(existing.totalDeduction) || 0;
           const newDeduct = _round2(Math.min(penalty.total, newGross));
           const unpaidCarryOver = _round2(Math.max(0, penalty.total - newGross));
           const newNet = _round2(newGross - newDeduct);
           const parts = [];
-          if (penalty.lateFine) parts.push(`迟到${oldNote.lateMinutes || 0}分钟（${oldNote.lateShows || penalty.lateTimes}场）按${punchP.lateFinePerMin}元/分钟·单场封顶${punchP.lateFineCap}元=¥${penalty.lateFine}`);
-          if (oldNote.invalidShows) parts.push(`迟到满${punchP.lateInvalidMinutes}分钟${oldNote.invalidShows}场本场失效，该场不计薪`);
-          if (penalty.accidentFine) parts.push(`事故扣款：一级${oldNote.accident1 || 0}天×${punchP.accidentLevel1Fine}元 + 二级${oldNote.accident2 || 0}天×${punchP.accidentLevel2Fine}元 + 三级${oldNote.accident3 || 0}天×${punchP.accidentLevel3Fine}元=¥${penalty.accidentFine}`);
-          if (penalty.absentFine) parts.push(`旷工${penalty.absentDays}天扣两日工资¥${penalty.absentFine}`);
-          if (unpaidCarryOver) parts.push(`扣罚超出应发¥${unpaidCarryOver}，本次按0元发放，余额依条例另行追缴`);
+          if (penalty.lateFine) {
+            parts.push(
+              `迟到${oldNote.lateMinutes || 0}分钟（${oldNote.lateShows || penalty.lateTimes}场）按${punchP.lateFinePerMin}元/分钟·单场封顶${punchP.lateFineCap}元=¥${penalty.lateFine}`
+            );
+          }
+          if (oldNote.invalidShows) {
+            parts.push(`迟到满${punchP.lateInvalidMinutes}分钟${oldNote.invalidShows}场本场失效，该场不计薪`);
+          }
+          if (penalty.accidentFine) {
+            parts.push(
+              `事故扣款：一级${oldNote.accident1 || 0}天×${punchP.accidentLevel1Fine}元 + 二级${oldNote.accident2 || 0}天×${punchP.accidentLevel2Fine}元 + 三级${oldNote.accident3 || 0}天×${punchP.accidentLevel3Fine}元=¥${penalty.accidentFine}`
+            );
+          }
+          if (penalty.absentFine) {
+            parts.push(`旷工${penalty.absentDays}天扣两日工资¥${penalty.absentFine}`);
+          }
+          if (unpaidCarryOver) {
+            parts.push(`扣罚超出应发¥${unpaidCarryOver}，本次按0元发放，余额依条例另行追缴`);
+          }
           patch.baseWage = newBase;
           patch.grossPay = newGross;
           patch.totalDeduction = newDeduct;
@@ -277,11 +470,15 @@ async function syncPerformerToWageItems(performerId, fields) {
         synced++;
       } else {
         // ---- 无明细：仅在职人员按当月/区间考勤自动创建 ----
-        if (!canCreate) continue;
+        if (!canCreate) {
+          continue;
+        }
         const periodRange = _batchPeriodRange(batch); // v20261024 区间批次只按其结算周期补建，避免整月补建错账
         const att = await _attendanceOfMonth(performerId, batch.wageMonth, periodRange);
         // 与 wages.generate 跳过规则一致：无考勤且无协议天工资不创建
-        if (att.workDays <= 0 && newDailyRate == null) continue;
+        if (att.workDays <= 0 && newDailyRate == null) {
+          continue;
+        }
 
         // v20261012 与 wages.generate 唯一口径统一：按日薪结算（不用等级工资）+ 打卡迟到新规 + 事故分级
         const punchP = await punchParamsSvc.getPunchParams();
@@ -355,15 +552,18 @@ const allocateStaffNo = async (maxRetries = 3) => {
     let max = 0;
     rows.forEach(r => {
       const m = /^PF(\d+)$/i.exec(r.staffNo || '');
-      if (m) max = Math.max(max, parseInt(m[1], 10));
+      if (m) {
+        max = Math.max(max, parseInt(m[1], 10));
+      }
     });
     const candidate = 'PF' + String(max + 1).padStart(3, '0');
     const clash = rows.some(r => r.staffNo === candidate);
-    if (!clash) return candidate;
+    if (!clash) {
+      return candidate;
+    }
   }
   throw new BusinessError('INTERNAL_ERROR', '工号分配失败：序号冲突，请重试');
 };
-
 
 const REJECTED_TTL_MIN = 10;
 
@@ -374,10 +574,18 @@ async function cleanupRejectedRecords() {
       where: { reviewStatus: 'rejected', status: { not: 'deleted' }, updatedAt: { lt: cutoff } },
       select: { id: true, name: true }
     });
-    if (!expired.length) return 0;
+    if (!expired.length) {
+      return 0;
+    }
     await prisma.performersDbV1.updateMany({
       where: { id: { in: expired.map(r => r.id) } },
-      data: { status: 'deleted', reviewStatus: 'expired', reviewFeedback: null, updatedAt: new Date(), ts: BigInt(nowMs()) }
+      data: {
+        status: 'deleted',
+        reviewStatus: 'expired',
+        reviewFeedback: null,
+        updatedAt: new Date(),
+        ts: BigInt(nowMs())
+      }
     });
     console.log(`[cleanupRejected] ${expired.length} 条退回记录已过期清除`);
     return expired.length;
@@ -391,12 +599,58 @@ setInterval(cleanupRejectedRecords, 60 * 1000);
 // 启动时延迟 5 秒执行一次
 setTimeout(cleanupRejectedRecords, 5000);
 
-
 const ACTOR_KW = ['生', '旦', '净', '丑', '花脸', '青衣', '龙套', '宫女', '演员', '二架男', '二架女', '彩女', '长随官'];
 
-const MUSIC_KW = ['板胡', '司鼓', '二胡', '高胡', '中胡', '扬琴', '月琴', '琵琶', '三弦', '笛子', '笙', '唢呐', '大提琴', '贝斯', '电子琴', '打击乐', '梆子', '锣', '铙钹', '铰子', '碰铃', '琴师', '鼓师', '乐队', '文场', '武场', '文二手', '武二手', '二手'];
+const MUSIC_KW = [
+  '板胡',
+  '司鼓',
+  '二胡',
+  '高胡',
+  '中胡',
+  '扬琴',
+  '月琴',
+  '琵琶',
+  '三弦',
+  '笛子',
+  '笙',
+  '唢呐',
+  '大提琴',
+  '贝斯',
+  '电子琴',
+  '打击乐',
+  '梆子',
+  '锣',
+  '铙钹',
+  '铰子',
+  '碰铃',
+  '琴师',
+  '鼓师',
+  '乐队',
+  '文场',
+  '武场',
+  '文二手',
+  '武二手',
+  '二手'
+];
 
-const STAGE_KW = ['灯光', '音响', '服装', '道具', '化妆', '布景', '装置', '字幕', '电工', '舞美', '舞台监督', '后场', '剧务', '帽箱', '衣箱', '前场'];
+const STAGE_KW = [
+  '灯光',
+  '音响',
+  '服装',
+  '道具',
+  '化妆',
+  '布景',
+  '装置',
+  '字幕',
+  '电工',
+  '舞美',
+  '舞台监督',
+  '后场',
+  '剧务',
+  '帽箱',
+  '衣箱',
+  '前场'
+];
 
 // 按行当(primaryRole)归类，无法判定时用部门(employmentType)兜底；返回 actor/music/stage/other
 
@@ -405,20 +659,31 @@ const classifyCrew = (role, dept) => {
   const d = String(dept || '');
   const hit = kw => kw.some(k => r.indexOf(k) >= 0);
   if (r) {
-    if (hit(ACTOR_KW)) return 'actor';
-    if (hit(MUSIC_KW)) return 'music';
-    if (hit(STAGE_KW)) return 'stage';
+    if (hit(ACTOR_KW)) {
+      return 'actor';
+    }
+    if (hit(MUSIC_KW)) {
+      return 'music';
+    }
+    if (hit(STAGE_KW)) {
+      return 'stage';
+    }
   }
-  if (d.indexOf('乐队') >= 0 || d.indexOf('文武场') >= 0) return 'music';
-  if (d.indexOf('舞美') >= 0 || d.indexOf('舞台') >= 0) return 'stage';
-  if (d.indexOf('演员') >= 0) return 'actor';
+  if (d.indexOf('乐队') >= 0 || d.indexOf('文武场') >= 0) {
+    return 'music';
+  }
+  if (d.indexOf('舞美') >= 0 || d.indexOf('舞台') >= 0) {
+    return 'stage';
+  }
+  if (d.indexOf('演员') >= 0) {
+    return 'actor';
+  }
   return 'other';
 };
 
 const PRESENT_TYPES = ['full', 'night', 'double', 'half'];
 
 const EXCEPTION_TYPES = ['absent', 'late', 'leave', 'outing', 'study', 'business', 'injury'];
-
 
 module.exports = {
   DATE_FIELDS,
@@ -439,5 +704,5 @@ module.exports = {
   STAGE_KW,
   classifyCrew,
   PRESENT_TYPES,
-  EXCEPTION_TYPES,
+  EXCEPTION_TYPES
 };

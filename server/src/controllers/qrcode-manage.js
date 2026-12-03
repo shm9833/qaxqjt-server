@@ -26,7 +26,9 @@ const _fmt = r => ({
 const createQr = async ctx => {
   const user = ctx.state.user;
   const { title, maxUses, expiresAt } = ctx.request.body;
-  if (!title) throw new BusinessError('VALIDATION_ERROR', '二维码标题必填');
+  if (!title) {
+    throw new BusinessError('VALIDATION_ERROR', '二维码标题必填');
+  }
 
   let expireDate = null;
   if (expiresAt) {
@@ -57,7 +59,9 @@ const listQr = async ctx => {
   const { page, pageSize, skip, take } = parsePage(ctx.query);
   const where = {};
   const status = (ctx.query.status || '').trim();
-  if (status) where.status = status;
+  if (status) {
+    where.status = status;
+  }
   const [rows, total] = await Promise.all([
     prisma.qrCodeInviteV1.findMany({ where, orderBy: { createdAt: 'desc' }, skip, take }),
     prisma.qrCodeInviteV1.count({ where })
@@ -69,7 +73,9 @@ const listQr = async ctx => {
 const detailQr = async ctx => {
   const { id } = ctx.params;
   const rec = await prisma.qrCodeInviteV1.findUnique({ where: { id } });
-  if (!rec) throw new BusinessError('NOT_FOUND', '二维码不存在');
+  if (!rec) {
+    throw new BusinessError('NOT_FOUND', '二维码不存在');
+  }
   return success(ctx, _fmt(rec));
 };
 
@@ -77,7 +83,9 @@ const detailQr = async ctx => {
 const disableQr = async ctx => {
   const { id } = ctx.params;
   const rec = await prisma.qrCodeInviteV1.findUnique({ where: { id } });
-  if (!rec) throw new BusinessError('NOT_FOUND', '二维码不存在');
+  if (!rec) {
+    throw new BusinessError('NOT_FOUND', '二维码不存在');
+  }
   const updated = await prisma.qrCodeInviteV1.update({
     where: { id },
     data: { status: 'disabled', ts: BigInt(nowMs()) }
@@ -96,7 +104,9 @@ const _isExpired = r =>
 const deleteQr = async ctx => {
   const { id } = ctx.params;
   const rec = await prisma.qrCodeInviteV1.findUnique({ where: { id } });
-  if (!rec) throw new BusinessError('NOT_FOUND', '二维码不存在');
+  if (!rec) {
+    throw new BusinessError('NOT_FOUND', '二维码不存在');
+  }
   if (rec.status === 'active' && !_isExpired(rec)) {
     throw new BusinessError('VALIDATION_ERROR', '有效状态的二维码不可直接删除，请先禁用');
   }
@@ -124,7 +134,9 @@ const cleanupExpired = async ctx => {
     },
     select: { id: true, title: true }
   });
-  if (!rows.length) return success(ctx, { count: 0 });
+  if (!rows.length) {
+    return success(ctx, { count: 0 });
+  }
   const res = await prisma.qrCodeInviteV1.deleteMany({ where: { id: { in: rows.map(r => r.id) } } });
   await audit({
     ctx,

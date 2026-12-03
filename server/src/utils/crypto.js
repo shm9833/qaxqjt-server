@@ -45,8 +45,10 @@ const signCustomer = (payload, ttl = '7d') =>
     expiresIn: ttl
   });
 
-const verifyAccess = token => jwt.verify(token, env.JWT_ACCESS_SECRET, { issuer: env.JWT_ISSUER, audience: env.JWT_AUDIENCE });
-const verifyRefresh = token => jwt.verify(token, env.JWT_REFRESH_SECRET, { issuer: env.JWT_ISSUER, audience: env.JWT_AUDIENCE });
+const verifyAccess = token =>
+  jwt.verify(token, env.JWT_ACCESS_SECRET, { issuer: env.JWT_ISSUER, audience: env.JWT_AUDIENCE });
+const verifyRefresh = token =>
+  jwt.verify(token, env.JWT_REFRESH_SECRET, { issuer: env.JWT_ISSUER, audience: env.JWT_AUDIENCE });
 
 module.exports = {
   hashPassword,

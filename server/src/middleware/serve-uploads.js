@@ -32,7 +32,9 @@ module.exports = function serveUploads(opts) {
   const prefix = opts.prefix || '/uploads';
 
   return async (ctx, next) => {
-    if (!ctx.path.startsWith(prefix)) return next();
+    if (!ctx.path.startsWith(prefix)) {
+      return next();
+    }
 
     const rel = decodeURIComponent(ctx.path.slice(prefix.length));
     const safe = path.normalize(rel).replace(/^(\.\.\/?)+/g, '');

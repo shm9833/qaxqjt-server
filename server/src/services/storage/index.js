@@ -39,8 +39,12 @@ function getDriverName() {
 
 function getDriver() {
   const name = getDriverName();
-  if (name === 'cos') return cosDriver;
-  if (name === 'local') return localDriver;
+  if (name === 'cos') {
+    return cosDriver;
+  }
+  if (name === 'local') {
+    return localDriver;
+  }
   throw new BusinessError('CONFIG_ERROR', '不支持的 STORAGE_DRIVER：' + name + '（仅支持 local / cos）');
 }
 
@@ -55,15 +59,24 @@ function safeOriginalName(name) {
 
 /** 统一校验 formidable 解析出的文件对象 */
 function validateFile(f) {
-  if (!f) throw new BusinessError('VALIDATION_ERROR', '未收到文件');
+  if (!f) {
+    throw new BusinessError('VALIDATION_ERROR', '未收到文件');
+  }
   const originalName = safeOriginalName(f.originalFilename || f.newFilename || 'unknown');
   const ext = extOf(originalName);
   if (!ALLOWED[ext]) {
-    throw new BusinessError('VALIDATION_ERROR', '不支持的文件类型：' + (ext || '(无扩展名)') + '，允许：' + Object.keys(ALLOWED).join(' '));
+    throw new BusinessError(
+      'VALIDATION_ERROR',
+      '不支持的文件类型：' + (ext || '(无扩展名)') + '，允许：' + Object.keys(ALLOWED).join(' ')
+    );
   }
   const size = Number(f.size) || 0;
-  if (size <= 0) throw new BusinessError('VALIDATION_ERROR', '文件大小为 0，可能上传失败');
-  if (size > MAX_SIZE) throw new BusinessError('VALIDATION_ERROR', '文件大小超过 50MB 限制');
+  if (size <= 0) {
+    throw new BusinessError('VALIDATION_ERROR', '文件大小为 0，可能上传失败');
+  }
+  if (size > MAX_SIZE) {
+    throw new BusinessError('VALIDATION_ERROR', '文件大小超过 50MB 限制');
+  }
   return { originalName, ext, size, mimetype: f.mimetype || ALLOWED[ext], tmpPath: f.filepath };
 }
 
@@ -72,7 +85,11 @@ function buildRelKey(originalName, ext) {
   const now = new Date();
   const yyyy = String(now.getFullYear());
   const mm = String(now.getMonth() + 1).padStart(2, '0');
-  const hash = crypto.createHash('md5').update(originalName + Date.now() + Math.random()).digest('hex').slice(0, 12);
+  const hash = crypto
+    .createHash('md5')
+    .update(originalName + Date.now() + Math.random())
+    .digest('hex')
+    .slice(0, 12);
   const uid = nanoid(6);
   return { relKey: path.join(yyyy, mm, hash + '-' + uid + ext), filename: hash + '-' + uid + ext };
 }

@@ -53,9 +53,13 @@ function buildWhere(query = {}) {
     ];
   }
   const status = String(query.status || '').trim();
-  if (status && status !== 'all') where.status = status;
+  if (status && status !== 'all') {
+    where.status = status;
+  }
   const platform = String(query.platform || '').trim();
-  if (platform) where.platform = platform;
+  if (platform) {
+    where.platform = platform;
+  }
 
   const from = String(query.fromDate || '').trim();
   const to = String(query.toDate || '').trim();
@@ -63,7 +67,9 @@ function buildWhere(query = {}) {
     where.createdAt = {};
     if (from) {
       const d = new Date(from);
-      if (!Number.isNaN(d.getTime())) where.createdAt.gte = d;
+      if (!Number.isNaN(d.getTime())) {
+        where.createdAt.gte = d;
+      }
     }
     if (to) {
       const d = new Date(to);
@@ -72,7 +78,9 @@ function buildWhere(query = {}) {
         where.createdAt.lte = d;
       }
     }
-    if (!Object.keys(where.createdAt).length) delete where.createdAt;
+    if (!Object.keys(where.createdAt).length) {
+      delete where.createdAt;
+    }
   }
   return where;
 }
@@ -110,7 +118,9 @@ const list = async ctx => {
 const detail = async ctx => {
   const id = String(ctx.params.id || '');
   const row = await prisma.ticketWxUserV1.findUnique({ where: { id } });
-  if (!row) throw new BusinessError('NOT_FOUND', '小程序用户不存在');
+  if (!row) {
+    throw new BusinessError('NOT_FOUND', '小程序用户不存在');
+  }
 
   const phone = String(row.phone || '').trim();
   const openid = String(row.openid || '').trim();
@@ -119,8 +129,12 @@ const detail = async ctx => {
   const apptWhere = phone ? { phone } : { id: '__none__' };
   // 票务订单：手机号或微信 openid 命中均算本人
   const orderOr = [];
-  if (phone) orderOr.push({ phone });
-  if (openid) orderOr.push({ openid });
+  if (phone) {
+    orderOr.push({ phone });
+  }
+  if (openid) {
+    orderOr.push({ openid });
+  }
   const orderWhere = orderOr.length ? { OR: orderOr } : { id: '__none__' };
 
   const [appointmentCount, appointments, orderCount, orders, paidAgg] = await Promise.all([
@@ -174,10 +188,16 @@ const detail = async ctx => {
   const sessionIds = Array.from(new Set(orders.map(o => o.sessionId).filter(Boolean)));
   const [events, sessions] = await Promise.all([
     eventIds.length
-      ? prisma.ticketEventV1.findMany({ where: { id: { in: eventIds } }, select: { id: true, title: true, type: true } })
+      ? prisma.ticketEventV1.findMany({
+          where: { id: { in: eventIds } },
+          select: { id: true, title: true, type: true }
+        })
       : Promise.resolve([]),
     sessionIds.length
-      ? prisma.ticketSessionV1.findMany({ where: { id: { in: sessionIds } }, select: { id: true, startAt: true, venueId: true } })
+      ? prisma.ticketSessionV1.findMany({
+          where: { id: { in: sessionIds } },
+          select: { id: true, startAt: true, venueId: true }
+        })
       : Promise.resolve([])
   ]);
   const eventMap = new Map(events.map(e => [e.id, e]));
@@ -229,14 +249,18 @@ const update = async ctx => {
   const id = String(ctx.params.id || '');
   const body = ctx.request.body || {};
   const existing = await prisma.ticketWxUserV1.findUnique({ where: { id } });
-  if (!existing) throw new BusinessError('NOT_FOUND', '小程序用户不存在');
+  if (!existing) {
+    throw new BusinessError('NOT_FOUND', '小程序用户不存在');
+  }
 
   const data = { ts: BigInt(nowMs()) };
   const changed = [];
 
   if (body.status !== undefined) {
     const status = String(body.status || '');
-    if (!STATUS.includes(status)) throw new BusinessError('VALIDATION_ERROR', '状态仅支持 active / disabled');
+    if (!STATUS.includes(status)) {
+      throw new BusinessError('VALIDATION_ERROR', '状态仅支持 active / disabled');
+    }
     if ((existing.status || 'active') !== status) {
       data.status = status;
       if (status === 'disabled') {
@@ -251,7 +275,9 @@ const update = async ctx => {
   }
 
   if (body.remark !== undefined) {
-    const remark = String(body.remark || '').trim().slice(0, 200);
+    const remark = String(body.remark || '')
+      .trim()
+      .slice(0, 200);
     if ((existing.remark || '') !== remark) {
       data.remark = remark || null;
       changed.push({ field: 'remark', from: existing.remark || '', to: remark });
@@ -327,7 +353,10 @@ const exportCsv = async ctx => {
   ctx.set('Content-Type', 'text/csv; charset=utf-8');
   ctx.set(
     'Content-Disposition',
-    "attachment; filename=\"wx-users-" + stamp + ".csv\"; filename*=UTF-8''" + encodeURIComponent('小程序用户-' + stamp + '.csv')
+    'attachment; filename="wx-users-' +
+      stamp +
+      ".csv\"; filename*=UTF-8''" +
+      encodeURIComponent('小程序用户-' + stamp + '.csv')
   );
   ctx.status = 200;
   ctx.body = '\uFEFF' + lines.join('\r\n');

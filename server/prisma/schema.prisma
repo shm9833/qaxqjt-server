@@ -1850,6 +1850,10 @@ model ApprovalFlowVersion {
   version        Int
   definitionJson String   @map("definition_json")
   checksum       String?
+  schemaVersion  Int      @default(1) @map("schema_version")
+  status         String   @default("draft") // draft / published
+  changeNote     String?  @map("change_note")
+  createdBy      String?  @map("created_by")
   publishedBy    String?  @map("published_by")
   publishedAt    DateTime @default(now()) @map("published_at")
   ts             BigInt   @map("_ts")
@@ -1866,14 +1870,16 @@ model ApprovalInstance {
   flowVersion  Int       @map("flow_version")
   bizType      String    @map("biz_type")
   bizId        String    @map("biz_id")
-  status       String    @default("running") // running / approved / rejected / error / cancelled
-  currentNode  String?   @map("current_node")
-  factsJson    String?   @map("facts_json")
-  snapshotJson String?   @map("snapshot_json") // 判定时的流程定义原文（复盘用）
-  traceId      String?   @map("trace_id")
-  startedAt    DateTime  @default(now()) @map("started_at")
-  finishedAt   DateTime? @map("finished_at")
-  ts           BigInt    @map("_ts")
+  status        String    @default("running") // running / approved / rejected / error / cancelled / withdrawn
+  currentNode   String?   @map("current_node")
+  initiator     String?   @map("initiator")
+  initiatorName String?   @map("initiator_name")
+  factsJson     String?   @map("facts_json")
+  snapshotJson  String?   @map("snapshot_json") // 判定时的流程定义原文（复盘用）
+  traceId       String?   @map("trace_id")
+  startedAt     DateTime  @default(now()) @map("started_at")
+  finishedAt    DateTime? @map("finished_at")
+  ts            BigInt    @map("_ts")
 
   @@unique([bizType, bizId, flowCode], map: "uk_ai_biz_flow")
   @@index([status, startedAt], map: "idx_ai_status")
@@ -1887,14 +1893,20 @@ model ApprovalTask {
   nodeKey     String?   @map("node_key")
   mode        String?   // auto / manual
   ruleId      String?   @map("rule_id")
-  decision    String    @default("pending") // approve / reject / route / pending
-  actor       String?
-  autoFlag    Boolean   @default(false) @map("auto_flag")
-  comment     String?
-  factsDigest String?   @map("facts_digest")
-  decidedAt   DateTime? @map("decided_at")
-  errorMsg    String?   @map("error_msg")
-  ts          BigInt    @map("_ts")
+  decision     String    @default("pending") // approve / reject / route / pending / skipped
+  actor        String?
+  autoFlag     Boolean   @default(false) @map("auto_flag")
+  assignee     String?   @map("assignee")
+  assigneeName String?   @map("assignee_name")
+  dueAt        DateTime? @map("due_at")
+  timeoutAction String?  @map("timeout_action")
+  transferFrom String?   @map("transfer_from")
+  transferAt   DateTime? @map("transfer_at")
+  comment      String?
+  factsDigest  String?   @map("facts_digest")
+  decidedAt    DateTime? @map("decided_at")
+  errorMsg     String?   @map("error_msg")
+  ts           BigInt    @map("_ts")
 
   @@index([instanceId], map: "idx_at_instance")
   @@map("approval_tasks")
@@ -1951,6 +1963,7 @@ model MessageTemplate {
   titleTpl  String   @map("title_tpl")
   bodyTpl   String   @map("body_tpl")
   channels  String   @default("inapp") // 逗号分隔：inapp / wx
+  recipients String  @default("") // 接收对象：initiator / approver / 角色名，逗号分隔
   pagePath  String?  @map("page_path")
   enabled   Boolean  @default(true)
   updatedBy String?  @map("updated_by")
@@ -1959,6 +1972,28 @@ model MessageTemplate {
   ts        BigInt   @map("_ts")
 
   @@map("message_templates")
+}
+
+// 消息模板版本历史（每次保存追加一版；message_templates 始终保存当前生效内容）
+model MessageTemplateVersion {
+  id         String   @id
+  code       String
+  version    Int
+  category   String   @default("system")
+  titleTpl   String   @map("title_tpl")
+  bodyTpl    String   @map("body_tpl")
+  channels   String   @default("inapp")
+  recipients String   @default("")
+  pagePath   String?  @map("page_path")
+  enabled    Boolean  @default(true)
+  changeNote String?  @map("change_note")
+  createdBy  String?  @map("created_by")
+  createdAt  DateTime @default(now()) @map("created_at")
+  ts         BigInt   @map("_ts")
+
+  @@unique([code, version], map: "uk_mtv_code_ver")
+  @@index([code, createdAt], map: "idx_mtv_code")
+  @@map("message_template_versions")
 }
 
 model MessageDelivery {

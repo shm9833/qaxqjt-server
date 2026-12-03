@@ -153,7 +153,7 @@ POST /v1/ticket/public/wx-login
 | --- | --- |
 | `super_admin` | 全部 |
 | `ops` | 运营：预约、订单、档期、演员、考勤、工资 |
-| `director` | 导演：演员表、档期、编排、只读财务 |
+| `director` | 导演/团长：演员表、档期、编排、只读财务；审批中心**仅操作类**（待办/同意/驳回/转交/撤回），不可改审批配置 |
 | `finance_maker` / `finance_checker` / `finance_admin` / `finance_cashier` / `finance_view` | 财务制单 / 复核 / 管理 / 出纳 / 只读（严格 maker-checker 分离） |
 | `staff` | 后台只读基础数据 |
 | `performer` | 员工自助（本人数据） |
@@ -382,6 +382,44 @@ POST /v1/public/self-order
 | 装卸 | `/load-unload-records` | 装卸记录 |
 | 员工借款 | `/employee-loans`、`/:id/approve`、`/reject`、`/repay` | 借款申请与还款 |
 | 差旅报销 | `/travel-expenses`、`/travel-expenses/mine`、`/:id` | 报销单 |
+
+### 7.8 审批中心（`/v1/approval/*`）
+
+审批相关接口分为**配置类**与**操作类**两组，角色边界为精确名单匹配（不做等级继承）：
+
+| 分组 | 允许角色 | 接口 |
+| --- | --- | --- |
+| 配置类 `approvalAdmin` | `super_admin` / `admin` / `ops` | 流程定义、发布/版本、启停、校验、模板、导入导出、影子统计、投递记录 |
+| 操作类 `approvalOperator` | `super_admin` / `admin` / `ops` / `director` | 待办列表、同意/驳回/转交、实例列表/详情、撤回 |
+
+> 团长（`director`）只能处理审批，不能修改流程配置；其余角色访问操作类接口一律返回 `403 FORBIDDEN`。
+
+| 方法 | 路径 | 权限 | 说明 |
+| --- | --- | --- | --- |
+| GET | `/approval/tasks` | approvalOperator | 待办列表。`assignee=me`（默认，按当前账号）`all` 或指定账号；`status=pending/done`；支持 `instanceId` |
+| POST | `/approval/tasks/:id/approve` | approvalOperator | 同意。body：`{ comment? }`；重复调用返回既有结果（幂等） |
+| POST | `/approval/tasks/:id/reject` | approvalOperator | 驳回。body：`{ comment? / reason? }` |
+| POST | `/approval/tasks/:id/transfer` | approvalOperator | 转交。body：`{ toUserId, comment? }`；仅节点 `transfer.enabled=true` 且操作者在 `transfer.roles` 内可用 |
+| GET | `/approval/instances` | approvalOperator | 审批进度列表。筛选：`status`、`bizType`、`bizId`、`flowCode` |
+| GET | `/approval/instances/:id` | approvalOperator | 实例详情，含节点任务、条件日志、facts 快照 |
+| POST | `/approval/instances/:id/withdraw` | approvalOperator | 发起人撤回。需节点 `withdraw.enabled=true` 且未出现「已通过」节点 |
+| GET | `/approval/flows` | approvalAdmin | 流程定义列表 |
+| GET | `/approval/flows/:flowCode` | approvalAdmin | 流程定义详情 |
+| PUT | `/approval/flows/:flowCode` | approvalAdmin | 保存流程定义（body 必须含 `definition` 对象） |
+| POST | `/approval/flows/:flowCode/publish` | approvalAdmin | 发布新版本 |
+| POST | `/approval/flows/:flowCode/status` | approvalAdmin | 启停：`{ status: "active" \| "disabled" }` |
+| POST | `/approval/flows/:flowCode/validate` | approvalAdmin | 保存前预检，返回可定位的节点/字段错误 |
+| GET | `/approval/flows/:flowCode/versions` | approvalAdmin | 版本历史 |
+| GET | `/approval/flows/:flowCode/versions/:version` | approvalAdmin | 指定版本详情 |
+| POST | `/approval/flows/:flowCode/versions/:version/activate` | approvalAdmin | 启用指定历史版本 |
+| GET | `/approval/config/export` | approvalAdmin | 导出流程 + 模板配置（含 `schemaVersion` / `exportedAt` / `checksum`） |
+| POST | `/approval/config/import` | approvalAdmin | 导入，支持 `dryRun` 与 `skip/overwrite/rename` 冲突策略 |
+| GET | `/approval/shadow-stats` | approvalAdmin | 影子判定统计 |
+| GET | `/message-templates` | approvalAdmin | 消息模板列表 |
+| GET | `/message-deliveries` | approvalAdmin | 消息投递记录，支持 `status/channel/from/to` |
+| POST | `/message-deliveries/:id/retry` | approvalAdmin | 重试失败投递 |
+
+前端入口：`admin/approval.html`（默认落地「审批中心」页签；团长模式自动隐藏配置页签）。转交按钮仅在当前节点开启转交且角色命中时显示。
 
 ---
 
@@ -909,7 +947,30 @@ npm run smoke               # 只读冒烟：healthz/auth/captcha/public 列表�
 | GET | `/v1/ticket/venues` | 角色：READ_ROLES |
 | POST | `/v1/ticket/venues` | 登录 |
 
-### 11.32 其他（5）
+### 11.32 审批与消息（角色矩阵）
+
+| 方法 | 路径 | 权限 |
+| --- | --- | --- |
+| GET | `/v1/approval/tasks` | approvalOperator |
+| POST | `/v1/approval/tasks/:id/approve` | approvalOperator |
+| POST | `/v1/approval/tasks/:id/reject` | approvalOperator |
+| POST | `/v1/approval/tasks/:id/transfer` | approvalOperator |
+| POST | `/v1/approval/instances/:id/withdraw` | approvalOperator |
+| GET | `/v1/approval/instances` | approvalOperator |
+| GET | `/v1/approval/instances/:id` | approvalOperator |
+| GET | `/v1/approval/flows`、`/flows/:flowCode` | approvalAdmin |
+| PUT | `/v1/approval/flows/:flowCode` | approvalAdmin |
+| POST | `/v1/approval/flows/:flowCode/publish`、`/status`、`/validate` | approvalAdmin |
+| GET/POST | `/v1/approval/flows/:flowCode/versions*` | approvalAdmin |
+| GET/POST | `/v1/approval/config/export`、`/config/import` | approvalAdmin |
+| GET | `/v1/approval/shadow-stats` | approvalAdmin |
+| GET | `/v1/message-templates` | approvalAdmin |
+| GET | `/v1/message-deliveries` | approvalAdmin |
+| POST | `/v1/message-deliveries/:id/retry` | approvalAdmin |
+
+> `approvalAdmin = super_admin / admin / ops`；`approvalOperator = super_admin / admin / ops / director`。
+
+### 11.33 其他（5）
 
 | 方法 | 路径 | 权限/备注 |
 | --- | --- | --- |

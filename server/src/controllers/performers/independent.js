@@ -14,7 +14,15 @@ const { audit } = require('../../services/audit-service');
 const { computeAttendancePenalty } = require('../wages');
 // 复用工资条订单溯源口径（v20261027c 演出日期天数）计算当月演出天数
 const { _orderBreakdownByStaff } = require('../wages/helpers');
-const { DATE_FIELDS, toDailyRate, syncPerformerToWageItems, classifyCrew, PRESENT_TYPES, normalizeRoleDept, deptOfRoleFull } = require('./helpers');
+const {
+  DATE_FIELDS,
+  toDailyRate,
+  syncPerformerToWageItems,
+  classifyCrew,
+  PRESENT_TYPES,
+  normalizeRoleDept,
+  deptOfRoleFull
+} = require('./helpers');
 
 const list = async ctx => {
   const { skip, take, page, pageSize } = parsePage(ctx.query);
@@ -29,12 +37,23 @@ const list = async ctx => {
       { primaryRole: { contains: kw } }
     ];
   }
-  if (ctx.query.status) where.status = ctx.query.status;
-  else where.status = { not: 'deleted' }; // 默认排除已删除（软删）记录
-  if (ctx.query.gender) where.gender = ctx.query.gender;
-  if (ctx.query.primaryRole) where.primaryRole = ctx.query.primaryRole;
-  if (ctx.query.rankGrade) where.rankGrade = ctx.query.rankGrade;
-  if (ctx.query.employmentType) where.employmentType = ctx.query.employmentType;
+  if (ctx.query.status) {
+    where.status = ctx.query.status;
+  } else {
+    where.status = { not: 'deleted' };
+  } // 默认排除已删除（软删）记录
+  if (ctx.query.gender) {
+    where.gender = ctx.query.gender;
+  }
+  if (ctx.query.primaryRole) {
+    where.primaryRole = ctx.query.primaryRole;
+  }
+  if (ctx.query.rankGrade) {
+    where.rankGrade = ctx.query.rankGrade;
+  }
+  if (ctx.query.employmentType) {
+    where.employmentType = ctx.query.employmentType;
+  }
   const [rows, total] = await Promise.all([
     prisma.performersDbV1.findMany({
       where,
@@ -51,10 +70,11 @@ const list = async ctx => {
 
 const detail = async ctx => {
   const row = await prisma.performersDbV1.findUnique({ where: { id: ctx.params.id } });
-  if (!row) throw new BusinessError('NOT_FOUND', '演职人员不存在');
+  if (!row) {
+    throw new BusinessError('NOT_FOUND', '演职人员不存在');
+  }
   return success(ctx, row);
 };
-
 
 const update = async ctx => {
   const b = ctx.request.body;
@@ -81,31 +101,51 @@ const update = async ctx => {
     'travelFeeAmount',
     'loadUnloadParticipate'
   ].forEach(k => {
-    if (b[k] !== undefined) patch[k] = b[k];
+    if (b[k] !== undefined) {
+      patch[k] = b[k];
+    }
   });
-  if (roleProvided) patch.primaryRole = nd.role || null;
-  if (deptProvided) patch.employmentType = nd.emp || null;
+  if (roleProvided) {
+    patch.primaryRole = nd.role || null;
+  }
+  if (deptProvided) {
+    patch.employmentType = nd.emp || null;
+  }
   // v20261015：完全保留入职人员自行填写的内容，不做部门↔行当自动对齐/强制映射
-  if (b.dailyRate !== undefined) patch.dailyRate = toDailyRate(b.dailyRate);
-  if (b.travelFeeAmount !== undefined) patch.travelFeeAmount = toDailyRate(b.travelFeeAmount);
+  if (b.dailyRate !== undefined) {
+    patch.dailyRate = toDailyRate(b.dailyRate);
+  }
+  if (b.travelFeeAmount !== undefined) {
+    patch.travelFeeAmount = toDailyRate(b.travelFeeAmount);
+  }
   // v20261028f 装卸车扣款单价（元/次）
-  if (b.loadUnloadDeduct !== undefined) patch.loadUnloadDeduct = toDailyRate(b.loadUnloadDeduct) == null ? 0 : toDailyRate(b.loadUnloadDeduct);
+  if (b.loadUnloadDeduct !== undefined) {
+    patch.loadUnloadDeduct = toDailyRate(b.loadUnloadDeduct) == null ? 0 : toDailyRate(b.loadUnloadDeduct);
+  }
   DATE_FIELDS.forEach(k => {
-    if (b[k] !== undefined) patch[k] = b[k] ? new Date(b[k]) : null;
+    if (b[k] !== undefined) {
+      patch[k] = b[k] ? new Date(b[k]) : null;
+    }
   });
   patch.updatedAt = new Date();
   patch.ts = BigInt(nowMs());
   const row = await prisma.performersDbV1.update({ where: { id: ctx.params.id }, data: patch });
   await audit({ ctx, module: 'performers', action: 'PERFORMER_UPDATE', targetId: row.id });
   // 人员变更时刷新现有 draft 批次工资条（name/staffNo/rankGrade/dailyRate）
-  await syncPerformerToWageItems(row.id, { name: row.name, staffNo: row.staffNo, rankGrade: row.rankGrade, dailyRate: row.dailyRate });
+  await syncPerformerToWageItems(row.id, {
+    name: row.name,
+    staffNo: row.staffNo,
+    rankGrade: row.rankGrade,
+    dailyRate: row.dailyRate
+  });
   // v20261028f 装卸车单价变化后：重算该人员全部草稿工资条（缺席次数 × 新单价）
   if (b.loadUnloadDeduct !== undefined) {
-    try { await require('../wages/helpers').syncDraftWagesForPerformerAll(row.id); } catch (_) {}
+    try {
+      await require('../wages/helpers').syncDraftWagesForPerformerAll(row.id);
+    } catch (_) {}
   }
   return success(ctx, row);
 };
-
 
 const stats = async ctx => {
   const now = new Date();
@@ -115,7 +155,10 @@ const stats = async ctx => {
   const yearEnd = new Date(year + 1, 0, 1);
 
   const [activeRows, allRows, attRows, attTypeGroups, castCrewYear] = await Promise.all([
-    prisma.performersDbV1.findMany({ where: { status: 'active' }, select: { primaryRole: true, employmentType: true } }),
+    prisma.performersDbV1.findMany({
+      where: { status: 'active' },
+      select: { primaryRole: true, employmentType: true }
+    }),
     prisma.performersDbV1.findMany({ select: { id: true, primaryRole: true } }),
     prisma.attendanceV1.findMany({ where: { attendanceMonth: month }, select: { attendanceType: true } }),
     prisma.attendanceV1.groupBy({ by: ['attendanceType'], where: { attendanceMonth: month }, _count: true }),
@@ -128,23 +171,39 @@ const stats = async ctx => {
 
   // 1) 在职人数 + 部门拆分
   const totalActive = activeRows.length;
-  let actorCount = 0, musicCount = 0, stageCount = 0, otherCount = 0;
+  let actorCount = 0,
+    musicCount = 0,
+    stageCount = 0,
+    otherCount = 0;
   activeRows.forEach(p => {
     const cat = classifyCrew(p.primaryRole, p.employmentType);
-    if (cat === 'actor') actorCount++;
-    else if (cat === 'music') musicCount++;
-    else if (cat === 'stage') stageCount++;
-    else otherCount++;
+    if (cat === 'actor') {
+      actorCount++;
+    } else if (cat === 'music') {
+      musicCount++;
+    } else if (cat === 'stage') {
+      stageCount++;
+    } else {
+      otherCount++;
+    }
   });
 
   // 2) 本月在岗率 = 出勤记录数 / (出勤+异常) * 100
-  let present = 0, absent = 0, late = 0, leave = 0;
+  let present = 0,
+    absent = 0,
+    late = 0,
+    leave = 0;
   attTypeGroups.forEach(g => {
     const t = g.attendanceType;
-    if (PRESENT_TYPES.indexOf(t) >= 0) present += g._count;
-    else if (t === 'absent') absent += g._count;
-    else if (t === 'late') late += g._count;
-    else if (t === 'leave' || t === 'outing' || t === 'study' || t === 'business' || t === 'injury') leave += g._count;
+    if (PRESENT_TYPES.indexOf(t) >= 0) {
+      present += g._count;
+    } else if (t === 'absent') {
+      absent += g._count;
+    } else if (t === 'late') {
+      late += g._count;
+    } else if (t === 'leave' || t === 'outing' || t === 'study' || t === 'business' || t === 'injury') {
+      leave += g._count;
+    }
   });
   const totalAtt = present + absent + late + leave;
   const attendanceRate = totalAtt > 0 ? Math.round((present / totalAtt) * 1000) / 10 : 0;
@@ -152,21 +211,33 @@ const stats = async ctx => {
   // 3) 本年度累计参演（按 cast_sheet_crew 人次统计）
   const totalPerformances = castCrewYear.length;
   // 本戏/折子拆分：优先用剧目 genre/title；playId 为空时回退到剧组单 playTitle
-  let benxi = 0, zhezi = 0;
+  let benxi = 0,
+    zhezi = 0;
   try {
     const playIds = [...new Set(castCrewYear.map(c => c.castSheet?.playId).filter(Boolean))];
     const playCatMap = {};
     if (playIds.length) {
-      const plays = await prisma.play.findMany({ where: { id: { in: playIds } }, select: { id: true, genre: true, title: true } });
-      plays.forEach(p => { playCatMap[p.id] = `${p.genre || ''} ${p.title || ''}`; });
+      const plays = await prisma.play.findMany({
+        where: { id: { in: playIds } },
+        select: { id: true, genre: true, title: true }
+      });
+      plays.forEach(p => {
+        playCatMap[p.id] = `${p.genre || ''} ${p.title || ''}`;
+      });
     }
     castCrewYear.forEach(c => {
       const cs = c.castSheet || {};
       const cat = playCatMap[cs.playId] || cs.playTitle || '';
-      if (/折子/.test(cat)) zhezi++;
-      else benxi++;
+      if (/折子/.test(cat)) {
+        zhezi++;
+      } else {
+        benxi++;
+      }
     });
-  } catch (_) { benxi = castCrewYear.length; zhezi = 0; }
+  } catch (_) {
+    benxi = castCrewYear.length;
+    zhezi = 0;
+  }
 
   // 4) 待考勤异常 = 本月异常类型记录数
   const pendingExceptions = absent + late + leave;
@@ -184,7 +255,6 @@ const stats = async ctx => {
   });
 };
 
-
 // v20261028 员工编辑弹窗工资预览（GET /v1/performers/:id/salary-preview?month=YYYY-MM）：
 //   performanceDays = 当月演出天数（复用 _orderBreakdownByStaff 口径：Σ 参与订单演出段 showDays，
 //                     与工资 daily_pure 计薪天一致，弹窗「演出期间天工资合计 = 协议天工资 × 演出天数」）；
@@ -195,13 +265,21 @@ const stats = async ctx => {
 //   travelItems  = 全部报销明细（active+pending，含状态与场次标题）。
 const salaryPreview = async ctx => {
   const { id } = ctx.params;
-  const month = /^\d{4}-\d{2}$/.test(String(ctx.query.month || '')) ? String(ctx.query.month) : new Date().toISOString().substring(0, 7);
+  const month = /^\d{4}-\d{2}$/.test(String(ctx.query.month || ''))
+    ? String(ctx.query.month)
+    : new Date().toISOString().substring(0, 7);
   const perf = await prisma.performersDbV1.findUnique({ where: { id }, select: { name: true, dailyRate: true } });
-  if (!perf) throw new BusinessError('NOT_FOUND', '人员不存在');
+  if (!perf) {
+    throw new BusinessError('NOT_FOUND', '人员不存在');
+  }
   const ob = await _orderBreakdownByStaff(month);
   const mine = ob[id];
   let performanceDays = 0;
-  if (mine) Object.keys(mine.orders).forEach(oid => { performanceDays += mine.orders[oid].showDays || 0; });
+  if (mine) {
+    Object.keys(mine.orders).forEach(oid => {
+      performanceDays += mine.orders[oid].showDays || 0;
+    });
+  }
   const y = Number(month.substring(0, 4));
   const m = Number(month.substring(5, 7));
   // v20261028j：一次拉取当月该人员全部报销（active+pending），前端按状态分组展示
@@ -211,7 +289,16 @@ const salaryPreview = async ctx => {
       expenseDate: { gte: new Date(Date.UTC(y, m - 1, 1)), lt: new Date(Date.UTC(y, m, 1)) },
       status: { in: ['active', 'pending'] }
     },
-    select: { id: true, expenseNo: true, expenseDate: true, amount: true, transportType: true, remark: true, status: true, scheduleId: true },
+    select: {
+      id: true,
+      expenseNo: true,
+      expenseDate: true,
+      amount: true,
+      transportType: true,
+      remark: true,
+      status: true,
+      scheduleId: true
+    },
     orderBy: { expenseDate: 'asc' }
   });
   const unlinkedRows = allRows.filter(r => r.status === 'active' && !r.scheduleId);
@@ -226,8 +313,11 @@ const salaryPreview = async ctx => {
     remark: r.remark || ''
   }));
   // v20261028j：差旅合计（active 含挂场次）+ 待审核合计 + 全明细（关联场次标题）
-  const travelTotal = Math.round(allRows.filter(r => r.status === 'active').reduce((s, r) => s + (Number(r.amount) || 0), 0) * 100) / 100;
-  const pendingTotal = Math.round(allRows.filter(r => r.status === 'pending').reduce((s, r) => s + (Number(r.amount) || 0), 0) * 100) / 100;
+  const travelTotal =
+    Math.round(allRows.filter(r => r.status === 'active').reduce((s, r) => s + (Number(r.amount) || 0), 0) * 100) / 100;
+  const pendingTotal =
+    Math.round(allRows.filter(r => r.status === 'pending').reduce((s, r) => s + (Number(r.amount) || 0), 0) * 100) /
+    100;
   const schedIds = [...new Set(allRows.map(r => r.scheduleId).filter(Boolean))];
   const schedMap = {};
   if (schedIds.length) {
@@ -249,7 +339,7 @@ const salaryPreview = async ctx => {
     remark: r.remark || '',
     status: r.status,
     linkedToSchedule: !!r.scheduleId,
-    scheduleTitle: r.scheduleId ? (schedMap[r.scheduleId] || '（场次已删除）') : ''
+    scheduleTitle: r.scheduleId ? schedMap[r.scheduleId] || '（场次已删除）' : ''
   }));
   return success(ctx, {
     performerId: id,
@@ -269,5 +359,5 @@ module.exports = {
   detail,
   update,
   stats,
-  salaryPreview,
+  salaryPreview
 };

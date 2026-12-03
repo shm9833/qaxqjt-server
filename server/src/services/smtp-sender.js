@@ -65,7 +65,9 @@ function mailerInfo() {
 /** RFC2047 编码（UTF-8 + Base64），按 45 字节分段（按字符切分，避免撕裂多字节汉字） */
 function encodeHeader(value) {
   const text = String(value || '');
-  if (/^[\x20-\x7e]*$/.test(text)) return text;
+  if (/^[\x20-\x7e]*$/.test(text)) {
+    return text;
+  }
   const chunks = [];
   let current = '';
   let bytes = 0;
@@ -79,19 +81,26 @@ function encodeHeader(value) {
     current += ch;
     bytes += len;
   }
-  if (current) chunks.push(current);
+  if (current) {
+    chunks.push(current);
+  }
   return chunks.map(c => `=?UTF-8?B?${Buffer.from(c, 'utf8').toString('base64')}?=`).join('\r\n ');
 }
 
 /** base64 正文按 76 字符折行 */
 function base64Body(text) {
-  return Buffer.from(String(text || ''), 'utf8').toString('base64').replace(/.{1,76}/g, '$&\r\n').trim();
+  return Buffer.from(String(text || ''), 'utf8')
+    .toString('base64')
+    .replace(/.{1,76}/g, '$&\r\n')
+    .trim();
 }
 
 /** 从 From 中拆出纯地址（用于 MAIL FROM） */
 function bareAddress(value) {
   const angle = /<([^>]+)>/.exec(String(value || ''));
-  if (angle) return angle[1].trim();
+  if (angle) {
+    return angle[1].trim();
+  }
   return String(value || '').trim();
 }
 
@@ -122,8 +131,11 @@ class SmtpClient {
   _waitData() {
     return new Promise((resolve, reject) => {
       this.waiters.push(resolve);
-      if (this.error) reject(this.error);
-      else if (this.closed) reject(new Error('SMTP_CONNECTION_CLOSED'));
+      if (this.error) {
+        reject(this.error);
+      } else if (this.closed) {
+        reject(new Error('SMTP_CONNECTION_CLOSED'));
+      }
     });
   }
 
@@ -135,8 +147,10 @@ class SmtpClient {
         this.buffer = this.buffer.slice(idx + 2);
         return line;
       }
-      if (this.closed) throw new Error('SMTP_CONNECTION_CLOSED');
-      // eslint-disable-next-line no-await-in-loop
+      if (this.closed) {
+        throw new Error('SMTP_CONNECTION_CLOSED');
+      }
+
       await this._waitData();
     }
   }
@@ -144,11 +158,12 @@ class SmtpClient {
   async _readReply() {
     const lines = [];
     for (;;) {
-      // eslint-disable-next-line no-await-in-loop
       const line = await this._readLine();
       lines.push(line);
       // 多行响应：第 4 位为 '-' 表示还有后续行
-      if (line.length < 4 || line[3] !== '-') break;
+      if (line.length < 4 || line[3] !== '-') {
+        break;
+      }
     }
     const last = lines[lines.length - 1] || '';
     return { code: Number(last.slice(0, 3)), text: lines.join(' | ') };
@@ -158,9 +173,7 @@ class SmtpClient {
     const { host, port, secure } = this.acc;
     // IP 直连时不能设置 servername（Node 会抛 ERR_INVALID_ARG_VALUE）
     const tlsOptions = net.isIP(host) ? { host, port } : { host, port, servername: host };
-    this.socket = secure
-      ? tls.connect({ ...tlsOptions, rejectUnauthorized: false })
-      : net.connect({ host, port });
+    this.socket = secure ? tls.connect({ ...tlsOptions, rejectUnauthorized: false }) : net.connect({ host, port });
     this.socket.setEncoding('utf8');
     this.socket.setTimeout(this.timeoutMs);
     this.socket.on('data', chunk => this._onData(chunk));
@@ -196,27 +209,37 @@ class SmtpClient {
     });
 
     const greeting = await this._readReply();
-    if (greeting.code !== 220) throw new Error(`GREETING_FAILED ${greeting.code} ${greeting.text}`);
+    if (greeting.code !== 220) {
+      throw new Error(`GREETING_FAILED ${greeting.code} ${greeting.text}`);
+    }
   }
 
   /** 发送一条命令并断言返回码 */
   async command(line, expect, phase) {
     this.socket.write(`${line}\r\n`);
     const reply = await this._readReply();
-    if (reply.code !== expect) throw new Error(`${phase} ${reply.code} ${reply.text}`);
+    if (reply.code !== expect) {
+      throw new Error(`${phase} ${reply.code} ${reply.text}`);
+    }
     return reply;
   }
 
   async auth() {
     this.socket.write('AUTH LOGIN\r\n');
     const challenge = await this._readReply();
-    if (challenge.code !== 334) throw new Error(`AUTH_LOGIN ${challenge.code} ${challenge.text}`);
+    if (challenge.code !== 334) {
+      throw new Error(`AUTH_LOGIN ${challenge.code} ${challenge.text}`);
+    }
     this.socket.write(`${Buffer.from(this.acc.user, 'utf8').toString('base64')}\r\n`);
     const userReply = await this._readReply();
-    if (userReply.code !== 334) throw new Error(`AUTH_USER ${userReply.code} ${userReply.text}`);
+    if (userReply.code !== 334) {
+      throw new Error(`AUTH_USER ${userReply.code} ${userReply.text}`);
+    }
     this.socket.write(`${Buffer.from(this.acc.password, 'utf8').toString('base64')}\r\n`);
     const passReply = await this._readReply();
-    if (passReply.code !== 235) throw new Error(`AUTH_FAILED ${passReply.code} ${passReply.text}`);
+    if (passReply.code !== 235) {
+      throw new Error(`AUTH_FAILED ${passReply.code} ${passReply.text}`);
+    }
   }
 
   async send(message, recipients) {
@@ -225,16 +248,19 @@ class SmtpClient {
     await this.auth();
     await this.command(`MAIL FROM:<${from}>`, 250, 'MAIL_FROM_FAILED');
     for (const rcpt of recipients) {
-      // eslint-disable-next-line no-await-in-loop
       await this.command(`RCPT TO:<${rcpt}>`, 250, 'RCPT_TO_FAILED');
     }
     this.socket.write('DATA\r\n');
     const dataReply = await this._readReply();
-    if (dataReply.code !== 354) throw new Error(`DATA_FAILED ${dataReply.code} ${dataReply.text}`);
+    if (dataReply.code !== 354) {
+      throw new Error(`DATA_FAILED ${dataReply.code} ${dataReply.text}`);
+    }
     // 正文 base64，无需做点号转义；结尾必须 CRLF.CRLF
     this.socket.write(`${message}\r\n.\r\n`);
     const endReply = await this._readReply();
-    if (endReply.code !== 250) throw new Error(`DATA_END_FAILED ${endReply.code} ${endReply.text}`);
+    if (endReply.code !== 250) {
+      throw new Error(`DATA_END_FAILED ${endReply.code} ${endReply.text}`);
+    }
   }
 
   quit() {
@@ -268,7 +294,9 @@ async function sendMail(input) {
     .split(/[,;]/)
     .map(s => s.trim())
     .filter(Boolean);
-  if (!to.length) throw new Error('MAIL_NO_RECIPIENT');
+  if (!to.length) {
+    throw new Error('MAIL_NO_RECIPIENT');
+  }
 
   const subject = String((input && input.subject) || '软件授权注册码');
   const body = String((input && (input.text || input.html)) || '');

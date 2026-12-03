@@ -39,23 +39,33 @@ function _isAdmin(ctx) {
 
 // 仅阵容创建者或管理员可执行；否则 FORBIDDEN
 function _assertCanOperate(ctx, sheet) {
-  if (_isAdmin(ctx)) return;
+  if (_isAdmin(ctx)) {
+    return;
+  }
   const actor = _actorId(ctx);
   const owner = sheet && sheet.createdBy;
-  if (owner && actor && owner === actor) return;
+  if (owner && actor && owner === actor) {
+    return;
+  }
   throw new BusinessError('FORBIDDEN', '仅阵容创建者或管理员可执行此操作');
 }
 
 // ========== 版本快照工具 ==========
 function _changeTypeOfStatus(status) {
-  if (status === 'draft') return 'save_draft';
-  if (status === 'confirmed') return 'republish';
+  if (status === 'draft') {
+    return 'save_draft';
+  }
+  if (status === 'confirmed') {
+    return 'republish';
+  }
   return 'update';
 }
 
 // 写一条版本快照（row 需带 crew 明细，快照结构 = toApi 输出）
 async function _writeVersion(row, changeType, note, ctx) {
-  if (!row) return;
+  if (!row) {
+    return;
+  }
   const api = toApi(row);
   await prisma.castSheetVersions.create({
     data: {
@@ -120,7 +130,9 @@ function _categoryText(c) {
 
 // ========== 工具：DB CastSheetCrew -> 前端字段 ==========
 function crewToApi(row) {
-  if (!row) return null;
+  if (!row) {
+    return null;
+  }
   return {
     id: row.id,
     castSheetId: row.castSheetId,
@@ -141,7 +153,9 @@ function crewToApi(row) {
 
 // ========== 工具：DB CastSheetsV1 -> 前端字段 ==========
 function toApi(row) {
-  if (!row) return null;
+  if (!row) {
+    return null;
+  }
   return {
     id: row.id,
     sheetNo: row.sheetNo || '',
@@ -151,9 +165,7 @@ function toApi(row) {
     lockFlag: !!row.lockFlag,
     playId: row.playId || '',
     playTitle: row.playTitle || '',
-    performanceDate: row.performanceDate
-      ? new Date(row.performanceDate).toISOString().substring(0, 10)
-      : '',
+    performanceDate: row.performanceDate ? new Date(row.performanceDate).toISOString().substring(0, 10) : '',
     performanceTime: row.performanceTime || '',
     venueFull: row.venueFull || '',
     directorName: row.directorName || '',
@@ -196,7 +208,9 @@ function _crewCreateData(items, castSheetId) {
 //   未匹配则在 performers_db_v1 创建一条待审核记录（reviewStatus=pending），审核通过后自动入本期花名册。
 // - 同一阵容内同一 performerId 不允许重复（角色对照派单去重）。
 async function _resolveCrewItems(items, ctx) {
-  if (!Array.isArray(items)) return [];
+  if (!Array.isArray(items)) {
+    return [];
+  }
   const resolved = [];
   const seenPid = new Set();
   for (const c of items) {
@@ -211,8 +225,12 @@ async function _resolveCrewItems(items, ctx) {
       const phone = (np.phone || item.phone || '').trim();
       if (name && (idCard || phone)) {
         const orConds = [];
-        if (idCard) orConds.push({ idCardNo: idCard });
-        if (phone) orConds.push({ phone });
+        if (idCard) {
+          orConds.push({ idCardNo: idCard });
+        }
+        if (phone) {
+          orConds.push({ phone });
+        }
         const matched = orConds.length
           ? await prisma.performersDbV1.findFirst({ where: { OR: orConds }, select: { id: true } })
           : null;
@@ -236,13 +254,18 @@ async function _resolveCrewItems(items, ctx) {
         }
         item.performerId = pid;
         item.sourceRefId = pid;
-        if (!item.performerName) item.performerName = name;
+        if (!item.performerName) {
+          item.performerName = name;
+        }
       }
     }
     // 去重：同一 performerId 在同一张阵容表只允许出现一次
     if (pid) {
       if (seenPid.has(pid)) {
-        throw new BusinessError('DUPLICATE_PERFORMER', `同一演出排期内人员「${item.performerName || pid}」重复登记，请合并角色后再提交`);
+        throw new BusinessError(
+          'DUPLICATE_PERFORMER',
+          `同一演出排期内人员「${item.performerName || pid}」重复登记，请合并角色后再提交`
+        );
       }
       seenPid.add(pid);
     }
@@ -256,7 +279,11 @@ function _sourceBreakdown(items) {
   const m = { current_roster: 0, historical_reuse: 0, new_application: 0, unknown: 0 };
   (items || []).forEach(function (c) {
     const s = c.sourceType || 'unknown';
-    if (m[s] == null) m.unknown++; else m[s]++;
+    if (m[s] == null) {
+      m.unknown++;
+    } else {
+      m[s]++;
+    }
   });
   return m;
 }
@@ -265,9 +292,15 @@ function _sourceBreakdown(items) {
 const list = async ctx => {
   const { skip, take, page, pageSize } = parsePage(ctx.query);
   const where = { deletedAt: null };
-  if (ctx.query.scheduleId) where.scheduleId = ctx.query.scheduleId;
-  if (ctx.query.playId) where.playId = ctx.query.playId;
-  if (ctx.query.status) where.status = ctx.query.status;
+  if (ctx.query.scheduleId) {
+    where.scheduleId = ctx.query.scheduleId;
+  }
+  if (ctx.query.playId) {
+    where.playId = ctx.query.playId;
+  }
+  if (ctx.query.status) {
+    where.status = ctx.query.status;
+  }
   const [rows, total] = await Promise.all([
     prisma.castSheetsV1.findMany({
       where,
@@ -285,21 +318,27 @@ const list = async ctx => {
       api.crewCount = r._count ? r._count.crew : 0;
       return api;
     }),
-    total, page, pageSize
+    total,
+    page,
+    pageSize
   );
 };
 
 // ========== 详情 ==========
 const detail = async ctx => {
   const row = await _fetchFull(ctx.params.id);
-  if (!row || row.deletedAt) throw new BusinessError('NOT_FOUND', '演员表不存在');
+  if (!row || row.deletedAt) {
+    throw new BusinessError('NOT_FOUND', '演员表不存在');
+  }
   return success(ctx, toApi(row));
 };
 
 // ========== 新建 ==========
 const create = async ctx => {
   const b = ctx.request.body || {};
-  if (!b.scheduleId) throw new BusinessError('VALIDATION_ERROR', 'scheduleId 必填');
+  if (!b.scheduleId) {
+    throw new BusinessError('VALIDATION_ERROR', 'scheduleId 必填');
+  }
   const sheetId = b.id || idByCtx('castSheet', 12, nanoid);
   const sheetNo = b.sheetNo || _genSheetNo();
   const data = {
@@ -350,7 +389,9 @@ const create = async ctx => {
     where: { id: sheetId },
     include: { crew: { orderBy: { sortOrder: 'asc' } } }
   });
-  try { await _writeVersion(result, 'create', '新建阵容', ctx); } catch (_) {}
+  try {
+    await _writeVersion(result, 'create', '新建阵容', ctx);
+  } catch (_) {}
   return created(ctx, toApi(result));
 };
 
@@ -359,31 +400,74 @@ const update = async ctx => {
   const id = ctx.params.id;
   const b = ctx.request.body || {};
   const exists = await prisma.castSheetsV1.findUnique({ where: { id } });
-  if (!exists || exists.deletedAt) throw new BusinessError('NOT_FOUND', '演员表不存在');
+  if (!exists || exists.deletedAt) {
+    throw new BusinessError('NOT_FOUND', '演员表不存在');
+  }
   _assertCanOperate(ctx, exists);
 
   const data = { ts: BigInt(nowMs()) };
-  if (b.status) data.status = b.status;
-  if (b.lockFlag !== undefined) data.lockFlag = !!b.lockFlag;
-  if (b.playId !== undefined) data.playId = b.playId || null;
-  if (b.playTitle !== undefined) data.playTitle = b.playTitle || null;
-  if (b.performanceDate) data.performanceDate = new Date(b.performanceDate);
-  if (b.performanceTime !== undefined) data.performanceTime = b.performanceTime || null;
-  if (b.venueFull !== undefined) data.venueFull = b.venueFull || null;
-  if (b.directorName !== undefined) data.directorName = b.directorName || null;
-  if (b.conductorName !== undefined) data.conductorName = b.conductorName || null;
-  if (b.stageManagerName !== undefined) data.stageManagerName = b.stageManagerName || null;
-  if (b.crewNote !== undefined) data.crewNote = b.crewNote || null;
-  if (b.confirmedBy !== undefined) data.confirmedBy = b.confirmedBy || null;
-  if (b.confirmedAt) data.confirmedAt = new Date(b.confirmedAt);
+  if (b.status) {
+    data.status = b.status;
+  }
+  if (b.lockFlag !== undefined) {
+    data.lockFlag = !!b.lockFlag;
+  }
+  if (b.playId !== undefined) {
+    data.playId = b.playId || null;
+  }
+  if (b.playTitle !== undefined) {
+    data.playTitle = b.playTitle || null;
+  }
+  if (b.performanceDate) {
+    data.performanceDate = new Date(b.performanceDate);
+  }
+  if (b.performanceTime !== undefined) {
+    data.performanceTime = b.performanceTime || null;
+  }
+  if (b.venueFull !== undefined) {
+    data.venueFull = b.venueFull || null;
+  }
+  if (b.directorName !== undefined) {
+    data.directorName = b.directorName || null;
+  }
+  if (b.conductorName !== undefined) {
+    data.conductorName = b.conductorName || null;
+  }
+  if (b.stageManagerName !== undefined) {
+    data.stageManagerName = b.stageManagerName || null;
+  }
+  if (b.crewNote !== undefined) {
+    data.crewNote = b.crewNote || null;
+  }
+  if (b.confirmedBy !== undefined) {
+    data.confirmedBy = b.confirmedBy || null;
+  }
+  if (b.confirmedAt) {
+    data.confirmedAt = new Date(b.confirmedAt);
+  }
 
   // 内容有实质变更 → 版本号自增（客户端显式传 versionNumber 时以客户端为准）
   const touched =
-    ['status', 'lockFlag', 'playId', 'playTitle', 'performanceDate', 'performanceTime',
-      'venueFull', 'directorName', 'conductorName', 'stageManagerName', 'crewNote'
-    ].some(function (k) { return b[k] !== undefined; }) || Array.isArray(b.crew);
-  if (b.versionNumber != null) data.versionNumber = Number(b.versionNumber);
-  else if (touched) data.versionNumber = { increment: 1 };
+    [
+      'status',
+      'lockFlag',
+      'playId',
+      'playTitle',
+      'performanceDate',
+      'performanceTime',
+      'venueFull',
+      'directorName',
+      'conductorName',
+      'stageManagerName',
+      'crewNote'
+    ].some(function (k) {
+      return b[k] !== undefined;
+    }) || Array.isArray(b.crew);
+  if (b.versionNumber != null) {
+    data.versionNumber = Number(b.versionNumber);
+  } else if (touched) {
+    data.versionNumber = { increment: 1 };
+  }
 
   // 置 confirmed 且尚未确认时，自动补 confirmedAt/confirmedBy（对齐 orders.js 状态时间戳策略）
   if (b.status === 'confirmed' && !exists.confirmedAt && !data.confirmedAt) {
@@ -423,7 +507,9 @@ const update = async ctx => {
 
   const result = await _fetchFull(id);
   // 保存为草稿 / 重新发布 / 普通修改，各写一条版本快照
-  try { await _writeVersion(result, _changeTypeOfStatus(result.status), '修改阵容', ctx); } catch (_) {}
+  try {
+    await _writeVersion(result, _changeTypeOfStatus(result.status), '修改阵容', ctx);
+  } catch (_) {}
   return success(ctx, toApi(result));
 };
 
@@ -431,7 +517,9 @@ const update = async ctx => {
 const remove = async ctx => {
   const id = ctx.params.id;
   const exists = await prisma.castSheetsV1.findUnique({ where: { id } });
-  if (!exists || exists.deletedAt) throw new BusinessError('NOT_FOUND', '演员表不存在');
+  if (!exists || exists.deletedAt) {
+    throw new BusinessError('NOT_FOUND', '演员表不存在');
+  }
   _assertCanOperate(ctx, exists);
 
   // 关联校验：被排期引用的阵容禁止删除，避免破坏已关联业务数据
@@ -447,7 +535,9 @@ const remove = async ctx => {
   });
 
   const full = await _fetchFull(id);
-  try { await _writeVersion(full, 'delete', '软删除阵容', ctx); } catch (_) {}
+  try {
+    await _writeVersion(full, 'delete', '软删除阵容', ctx);
+  } catch (_) {}
   try {
     await audit({
       ctx,
@@ -468,7 +558,9 @@ const setVisibility = async ctx => {
     throw new BusinessError('VALIDATION_ERROR', 'public 必填且为布尔值');
   }
   const exists = await prisma.castSheetsV1.findUnique({ where: { id } });
-  if (!exists || exists.deletedAt) throw new BusinessError('NOT_FOUND', '演员表不存在');
+  if (!exists || exists.deletedAt) {
+    throw new BusinessError('NOT_FOUND', '演员表不存在');
+  }
   _assertCanOperate(ctx, exists);
 
   const isPublicNow = exists.status === 'confirmed' || exists.status === 'locked';
@@ -490,7 +582,9 @@ const setVisibility = async ctx => {
 
   const result = await _fetchFull(id);
   const note = b.public ? '恢复公开' : '暂停公开';
-  try { await _writeVersion(result, b.public ? 'republish' : 'unpublish', note, ctx); } catch (_) {}
+  try {
+    await _writeVersion(result, b.public ? 'republish' : 'unpublish', note, ctx);
+  } catch (_) {}
   try {
     await audit({
       ctx,
@@ -507,23 +601,28 @@ const setVisibility = async ctx => {
 const listVersions = async ctx => {
   const id = ctx.params.id;
   const exists = await prisma.castSheetsV1.findUnique({ where: { id } });
-  if (!exists) throw new BusinessError('NOT_FOUND', '演员表不存在');
+  if (!exists) {
+    throw new BusinessError('NOT_FOUND', '演员表不存在');
+  }
   _assertCanOperate(ctx, exists);
   const rows = await prisma.castSheetVersions.findMany({
     where: { castSheetId: id },
     orderBy: { createdAt: 'desc' }
   });
-  return success(ctx, rows.map(function (v) {
-    return {
-      id: v.id,
-      castSheetId: v.castSheetId,
-      versionNumber: Number(v.versionNumber),
-      changeType: v.changeType,
-      note: v.note || '',
-      createdBy: v.createdBy || '',
-      createdAt: v.createdAt ? new Date(v.createdAt).toISOString() : ''
-    };
-  }));
+  return success(
+    ctx,
+    rows.map(function (v) {
+      return {
+        id: v.id,
+        castSheetId: v.castSheetId,
+        versionNumber: Number(v.versionNumber),
+        changeType: v.changeType,
+        note: v.note || '',
+        createdBy: v.createdBy || '',
+        createdAt: v.createdAt ? new Date(v.createdAt).toISOString() : ''
+      };
+    })
+  );
 };
 
 // ========== 版本快照明细 ==========
@@ -531,12 +630,18 @@ const getVersion = async ctx => {
   const id = ctx.params.id;
   const vid = ctx.params.vid;
   const exists = await prisma.castSheetsV1.findUnique({ where: { id } });
-  if (!exists) throw new BusinessError('NOT_FOUND', '演员表不存在');
+  if (!exists) {
+    throw new BusinessError('NOT_FOUND', '演员表不存在');
+  }
   _assertCanOperate(ctx, exists);
   const v = await prisma.castSheetVersions.findUnique({ where: { id: vid } });
-  if (!v || v.castSheetId !== id) throw new BusinessError('NOT_FOUND', '版本记录不存在');
+  if (!v || v.castSheetId !== id) {
+    throw new BusinessError('NOT_FOUND', '版本记录不存在');
+  }
   let snapshot = null;
-  try { snapshot = JSON.parse(v.snapshotJson); } catch (_) {}
+  try {
+    snapshot = JSON.parse(v.snapshotJson);
+  } catch (_) {}
   return success(ctx, {
     id: v.id,
     castSheetId: v.castSheetId,
@@ -554,19 +659,29 @@ const rollback = async ctx => {
   const id = ctx.params.id;
   const vid = ctx.params.vid;
   const exists = await prisma.castSheetsV1.findUnique({ where: { id } });
-  if (!exists || exists.deletedAt) throw new BusinessError('NOT_FOUND', '演员表不存在');
+  if (!exists || exists.deletedAt) {
+    throw new BusinessError('NOT_FOUND', '演员表不存在');
+  }
   _assertCanOperate(ctx, exists);
 
   const v = await prisma.castSheetVersions.findUnique({ where: { id: vid } });
-  if (!v || v.castSheetId !== id) throw new BusinessError('NOT_FOUND', '版本记录不存在');
+  if (!v || v.castSheetId !== id) {
+    throw new BusinessError('NOT_FOUND', '版本记录不存在');
+  }
 
   let snap = null;
-  try { snap = JSON.parse(v.snapshotJson); } catch (_) {}
-  if (!snap) throw new BusinessError('VALIDATION_ERROR', '版本快照不可解析');
+  try {
+    snap = JSON.parse(v.snapshotJson);
+  } catch (_) {}
+  if (!snap) {
+    throw new BusinessError('VALIDATION_ERROR', '版本快照不可解析');
+  }
 
   // 回滚前先存当前状态，便于再次回退
   const before = await _fetchFull(id);
-  try { await _writeVersion(before, 'rollback', '回滚前快照', ctx); } catch (_) {}
+  try {
+    await _writeVersion(before, 'rollback', '回滚前快照', ctx);
+  } catch (_) {}
 
   const data = {
     status: snap.status || exists.status,
@@ -582,7 +697,9 @@ const rollback = async ctx => {
     versionNumber: { increment: 1 },
     ts: BigInt(nowMs())
   };
-  if (snap.performanceDate) data.performanceDate = new Date(snap.performanceDate);
+  if (snap.performanceDate) {
+    data.performanceDate = new Date(snap.performanceDate);
+  }
   await prisma.castSheetsV1.update({ where: { id }, data });
 
   // crew 明细按快照重建
@@ -592,7 +709,9 @@ const rollback = async ctx => {
   }
 
   const result = await _fetchFull(id);
-  try { await _writeVersion(result, 'rollback', '回滚至 v' + Number(v.versionNumber), ctx); } catch (_) {}
+  try {
+    await _writeVersion(result, 'rollback', '回滚至 v' + Number(v.versionNumber), ctx);
+  } catch (_) {}
   try {
     await audit({
       ctx,
@@ -626,12 +745,16 @@ const historicalRoster = async ctx => {
   const rows = [];
   for (const r of all) {
     const key = (r.idCardNo && r.idCardNo.trim()) || (r.phone && r.phone.trim()) || r.id;
-    if (seen.has(key)) continue;
+    if (seen.has(key)) {
+      continue;
+    }
     seen.add(key);
     if (keyword) {
       const kw = keyword.toLowerCase();
       const hay = (r.name + ' ' + (r.idCardNo || '') + ' ' + (r.phone || '') + ' ' + (r.roleName || '')).toLowerCase();
-      if (hay.indexOf(kw) < 0) continue;
+      if (hay.indexOf(kw) < 0) {
+        continue;
+      }
     }
     rows.push({
       id: r.id,
@@ -646,13 +769,17 @@ const historicalRoster = async ctx => {
   }
 
   // 标注是否已在本期花名册（performers_db_v1）
-  let currentMap = {};
+  const currentMap = {};
   {
     const ids = rows.map(r => r.idCardNo).filter(Boolean);
     const phones = rows.map(r => r.phone).filter(Boolean);
     const orConds = [];
-    if (ids.length) orConds.push({ idCardNo: { in: ids } });
-    if (phones.length) orConds.push({ phone: { in: phones } });
+    if (ids.length) {
+      orConds.push({ idCardNo: { in: ids } });
+    }
+    if (phones.length) {
+      orConds.push({ phone: { in: phones } });
+    }
     const matched = orConds.length
       ? await prisma.performersDbV1.findMany({
           where: { OR: orConds },
@@ -660,12 +787,17 @@ const historicalRoster = async ctx => {
         })
       : [];
     matched.forEach(p => {
-      if (p.idCardNo) currentMap['id:' + p.idCardNo] = p.id;
-      if (p.phone) currentMap['ph:' + p.phone] = p.id;
+      if (p.idCardNo) {
+        currentMap['id:' + p.idCardNo] = p.id;
+      }
+      if (p.phone) {
+        currentMap['ph:' + p.phone] = p.id;
+      }
     });
   }
   const enriched = rows.map(r => {
-    const inCurrent = (r.idCardNo && currentMap['id:' + r.idCardNo]) || (r.phone && currentMap['ph:' + r.phone]) || null;
+    const inCurrent =
+      (r.idCardNo && currentMap['id:' + r.idCardNo]) || (r.phone && currentMap['ph:' + r.phone]) || null;
     return Object.assign({}, r, { inCurrentRoster: !!inCurrent, currentPerformerId: inCurrent });
   });
   const filtered = onlyNotInCurrent ? enriched.filter(r => !r.inCurrentRoster) : enriched;

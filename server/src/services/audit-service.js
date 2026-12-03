@@ -13,7 +13,7 @@ const write = async ({ ctx, module: m, action, targetType, targetId, detail }) =
   const record = {
     id: idByCtx('audit', 12, nanoid),
     accountId: u.sub || null,
-    username: u.username || (ctx.request.body?.username) || 'anonymous',
+    username: u.username || ctx.request.body?.username || 'anonymous',
     module: m || 'general',
     action,
     targetType: targetType || null,
@@ -28,7 +28,6 @@ const write = async ({ ctx, module: m, action, targetType, targetId, detail }) =
   try {
     await prisma.auditLog.create({ data: record });
   } catch (e) {
-    // eslint-disable-next-line no-console
     console.warn('[audit] write failed:', e.message);
   }
 };

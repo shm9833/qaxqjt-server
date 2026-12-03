@@ -19,12 +19,17 @@ const UPLOAD_ROOT = process.env.QAXQJT_UPLOAD_ROOT || path.join(__dirname, '..',
 const URL_PREFIX = '/uploads/';
 
 function _ensureDir(dir) {
-  if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
+  if (!fs.existsSync(dir)) {
+    fs.mkdirSync(dir, { recursive: true });
+  }
 }
 
 /** 把外部传入的 key 安全化：禁止路径穿越，只允许 yyyy/mm/name 形态 */
 function _safeKey(key) {
-  const cleaned = path.normalize(String(key || '')).replace(/^(\.\.(\/|\\|$))+/g, '').replace(/^([a-zA-Z]:)?[\\/]+/, '');
+  const cleaned = path
+    .normalize(String(key || ''))
+    .replace(/^(\.\.(\/|\\|$))+/g, '')
+    .replace(/^([a-zA-Z]:)?[\\/]+/, '');
   const resolved = path.resolve(UPLOAD_ROOT, cleaned);
   if (resolved !== path.resolve(UPLOAD_ROOT) && !resolved.startsWith(path.resolve(UPLOAD_ROOT) + path.sep)) {
     throw new BusinessError('FORBIDDEN', '非法的文件路径');
@@ -44,7 +49,11 @@ const localDriver = {
     _ensureDir(path.dirname(absPath));
     fs.copyFileSync(tmpPath, absPath);
     // 清理 formidable 临时文件（失败不影响主流程）
-    try { fs.unlinkSync(tmpPath); } catch (_) { /* noop */ }
+    try {
+      fs.unlinkSync(tmpPath);
+    } catch (_) {
+      /* noop */
+    }
 
     return {
       driver: 'local',
@@ -60,10 +69,18 @@ const localDriver = {
   /** 按 key（相对 uploads 根）或 /uploads/... URL 删除 */
   async remove(urlOrKey) {
     let key = String(urlOrKey || '');
-    if (key.startsWith(URL_PREFIX)) key = key.slice(URL_PREFIX.length);
+    if (key.startsWith(URL_PREFIX)) {
+      key = key.slice(URL_PREFIX.length);
+    }
     // 兼容带域名的绝对地址
-    try { key = decodeURIComponent(new URL(urlOrKey).pathname); } catch (_) { /* 相对路径忽略 */ }
-    if (key.startsWith(URL_PREFIX)) key = key.slice(URL_PREFIX.length);
+    try {
+      key = decodeURIComponent(new URL(urlOrKey).pathname);
+    } catch (_) {
+      /* 相对路径忽略 */
+    }
+    if (key.startsWith(URL_PREFIX)) {
+      key = key.slice(URL_PREFIX.length);
+    }
 
     const safe = _safeKey(key);
     const absPath = path.join(UPLOAD_ROOT, safe);

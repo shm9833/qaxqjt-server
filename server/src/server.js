@@ -21,9 +21,16 @@ const { startMailPoller } = require('./services/software-customer-flow');
 const { startSelfOrderWorker, stopSelfOrderWorker } = require('./services/self-order-service');
 const { startTicketExpiryWorker, stopTicketExpiryWorker } = require('./services/ticket-service');
 const { startReminderWorker, stopReminderWorker } = require('./services/wx-subscribe');
-const { startRetryWorker: startNotifyRetryWorker, stopRetryWorker: stopNotifyRetryWorker } = require('./services/notify');
+const {
+  startRetryWorker: startNotifyRetryWorker,
+  stopRetryWorker: stopNotifyRetryWorker
+} = require('./services/notify');
 const { startWorker: startRetentionWorker, stopWorker: stopRetentionWorker } = require('./services/data-retention');
 const { startCallbackWorker, stopCallbackWorker } = require('./services/callback-worker');
+const {
+  startTimeoutWorker: startApprovalTimeoutWorker,
+  stopTimeoutWorker: stopApprovalTimeoutWorker
+} = require('./services/approval-engine');
 const runtimeConfig = require('./services/runtime-config');
 const realtime = require('./services/realtime');
 const realtimeGateway = require('./realtime/gateway');
@@ -39,6 +46,7 @@ const shutdown = async signal => {
   stopReminderWorker();
   stopNotifyRetryWorker();
   stopCallbackWorker();
+  stopApprovalTimeoutWorker();
   stopRetentionWorker();
   realtimeGateway.stop();
   const prisma = require('./utils/prisma');
@@ -80,12 +88,16 @@ const server = app.listen(PORT, HOST, async () => {
   startNotifyRetryWorker();
   // 预约回访：30 分钟时限扫描（临期提醒 + 超时升级，每 60 秒）
   startCallbackWorker();
+  // 审批节点超时：按节点 timeout 执行提醒/自动通过/自动驳回/升级（每 60 秒）
+  startApprovalTimeoutWorker();
   // 实时同步：恢复域版本号并启动 WebSocket 网关（默认 127.0.0.1:3002/ws）
   // PM2 cluster 下仅 0 号 worker 持有 WS 端口；其余 worker 的变更通过 DB 版本号 + 客户端 1s 轮询兜底
   try {
     await realtime.load();
     const wsOwner = !process.env.NODE_APP_INSTANCE || process.env.NODE_APP_INSTANCE === '0';
-    if (wsOwner) realtimeGateway.start();
+    if (wsOwner) {
+      realtimeGateway.start();
+    }
   } catch (err) {
     logger.error({ err: err.message }, '[realtime] 网关启动失败，前端将降级为版本轮询');
   }

@@ -46,7 +46,9 @@ const readOne = async ctx => {
     userId: MAILBOX,
     id: ctx.params.id
   });
-  if (!result.ok) throw new BusinessError('NOT_FOUND', '消息不存在');
+  if (!result.ok) {
+    throw new BusinessError('NOT_FOUND', '消息不存在');
+  }
   const count = await notify.unreadCount(USER_TYPE, MAILBOX);
   return success(ctx, { id: ctx.params.id, updated: result.updated, unread: count });
 };

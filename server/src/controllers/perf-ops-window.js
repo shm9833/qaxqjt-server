@@ -33,7 +33,9 @@ const opsWindow = async ctx => {
     opsOpen: w.opsOpen,
     registerOpen: w.registerOpen,
     // 关闭原因优先取服务端文案（时限关闭 / 休假暂停 / 未到开放时段）
-    message: w.opsOpen ? '' : (w.message || `演职操作通道已关闭（演出正式开始后开放，结束后${w.params.closeHoursAfter}小时自动关闭）`),
+    message: w.opsOpen
+      ? ''
+      : w.message || `演职操作通道已关闭（演出正式开始后开放，结束后${w.params.closeHoursAfter}小时自动关闭）`,
     nextOpenDate: w.nextOpenDate,
     control: ctl
   });

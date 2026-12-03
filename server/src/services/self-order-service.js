@@ -65,7 +65,9 @@ function formatMachineCode(code) {
 function maskedEmail(email) {
   const text = String(email || '');
   const at = text.indexOf('@');
-  if (at <= 0) return text ? `${text.slice(0, 1)}***` : '';
+  if (at <= 0) {
+    return text ? `${text.slice(0, 1)}***` : '';
+  }
   const name = text.slice(0, at);
   const keep = name.slice(0, Math.min(2, name.length));
   return `${keep}***${text.slice(at)}`;
@@ -95,9 +97,24 @@ function priceTable() {
   const daysRaw = runtimeConfig.getNum('SOFTWARE_SELF_ORDER_DEFAULT_DAYS');
   const days = daysRaw === null ? 365 : daysRaw;
   return [
-    { value: 1, label: codec.editionNameOf(1), amountFen: runtimeConfig.getNum('SOFTWARE_SELF_ORDER_PRICE_BASIC_FEN') || 198000, days },
-    { value: 2, label: codec.editionNameOf(2), amountFen: runtimeConfig.getNum('SOFTWARE_SELF_ORDER_PRICE_STANDARD_FEN') || 298000, days },
-    { value: 3, label: codec.editionNameOf(3), amountFen: runtimeConfig.getNum('SOFTWARE_SELF_ORDER_PRICE_FLAGSHIP_FEN') || 498000, days }
+    {
+      value: 1,
+      label: codec.editionNameOf(1),
+      amountFen: runtimeConfig.getNum('SOFTWARE_SELF_ORDER_PRICE_BASIC_FEN') || 198000,
+      days
+    },
+    {
+      value: 2,
+      label: codec.editionNameOf(2),
+      amountFen: runtimeConfig.getNum('SOFTWARE_SELF_ORDER_PRICE_STANDARD_FEN') || 298000,
+      days
+    },
+    {
+      value: 3,
+      label: codec.editionNameOf(3),
+      amountFen: runtimeConfig.getNum('SOFTWARE_SELF_ORDER_PRICE_FLAGSHIP_FEN') || 498000,
+      days
+    }
   ];
 }
 
@@ -137,7 +154,9 @@ function auditOf(order, action, detail, operator) {
 /** 告警 Webhook（fire-and-forget，5s 超时，失败仅 warn） */
 function postAlertWebhook(payload) {
   const url = runtimeConfig.getStr('SOFTWARE_ALERT_WEBHOOK').trim();
-  if (!url) return Promise.resolve(false);
+  if (!url) {
+    return Promise.resolve(false);
+  }
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), 5000);
   return fetch(url, {
@@ -147,7 +166,9 @@ function postAlertWebhook(payload) {
     signal: controller.signal
   })
     .then(res => {
-      if (!res.ok) logger.warn({ status: res.status, url }, '自助订单告警 Webhook 返回非 2xx');
+      if (!res.ok) {
+        logger.warn({ status: res.status, url }, '自助订单告警 Webhook 返回非 2xx');
+      }
       return res.ok;
     })
     .catch(err => {
@@ -159,16 +180,33 @@ function postAlertWebhook(payload) {
 
 /** 人工告警：置 alertStatus=raised + 错误日志 + 审计 + Webhook */
 async function raiseAlert(order, node, error, reason) {
-  if (!order) return null;
-  if (order.alertStatus === 'raised') return order; // 已告警不重复刷屏
+  if (!order) {
+    return null;
+  }
+  if (order.alertStatus === 'raised') {
+    return order;
+  } // 已告警不重复刷屏
   const reasonText = String(reason || (error && error.message) || '自助订单处理失败').slice(0, 480);
   const updated = await prisma.softwareSelfOrderV1.update({
     where: { id: order.id },
     data: { alertStatus: 'raised', alertReason: reasonText }
   });
-  await writeOrderLog(updated, 'alert', 'error', `自助订单告警：${reasonText}`, { node, error: error && error.message }, 'system');
+  await writeOrderLog(
+    updated,
+    'alert',
+    'error',
+    `自助订单告警：${reasonText}`,
+    { node, error: error && error.message },
+    'system'
+  );
   logger.error(
-    { orderNo: updated.orderNo, machineCode: updated.machineCode, email: updated.contactEmail, node, err: error && error.message },
+    {
+      orderNo: updated.orderNo,
+      machineCode: updated.machineCode,
+      email: updated.contactEmail,
+      node,
+      err: error && error.message
+    },
     '自助订单处理失败告警'
   );
   await auditOf(updated, 'alert', { orderNo: updated.orderNo, node, reason: reasonText });
@@ -189,9 +227,11 @@ async function generateOrderNo() {
   const ymd = `${d.getFullYear()}${String(d.getMonth() + 1).padStart(2, '0')}${String(d.getDate()).padStart(2, '0')}`;
   for (let i = 0; i < 10; i++) {
     const no = `SO-${ymd}-${crypto.randomBytes(2).toString('hex').toUpperCase()}`;
-    // eslint-disable-next-line no-await-in-loop
+
     const hit = await prisma.softwareSelfOrderV1.findUnique({ where: { orderNo: no } });
-    if (!hit) return no;
+    if (!hit) {
+      return no;
+    }
   }
   throw new Error('订单号生成冲突，请重试');
 }
@@ -200,9 +240,11 @@ async function generateOrderNo() {
 async function generateCodeNo() {
   for (let i = 0; i < 10; i++) {
     const no = newCodeNo();
-    // eslint-disable-next-line no-await-in-loop
+
     const hit = await prisma.softwareLicenseCodeV1.findUnique({ where: { codeNo: no } });
-    if (!hit) return no;
+    if (!hit) {
+      return no;
+    }
   }
   throw new Error('注册码编号生成冲突，请重试');
 }
@@ -218,13 +260,21 @@ async function createOrder(input) {
     throw new BusinessError('VALIDATION_ERROR', '机器码应为 32 位，请从软件「激活 / 版本升级」页完整复制');
   }
   const contactEmail = String(src.contactEmail || '').trim();
-  if (!RE_EMAIL.test(contactEmail)) throw new BusinessError('VALIDATION_ERROR', '联系邮箱格式不正确');
+  if (!RE_EMAIL.test(contactEmail)) {
+    throw new BusinessError('VALIDATION_ERROR', '联系邮箱格式不正确');
+  }
   const edition = src.edition === undefined || src.edition === null || src.edition === '' ? 2 : Number(src.edition);
   if (!codec.VALID_EDITIONS.includes(edition)) {
     throw new BusinessError('VALIDATION_ERROR', '授权档位必须是 1(基础版)/2(标准版)/3(旗舰版)');
   }
-  const contactName = String(src.contactName || '').trim().slice(0, 100) || null;
-  const contactPhone = String(src.contactPhone || '').trim().slice(0, 30) || null;
+  const contactName =
+    String(src.contactName || '')
+      .trim()
+      .slice(0, 100) || null;
+  const contactPhone =
+    String(src.contactPhone || '')
+      .trim()
+      .slice(0, 30) || null;
   const clientIp = String(src.clientIp || '').slice(0, 64) || null;
 
   const expireBefore = new Date(Date.now() - expireMin() * 60000);
@@ -292,12 +342,19 @@ async function createOrder(input) {
     }
   });
 
-  await writeOrderLog(order, 'order_created', 'info', `客户下单成功（${price.label}，￥${(amountFen / 100).toFixed(2)}）`, {
-    edition,
-    amountFen,
-    payChannel,
-    contactEmail
-  }, 'customer');
+  await writeOrderLog(
+    order,
+    'order_created',
+    'info',
+    `客户下单成功（${price.label}，￥${(amountFen / 100).toFixed(2)}）`,
+    {
+      edition,
+      amountFen,
+      payChannel,
+      contactEmail
+    },
+    'customer'
+  );
   await auditOf(order, 'create', { orderNo, edition, amountFen, payChannel, contactEmail }, 'customer');
 
   return { order, pollToken: pollTokenOf(order) };
@@ -305,8 +362,12 @@ async function createOrder(input) {
 
 /** 复用订单时补下单：微信支付已启用但缺少 codeUrl */
 async function ensureNativeQr(order, edition) {
-  if (!wxpay.isPayEnabled()) return order;
-  if (order.payQrContent) return order;
+  if (!wxpay.isPayEnabled()) {
+    return order;
+  }
+  if (order.payQrContent) {
+    return order;
+  }
   try {
     const { codeUrl } = await wxpay.createNativeOrder({
       outTradeNo: order.orderNo,
@@ -327,8 +388,12 @@ async function ensureNativeQr(order, edition) {
 /** 按订单号读取（必须带正确 token，否则一律视为不存在，防遍历） */
 async function getOrderByNo(orderNo, token) {
   const order = await prisma.softwareSelfOrderV1.findUnique({ where: { orderNo: String(orderNo || '') } });
-  if (!order) throw new BusinessError('NOT_FOUND', '订单不存在');
-  if (!safeEqual(token, pollTokenOf(order))) throw new BusinessError('NOT_FOUND', '订单不存在');
+  if (!order) {
+    throw new BusinessError('NOT_FOUND', '订单不存在');
+  }
+  if (!safeEqual(token, pollTokenOf(order))) {
+    throw new BusinessError('NOT_FOUND', '订单不存在');
+  }
   return order;
 }
 
@@ -339,16 +404,32 @@ async function getOrderByNo(orderNo, token) {
 async function markPaid(orderNo, opts) {
   const options = opts || {};
   const order = await prisma.softwareSelfOrderV1.findUnique({ where: { orderNo: String(orderNo || '') } });
-  if (!order) throw new BusinessError('NOT_FOUND', '订单不存在');
-  if (order.payStatus === 'paid') return order;
+  if (!order) {
+    throw new BusinessError('NOT_FOUND', '订单不存在');
+  }
+  if (order.payStatus === 'paid') {
+    return order;
+  }
 
   if (options.amountFen !== undefined && options.amountFen !== null && Number(options.amountFen) !== order.amountFen) {
-    await writeOrderLog(order, 'payment_confirmed', 'error', '支付金额与订单金额不符，未确认收款', {
-      expected: order.amountFen,
-      actual: Number(options.amountFen),
-      confirmBy: options.confirmBy
-    }, options.confirmBy);
-    await raiseAlert(order, 'payment', new Error(`金额不符：应付 ${order.amountFen} 分，实付 ${Number(options.amountFen)} 分`), '支付金额与订单金额不符');
+    await writeOrderLog(
+      order,
+      'payment_confirmed',
+      'error',
+      '支付金额与订单金额不符，未确认收款',
+      {
+        expected: order.amountFen,
+        actual: Number(options.amountFen),
+        confirmBy: options.confirmBy
+      },
+      options.confirmBy
+    );
+    await raiseAlert(
+      order,
+      'payment',
+      new Error(`金额不符：应付 ${order.amountFen} 分，实付 ${Number(options.amountFen)} 分`),
+      '支付金额与订单金额不符'
+    );
     throw new BusinessError('UNPROCESSABLE', '支付金额与订单金额不符，请联系客服核对');
   }
 
@@ -364,12 +445,24 @@ async function markPaid(orderNo, opts) {
       lastError: null
     }
   });
-  await writeOrderLog(updated, 'payment_confirmed', 'info', '支付已确认，开始自动发码', {
-    txnId: options.txnId || null,
-    amountFen: order.amountFen,
-    confirmBy: options.confirmBy || 'system'
-  }, options.confirmBy);
-  await auditOf(updated, 'confirm_paid', { orderNo: updated.orderNo, txnId: options.txnId || null, confirmBy: options.confirmBy }, options.confirmBy);
+  await writeOrderLog(
+    updated,
+    'payment_confirmed',
+    'info',
+    '支付已确认，开始自动发码',
+    {
+      txnId: options.txnId || null,
+      amountFen: order.amountFen,
+      confirmBy: options.confirmBy || 'system'
+    },
+    options.confirmBy
+  );
+  await auditOf(
+    updated,
+    'confirm_paid',
+    { orderNo: updated.orderNo, txnId: options.txnId || null, confirmBy: options.confirmBy },
+    options.confirmBy
+  );
 
   // 立即发码发信（无延迟）；processOrder 内部自行处理失败重试，不向外抛
   return processOrder(updated.id);
@@ -380,12 +473,19 @@ async function markPaid(orderNo, opts) {
  * @param {string|object} orderOrId
  */
 async function processOrder(orderOrId) {
-  const order = typeof orderOrId === 'string'
-    ? await prisma.softwareSelfOrderV1.findUnique({ where: { id: orderOrId } })
-    : orderOrId;
-  if (!order) return null;
-  if (order.payStatus !== 'paid') return order;
-  if (order.issueStatus === 'issued' && order.mailStatus === 'sent') return order;
+  const order =
+    typeof orderOrId === 'string'
+      ? await prisma.softwareSelfOrderV1.findUnique({ where: { id: orderOrId } })
+      : orderOrId;
+  if (!order) {
+    return null;
+  }
+  if (order.payStatus !== 'paid') {
+    return order;
+  }
+  if (order.issueStatus === 'issued' && order.mailStatus === 'sent') {
+    return order;
+  }
 
   let current = order;
   if (current.issueStatus !== 'issued') {
@@ -475,11 +575,18 @@ async function issueLicense(order) {
       nextRetryAt: null
     }
   });
-  await writeOrderLog(updated, 'code_issued', 'info', `注册码已签发（${licenseRow.codeNo}）`, {
-    codeNo: licenseRow.codeNo,
-    editionName: licenseRow.editionName,
-    expiryDate: licenseRow.expiryDate
-  }, 'system');
+  await writeOrderLog(
+    updated,
+    'code_issued',
+    'info',
+    `注册码已签发（${licenseRow.codeNo}）`,
+    {
+      codeNo: licenseRow.codeNo,
+      editionName: licenseRow.editionName,
+      expiryDate: licenseRow.expiryDate
+    },
+    'system'
+  );
   return updated;
 }
 
@@ -533,9 +640,16 @@ async function sendLicenseMail(order) {
       nextRetryAt: null
     }
   });
-  await writeOrderLog(updated, 'mail_sent', 'info', `注册码邮件已发送至 ${maskedEmail(order.contactEmail)}`, {
-    messageId
-  }, 'system');
+  await writeOrderLog(
+    updated,
+    'mail_sent',
+    'info',
+    `注册码邮件已发送至 ${maskedEmail(order.contactEmail)}`,
+    {
+      messageId
+    },
+    'system'
+  );
   return updated;
 }
 
@@ -550,7 +664,9 @@ async function handleFailure(order, kind, error) {
   const updated = await prisma.softwareSelfOrderV1.update({
     where: { id: order.id },
     data: {
-      ...(isIssue ? { issueStatus: 'failed', issueAttempts: attempts } : { mailStatus: 'failed', mailAttempts: attempts }),
+      ...(isIssue
+        ? { issueStatus: 'failed', issueAttempts: attempts }
+        : { mailStatus: 'failed', mailAttempts: attempts }),
       lastError,
       nextRetryAt
     }
@@ -580,21 +696,26 @@ async function closeExpired() {
   for (const order of rows) {
     if (order.payChannel === 'wechat_native' && order.payQrContent && wxpay.isPayEnabled()) {
       try {
-        // eslint-disable-next-line no-await-in-loop
         await wxpay.closeOrder(order.orderNo);
       } catch (err) {
         logger.warn({ err: err.message, orderNo: order.orderNo }, '微信关闭订单失败（忽略并本地关闭）');
       }
     }
     try {
-      // eslint-disable-next-line no-await-in-loop
       const updated = await prisma.softwareSelfOrderV1.update({
         where: { id: order.id },
         data: { payStatus: 'closed' }
       });
       closed += 1;
-      // eslint-disable-next-line no-await-in-loop
-      await writeOrderLog(updated, 'order_closed', 'info', `订单超过 ${expireMin()} 分钟未支付，已自动关闭`, null, 'system');
+
+      await writeOrderLog(
+        updated,
+        'order_closed',
+        'info',
+        `订单超过 ${expireMin()} 分钟未支付，已自动关闭`,
+        null,
+        'system'
+      );
     } catch (err) {
       logger.warn({ err: err.message, orderNo: order.orderNo }, '关闭超时订单失败');
     }
@@ -616,11 +737,14 @@ async function scanOnce() {
     for (const order of pending) {
       summary.queried += 1;
       try {
-        // eslint-disable-next-line no-await-in-loop
         const res = await wxpay.queryOrder(order.orderNo);
         if (res.tradeState === 'SUCCESS') {
-          // eslint-disable-next-line no-await-in-loop
-          await markPaid(order.orderNo, { txnId: res.transactionId, amountFen: res.amountFen, confirmBy: 'wechat_query', raw: res.raw });
+          await markPaid(order.orderNo, {
+            txnId: res.transactionId,
+            amountFen: res.amountFen,
+            confirmBy: 'wechat_query',
+            raw: res.raw
+          });
           summary.paid += 1;
         }
       } catch (err) {
@@ -644,7 +768,6 @@ async function scanOnce() {
   });
   for (const order of due) {
     try {
-      // eslint-disable-next-line no-await-in-loop
       await processOrder(order);
       summary.processed += 1;
     } catch (err) {
@@ -662,10 +785,16 @@ let scanRunning = false;
 
 /** 启动后台任务（setInterval + unref；启动即跑一次，异常不崩进程） */
 function startSelfOrderWorker() {
-  if (!runtimeConfig.getBool('SOFTWARE_SELF_ORDER_WORKER_ENABLED')) return null;
-  if (scanTimer) return scanTimer;
+  if (!runtimeConfig.getBool('SOFTWARE_SELF_ORDER_WORKER_ENABLED')) {
+    return null;
+  }
+  if (scanTimer) {
+    return scanTimer;
+  }
   const run = async () => {
-    if (scanRunning) return;
+    if (scanRunning) {
+      return;
+    }
     scanRunning = true;
     try {
       const summary = await scanOnce();
@@ -681,15 +810,25 @@ function startSelfOrderWorker() {
   // 自续期定时：每轮结束后重新读取扫描间隔，后台改配置后下一轮立即生效（无需重启）
   const tick = async () => {
     await run();
-    if (!scanTimer) return;
+    if (!scanTimer) {
+      return;
+    }
     const interval = runtimeConfig.getNum('SOFTWARE_SELF_ORDER_SCAN_INTERVAL_MS') || 30000;
     scanTimer = setTimeout(tick, interval);
-    if (typeof scanTimer.unref === 'function') scanTimer.unref();
+    if (typeof scanTimer.unref === 'function') {
+      scanTimer.unref();
+    }
   };
   scanTimer = setTimeout(tick, 0);
-  if (typeof scanTimer.unref === 'function') scanTimer.unref();
+  if (typeof scanTimer.unref === 'function') {
+    scanTimer.unref();
+  }
   logger.info(
-    { interval: runtimeConfig.getNum('SOFTWARE_SELF_ORDER_SCAN_INTERVAL_MS') || 30000, maxRetry: maxRetry(), expireMin: expireMin() },
+    {
+      interval: runtimeConfig.getNum('SOFTWARE_SELF_ORDER_SCAN_INTERVAL_MS') || 30000,
+      maxRetry: maxRetry(),
+      expireMin: expireMin()
+    },
     '自助订单后台任务已启动'
   );
   return scanTimer;

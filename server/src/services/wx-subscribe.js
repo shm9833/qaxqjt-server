@@ -51,7 +51,9 @@ function apiBase() {
 /** 模板 ID（空串表示未配置） */
 function templateIdOf(scene) {
   const meta = SCENES[scene];
-  if (!meta) return '';
+  if (!meta) {
+    return '';
+  }
   return String(runtimeConfig.getStr(meta.cfgKey) || '').trim();
 }
 
@@ -87,7 +89,9 @@ function pad2(n) {
 /** 统一时间格式：yyyy-MM-dd HH:mm（半角冒号，符合 date/time 类型校验） */
 function fmtDateTime(value) {
   const d = value instanceof Date ? value : new Date(value);
-  if (Number.isNaN(d.getTime())) return '';
+  if (Number.isNaN(d.getTime())) {
+    return '';
+  }
   return (
     `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())} ` +
     `${pad2(d.getHours())}:${pad2(d.getMinutes())}`
@@ -96,17 +100,23 @@ function fmtDateTime(value) {
 
 function amountOf(value) {
   const num = Number(value);
-  if (!Number.isFinite(num)) return '0.00元';
+  if (!Number.isFinite(num)) {
+    return '0.00元';
+  }
   return `${(Math.round(num * 100) / 100).toFixed(2)}元`;
 }
 
 /** access_token：内存缓存，提前 5 分钟过期；40001/42001 时强制重取一次 */
 async function getAccessToken(force) {
   const now = Date.now();
-  if (!force && tokenCache.token && tokenCache.expireAt > now) return tokenCache.token;
+  if (!force && tokenCache.token && tokenCache.expireAt > now) {
+    return tokenCache.token;
+  }
   const appid = String(runtimeConfig.getStr('WXPAY_APPID') || '').trim();
   const secret = String(runtimeConfig.getStr('WXPAY_APP_SECRET') || '').trim();
-  if (!appid || !secret) throw new BusinessError('WX_SUBSCRIBE_NOT_CONFIGURED', '未配置小程序 AppID / AppSecret');
+  if (!appid || !secret) {
+    throw new BusinessError('WX_SUBSCRIBE_NOT_CONFIGURED', '未配置小程序 AppID / AppSecret');
+  }
   const url =
     `${apiBase()}/cgi-bin/token?grant_type=client_credential&appid=${encodeURIComponent(appid)}` +
     `&secret=${encodeURIComponent(secret)}`;
@@ -157,22 +167,31 @@ async function writeLog(entry) {
 /** 读取订单上下文（演出 / 场次 / 场馆 / 明细） */
 async function loadOrderContext(orderNo) {
   const order = await prisma.ticketOrderV1.findUnique({ where: { orderNo } });
-  if (!order) throw new BusinessError('TICKET_ORDER_NOT_FOUND', '订单不存在');
+  if (!order) {
+    throw new BusinessError('TICKET_ORDER_NOT_FOUND', '订单不存在');
+  }
   const [event, session, items] = await Promise.all([
     prisma.ticketEventV1.findUnique({ where: { id: order.eventId } }),
     prisma.ticketSessionV1.findUnique({ where: { id: order.sessionId } }),
     prisma.ticketOrderItemV1.findMany({ where: { orderId: order.id } })
   ]);
-  const venue = session && session.venueId ? await prisma.ticketVenueV1.findUnique({ where: { id: session.venueId } }) : null;
+  const venue =
+    session && session.venueId ? await prisma.ticketVenueV1.findUnique({ where: { id: session.venueId } }) : null;
   return { order, event, session, venue, items };
 }
 
 function seatsText(items) {
-  return (items || []).map(i => i.seatLabels || '').filter(Boolean).join('、');
+  return (items || [])
+    .map(i => i.seatLabels || '')
+    .filter(Boolean)
+    .join('、');
 }
 
 function ticketNames(items) {
-  return (items || []).map(i => i.ticketName || '').filter(Boolean).join('、');
+  return (items || [])
+    .map(i => i.ticketName || '')
+    .filter(Boolean)
+    .join('、');
 }
 
 /**
@@ -221,7 +240,10 @@ function buildData(scene, ctx) {
         date2: { value: thingOf(sessionText, '以订单详情为准') },
         thing3: { value: thingOf(venueName, '剧场') },
         thing4: {
-          value: thingOf(startText ? `演出 ${startText} 开演，请提前 30 分钟入场` : '演出即将开始，请尽快入场', '请尽快入场')
+          value: thingOf(
+            startText ? `演出 ${startText} 开演，请提前 30 分钟入场` : '演出即将开始，请尽快入场',
+            '请尽快入场'
+          )
         },
         thing5: { value: thingOf(seats, '见订单详情') }
       },
@@ -238,9 +260,15 @@ function buildData(scene, ctx) {
  */
 async function send({ openid, scene, ctx, orderNo, page }) {
   const templateId = templateIdOf(scene);
-  if (!openid) return { ok: false, skipped: true, reason: 'no_openid' };
-  if (!templateId) return { ok: false, skipped: true, reason: 'template_not_configured' };
-  if (!isConfigured(scene)) return { ok: false, skipped: true, reason: 'wx_not_configured' };
+  if (!openid) {
+    return { ok: false, skipped: true, reason: 'no_openid' };
+  }
+  if (!templateId) {
+    return { ok: false, skipped: true, reason: 'template_not_configured' };
+  }
+  if (!isConfigured(scene)) {
+    return { ok: false, skipped: true, reason: 'wx_not_configured' };
+  }
 
   let payload;
   try {
@@ -294,7 +322,9 @@ async function send({ openid, scene, ctx, orderNo, page }) {
     errmsg: data && data.errmsg,
     detail: ok ? JSON.stringify(body.data) : JSON.stringify(data || {})
   });
-  if (!ok) logger.warn({ errcode, errmsg: data && data.errmsg, scene, orderNo }, '订阅消息发送失败');
+  if (!ok) {
+    logger.warn({ errcode, errmsg: data && data.errmsg, scene, orderNo }, '订阅消息发送失败');
+  }
   return { ok, errcode, errmsg: (data && data.errmsg) || '', templateId };
 }
 
@@ -305,9 +335,13 @@ async function send({ openid, scene, ctx, orderNo, page }) {
 async function quotaOf(openid, templateId) {
   const uid = String(openid || '').trim();
   const tid = String(templateId || '').trim();
-  if (!uid || !tid) return 0;
+  if (!uid || !tid) {
+    return 0;
+  }
   const [accepted, sent] = await Promise.all([
-    prisma.ticketSubscribeLogV1.count({ where: { openid: uid, templateId: tid, action: 'authorize', status: 'accept' } }),
+    prisma.ticketSubscribeLogV1.count({
+      where: { openid: uid, templateId: tid, action: 'authorize', status: 'accept' }
+    }),
     prisma.ticketSubscribeLogV1.count({ where: { openid: uid, templateId: tid, action: 'send', status: 'sent' } })
   ]);
   return Math.max(0, accepted - sent);
@@ -326,7 +360,13 @@ function buildDataFromVars(scene, vars, fallback) {
   const time = thingOf(v.scheduleDate || v.time || v.startAt || fmtDateTime(new Date()), '以消息中心为准');
   const detail = thingOf(v.detail || v.seats || v.content || fb.body, '请在小程序消息中心查看详情');
   const rawAmount =
-    v.amount !== undefined ? v.amount : v.totalAmount !== undefined ? v.totalAmount : v.payableAmount !== undefined ? v.payableAmount : 0;
+    v.amount !== undefined
+      ? v.amount
+      : v.totalAmount !== undefined
+        ? v.totalAmount
+        : v.payableAmount !== undefined
+          ? v.payableAmount
+          : 0;
   const amount = amountOf(rawAmount);
   const orderNo = truncate(v.orderNo || v.orderNumber || v.appointmentNo || '', CHARACTER_STRING_MAX) || '无';
   const venue = thingOf(v.venue || v.place, '秦安县秦剧团剧场');
@@ -336,7 +376,13 @@ function buildDataFromVars(scene, vars, fallback) {
   if (scene === 'reminder') {
     return { thing1: title, date2: time, thing3: venue, thing4: thingOf(v.tip, '请提前 30 分钟入场'), thing5: detail };
   }
-  return { thing1: title, thing2: time, thing3: detail, amount4: amount, thing5: thingOf(v.tip, '请在小程序消息中心查看详情') };
+  return {
+    thing1: title,
+    thing2: time,
+    thing3: detail,
+    amount4: amount,
+    thing5: thingOf(v.tip, '请在小程序消息中心查看详情')
+  };
 }
 
 /**
@@ -347,8 +393,12 @@ async function sendRaw(snap) {
   const s = snap || {};
   const openid = String(s.openid || '').trim();
   const templateId = String(s.templateId || '').trim();
-  if (!openid) return { ok: false, skipped: true, reason: 'no_openid' };
-  if (!templateId) return { ok: false, skipped: true, reason: 'template_not_configured' };
+  if (!openid) {
+    return { ok: false, skipped: true, reason: 'no_openid' };
+  }
+  if (!templateId) {
+    return { ok: false, skipped: true, reason: 'template_not_configured' };
+  }
   const scene = s.scene || 'order';
   const body = {
     touser: openid,
@@ -386,7 +436,9 @@ async function sendRaw(snap) {
     status,
     errmsg: (resp && resp.errmsg) || ''
   });
-  if (!ok) logger.warn({ errcode, errmsg: resp && resp.errmsg, scene }, '订阅消息发送失败');
+  if (!ok) {
+    logger.warn({ errcode, errmsg: resp && resp.errmsg, scene }, '订阅消息发送失败');
+  }
   return { ok, errcode, errmsg: (resp && resp.errmsg) || '', templateId };
 }
 
@@ -421,9 +473,15 @@ async function waitAuthorize(orderNo, { timeoutMs } = {}) {
       select: { status: true },
       take: 10
     });
-    if (rows.some(r => r.status === 'accept')) return 'accept';
-    if (rows.some(r => r.status === 'reject' || r.status === 'ban')) return 'reject';
-    if (Date.now() >= deadline) return 'timeout';
+    if (rows.some(r => r.status === 'accept')) {
+      return 'accept';
+    }
+    if (rows.some(r => r.status === 'reject' || r.status === 'ban')) {
+      return 'reject';
+    }
+    if (Date.now() >= deadline) {
+      return 'timeout';
+    }
     await new Promise(resolve => setTimeout(resolve, 1000));
   }
 }
@@ -432,7 +490,9 @@ async function waitAuthorize(orderNo, { timeoutMs } = {}) {
 async function notifyOrderSuccess(orderNo) {
   try {
     const ctx = await loadOrderContext(orderNo);
-    if (!ctx.order.openid) return { ok: false, skipped: true, reason: 'no_openid' };
+    if (!ctx.order.openid) {
+      return { ok: false, skipped: true, reason: 'no_openid' };
+    }
 
     const auth = await waitAuthorize(orderNo);
     if (auth !== 'accept') {
@@ -459,9 +519,15 @@ async function notifyOrderSuccess(orderNo) {
 async function notifyOrderPaid(orderNo) {
   try {
     const ctx = await loadOrderContext(orderNo);
-    if (!ctx.order.openid) return { ok: false, skipped: true, reason: 'no_openid' };
-    if (String(ctx.order.paymentMethod || '') === 'free') return { ok: false, skipped: true, reason: 'free_order' };
-    if (Number(ctx.order.paidAmount) <= 0) return { ok: false, skipped: true, reason: 'zero_amount' };
+    if (!ctx.order.openid) {
+      return { ok: false, skipped: true, reason: 'no_openid' };
+    }
+    if (String(ctx.order.paymentMethod || '') === 'free') {
+      return { ok: false, skipped: true, reason: 'free_order' };
+    }
+    if (Number(ctx.order.paidAmount) <= 0) {
+      return { ok: false, skipped: true, reason: 'zero_amount' };
+    }
     return await send({ openid: ctx.order.openid, scene: 'payment', ctx, orderNo });
   } catch (err) {
     logger.warn({ err: err.message, orderNo }, '支付成功通知发送失败');
@@ -483,7 +549,9 @@ async function scanReminders({ now = new Date(), leadMin } = {}) {
     },
     select: { id: true }
   });
-  if (!sessions.length) return { scanned: 0, sent: 0, skipped: 0, failed: 0 };
+  if (!sessions.length) {
+    return { scanned: 0, sent: 0, skipped: 0, failed: 0 };
+  }
 
   const orders = await prisma.ticketOrderV1.findMany({
     where: {
@@ -493,7 +561,9 @@ async function scanReminders({ now = new Date(), leadMin } = {}) {
     },
     select: { orderNo: true, openid: true }
   });
-  if (!orders.length) return { scanned: 0, sent: 0, skipped: 0, failed: 0 };
+  if (!orders.length) {
+    return { scanned: 0, sent: 0, skipped: 0, failed: 0 };
+  }
 
   const orderNos = orders.map(o => o.orderNo);
   const done = await prisma.ticketSubscribeLogV1.findMany({
@@ -510,10 +580,19 @@ async function scanReminders({ now = new Date(), leadMin } = {}) {
       skipped += 1;
       continue;
     }
-    const result = await send({ openid: row.openid, scene: 'reminder', ctx: await loadOrderContext(row.orderNo), orderNo: row.orderNo });
-    if (result.ok) sent += 1;
-    else if (result.skipped) skipped += 1;
-    else failed += 1;
+    const result = await send({
+      openid: row.openid,
+      scene: 'reminder',
+      ctx: await loadOrderContext(row.orderNo),
+      orderNo: row.orderNo
+    });
+    if (result.ok) {
+      sent += 1;
+    } else if (result.skipped) {
+      skipped += 1;
+    } else {
+      failed += 1;
+    }
   }
   return { scanned: orders.length, sent, skipped, failed };
 }
@@ -521,16 +600,25 @@ async function scanReminders({ now = new Date(), leadMin } = {}) {
 let reminderTimer = null;
 /** 开演提醒定时器（默认每 5 分钟扫一次；未配置模板时内部直接跳过） */
 function startReminderWorker(intervalMs = 5 * 60 * 1000) {
-  if (reminderTimer) return reminderTimer;
-  reminderTimer = setInterval(() => {
-    scanReminders().catch(err => logger.warn({ err: err.message }, '开演提醒扫描失败'));
-  }, Math.max(60000, Number(intervalMs) || 5 * 60 * 1000));
-  if (reminderTimer.unref) reminderTimer.unref();
+  if (reminderTimer) {
+    return reminderTimer;
+  }
+  reminderTimer = setInterval(
+    () => {
+      scanReminders().catch(err => logger.warn({ err: err.message }, '开演提醒扫描失败'));
+    },
+    Math.max(60000, Number(intervalMs) || 5 * 60 * 1000)
+  );
+  if (reminderTimer.unref) {
+    reminderTimer.unref();
+  }
   return reminderTimer;
 }
 
 function stopReminderWorker() {
-  if (reminderTimer) clearInterval(reminderTimer);
+  if (reminderTimer) {
+    clearInterval(reminderTimer);
+  }
   reminderTimer = null;
 }
 
@@ -540,17 +628,25 @@ function stopReminderWorker() {
  */
 async function recordAuthorize(input) {
   const openid = String((input && input.openid) || '').trim();
-  if (!openid) throw new BusinessError('TICKET_ORDER_FORBIDDEN', '请先微信登录');
+  if (!openid) {
+    throw new BusinessError('TICKET_ORDER_FORBIDDEN', '请先微信登录');
+  }
   const scene = String((input && input.scene) || 'order');
-  if (!SCENES[scene]) throw new BusinessError('WX_SUBSCRIBE_SCENE_INVALID', `未知订阅消息场景：${scene}`);
+  if (!SCENES[scene]) {
+    throw new BusinessError('WX_SUBSCRIBE_SCENE_INVALID', `未知订阅消息场景：${scene}`);
+  }
   const allowed = new Set(Object.values(templateIds()).filter(Boolean));
   const results = Array.isArray(input && input.results) ? input.results : [];
-  if (!results.length) throw new BusinessError('VALIDATION_ERROR', '缺少授权结果');
+  if (!results.length) {
+    throw new BusinessError('VALIDATION_ERROR', '缺少授权结果');
+  }
 
   let recorded = 0;
   for (const row of results) {
     const templateId = String((row && row.templateId) || '').trim();
-    if (!templateId || !allowed.has(templateId)) continue;
+    if (!templateId || !allowed.has(templateId)) {
+      continue;
+    }
     const status = String((row && row.status) || '').trim() || 'unknown';
     await writeLog({
       openid,
@@ -569,14 +665,18 @@ async function recordAuthorize(input) {
 /** 管理端人工触发（模板 ID 未配置时明确报错，便于排查） */
 async function sendTest({ openid, scene = 'order', orderNo } = {}) {
   const target = String(scene || 'order');
-  if (!SCENES[target]) throw new BusinessError('WX_SUBSCRIBE_SCENE_INVALID', `未知订阅消息场景：${target}`);
+  if (!SCENES[target]) {
+    throw new BusinessError('WX_SUBSCRIBE_SCENE_INVALID', `未知订阅消息场景：${target}`);
+  }
   if (!templateIdOf(target)) {
     throw new BusinessError('WX_SUBSCRIBE_NOT_CONFIGURED', `配置中心尚未填写「${SCENES[target].label}」模板 ID`);
   }
   if (!isConfigured(target)) {
     throw new BusinessError('WX_SUBSCRIBE_NOT_CONFIGURED', '未配置小程序 AppID / AppSecret');
   }
-  if (!openid) throw new BusinessError('VALIDATION_ERROR', '缺少 openid');
+  if (!openid) {
+    throw new BusinessError('VALIDATION_ERROR', '缺少 openid');
+  }
   const ctx = orderNo ? await loadOrderContext(orderNo) : sampleContext();
   const result = await send({ openid, scene: target, ctx, orderNo: orderNo || (ctx.order && ctx.order.orderNo) });
   return Object.assign({ scene: target, openid, orderNo: orderNo || null }, result);

@@ -53,7 +53,9 @@ module.exports = v1 => {
         holdToken: Joi.string().required(),
         seatIds: Joi.array().items(Joi.string()).min(1).max(10).required(),
         customerName: Joi.string().trim().min(1).max(30).required(),
-        phone: Joi.string().pattern(/^1[3-9]\d{9}$/).required(),
+        phone: Joi.string()
+          .pattern(/^1[3-9]\d{9}$/)
+          .required(),
         idCard,
         openid: Joi.string().allow('').max(64).optional(),
         remark: Joi.string().allow('').max(200).optional()
@@ -66,17 +68,35 @@ module.exports = v1 => {
   v1.get(
     '/ticket/public/orders/mine',
     requireCustomer,
-    validate({ query: Joi.object({ phone: Joi.string().pattern(/^1[3-9]\d{9}$/).optional() }) }),
+    validate({
+      query: Joi.object({
+        phone: Joi.string()
+          .pattern(/^1[3-9]\d{9}$/)
+          .optional()
+      })
+    }),
     pub.myOrders
   );
   v1.get(
     '/ticket/public/orders/:orderNo',
-    validate({ query: Joi.object({ phone: Joi.string().pattern(/^1[3-9]\d{9}$/).optional() }) }),
+    validate({
+      query: Joi.object({
+        phone: Joi.string()
+          .pattern(/^1[3-9]\d{9}$/)
+          .optional()
+      })
+    }),
     pub.orderDetail
   );
   v1.post(
     '/ticket/public/orders/:orderNo/cancel',
-    validate({ body: Joi.object({ phone: Joi.string().pattern(/^1[3-9]\d{9}$/).optional() }) }),
+    validate({
+      body: Joi.object({
+        phone: Joi.string()
+          .pattern(/^1[3-9]\d{9}$/)
+          .optional()
+      })
+    }),
     pub.cancelOrder
   );
   v1.post(
@@ -221,8 +241,18 @@ module.exports = v1 => {
         longitude: Joi.number().min(-180).max(180).optional(),
         contactName: Joi.string().allow('').max(30).optional(),
         contactPhone: Joi.string().allow('').max(30).optional(),
-        facilities: Joi.array().items(Joi.object({ name: Joi.string().required(), desc: Joi.string().allow('').optional() })).optional(),
-        transport: Joi.array().items(Joi.object({ type: Joi.string().optional(), line: Joi.string().required(), tip: Joi.string().allow('').optional() })).optional(),
+        facilities: Joi.array()
+          .items(Joi.object({ name: Joi.string().required(), desc: Joi.string().allow('').optional() }))
+          .optional(),
+        transport: Joi.array()
+          .items(
+            Joi.object({
+              type: Joi.string().optional(),
+              line: Joi.string().required(),
+              tip: Joi.string().allow('').optional()
+            })
+          )
+          .optional(),
         arrivalGuide: Joi.string().allow('').max(1000).optional(),
         capacity: Joi.number().integer().min(0).optional(),
         status: Joi.string().valid('active', 'inactive').optional(),
@@ -462,13 +492,26 @@ module.exports = v1 => {
 
   v1.get(
     '/ticket/finance/summary',
-    validate({ query: Joi.object({ period: Joi.string().allow('').pattern(/^\d{4}-\d{2}$/).optional() }) }),
+    validate({
+      query: Joi.object({
+        period: Joi.string()
+          .allow('')
+          .pattern(/^\d{4}-\d{2}$/)
+          .optional()
+      })
+    }),
     requireRole(READ_ROLES),
     admin.financeSummary
   );
   v1.post(
     '/ticket/finance/reconcile',
-    validate({ body: Joi.object({ period: Joi.string().pattern(/^\d{4}-\d{2}$/).required() }) }),
+    validate({
+      body: Joi.object({
+        period: Joi.string()
+          .pattern(/^\d{4}-\d{2}$/)
+          .required()
+      })
+    }),
     requireRole(['super_admin', 'ops', 'finance_admin']),
     admin.financeReconcile
   );

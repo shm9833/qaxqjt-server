@@ -12,5 +12,5 @@ module.exports = {
   remove: core.remove,
   transition: core.transition,
   registerPayment: core.registerPayment,
-  STATUS_FLOW: helpers.STATUS_FLOW,
+  STATUS_FLOW: helpers.STATUS_FLOW
 };

@@ -20,7 +20,9 @@ const { audit } = require('../../services/audit-service');
 const { syncOrderPayments } = require('../../services/order-payment-sync');
 
 const _checkFlow = (from, to) => {
-  if (from === to) return;
+  if (from === to) {
+    return;
+  }
   const allows = STATUS_FLOW[from] || [];
   if (!allows.includes(to)) {
     throw new BusinessError('UNPROCESSABLE', `非法状态流转：${from} → ${to}，允许：${allows.join('/') || '无'}`);
@@ -40,13 +42,7 @@ const round2 = n => Math.round((Number(n) + Number.EPSILON) * 100) / 100;
 const _cnStamp = () => {
   const d = new Date(Date.now() + 8 * 3600 * 1000);
   const p = n => String(n).padStart(2, '0');
-  return (
-    d.getUTCFullYear() +
-    p(d.getUTCMonth() + 1) +
-    p(d.getUTCDate()) +
-    p(d.getUTCHours()) +
-    p(d.getUTCMinutes())
-  );
+  return d.getUTCFullYear() + p(d.getUTCMonth() + 1) + p(d.getUTCDate()) + p(d.getUTCHours()) + p(d.getUTCMinutes());
 };
 
 /**
@@ -63,9 +59,15 @@ const _normalizeAmounts = (raw, base) => {
     if (raw[k] != null) {
       moneyTouched = true;
       const n = Number(raw[k]);
-      if (!Number.isFinite(n)) throw new BusinessError('VALIDATION_ERROR', `${k} 必须是数字`);
-      if (n < 0) throw new BusinessError('VALIDATION_ERROR', `${k} 不能为负数`);
-      if (n > MAX_AMOUNT) throw new BusinessError('VALIDATION_ERROR', `${k} 超出允许上限`);
+      if (!Number.isFinite(n)) {
+        throw new BusinessError('VALIDATION_ERROR', `${k} 必须是数字`);
+      }
+      if (n < 0) {
+        throw new BusinessError('VALIDATION_ERROR', `${k} 不能为负数`);
+      }
+      if (n > MAX_AMOUNT) {
+        throw new BusinessError('VALIDATION_ERROR', `${k} 超出允许上限`);
+      }
       values[k] = round2(n);
     } else if (base) {
       values[k] = round2(Number(base[k] || 0));
@@ -81,21 +83,32 @@ const _normalizeAmounts = (raw, base) => {
       const qty = Number(it.quantity) || 1;
       const unit = it.unitPrice != null ? Number(it.unitPrice) : 0;
       const sub = it.subtotal != null ? Number(it.subtotal) : qty * unit;
-      if (!Number.isFinite(unit) || unit < 0) throw new BusinessError('VALIDATION_ERROR', '明细单价不能为负数');
-      if (!Number.isFinite(sub) || sub < 0) throw new BusinessError('VALIDATION_ERROR', '明细小计不能为负数');
-      if (sub > MAX_AMOUNT) throw new BusinessError('VALIDATION_ERROR', '明细小计超出允许上限');
+      if (!Number.isFinite(unit) || unit < 0) {
+        throw new BusinessError('VALIDATION_ERROR', '明细单价不能为负数');
+      }
+      if (!Number.isFinite(sub) || sub < 0) {
+        throw new BusinessError('VALIDATION_ERROR', '明细小计不能为负数');
+      }
+      if (sub > MAX_AMOUNT) {
+        throw new BusinessError('VALIDATION_ERROR', '明细小计超出允许上限');
+      }
       itemsTotal += round2(sub);
     }
     itemsTotal = round2(itemsTotal);
   }
 
-  if (!moneyTouched) return { values, moneyTouched, itemsTotal };
+  if (!moneyTouched) {
+    return { values, moneyTouched, itemsTotal };
+  }
 
   // create 时未提供总额但有明细：以明细汇总为总额
-  if (!base && values.totalAmount == null && itemsTotal != null) values.totalAmount = itemsTotal;
+  if (!base && values.totalAmount == null && itemsTotal != null) {
+    values.totalAmount = itemsTotal;
+  }
 
   const total = values.totalAmount != null ? values.totalAmount : round2(base ? Number(base.totalAmount || 0) : 0);
-  const discount = values.discountAmount != null ? values.discountAmount : round2(base ? Number(base.discountAmount || 0) : 0);
+  const discount =
+    values.discountAmount != null ? values.discountAmount : round2(base ? Number(base.discountAmount || 0) : 0);
   const curFinalBase = base ? Number(base.finalAmount || 0) : null;
   let final = values.finalAmount != null ? values.finalAmount : curFinalBase;
 
@@ -103,9 +116,13 @@ const _normalizeAmounts = (raw, base) => {
     throw new BusinessError('VALIDATION_ERROR', `优惠金额(${discount})不能大于订单总额(${total})`);
   }
   // 未显式给应付金额：默认 总额-优惠
-  if (final == null) final = round2(Math.max(0, total - discount));
+  if (final == null) {
+    final = round2(Math.max(0, total - discount));
+  }
   values.finalAmount = round2(final);
-  if (values.finalAmount < 0) throw new BusinessError('VALIDATION_ERROR', '应付金额不能为负数');
+  if (values.finalAmount < 0) {
+    throw new BusinessError('VALIDATION_ERROR', '应付金额不能为负数');
+  }
   if (values.finalAmount > total + 0.001) {
     throw new BusinessError('VALIDATION_ERROR', `应付金额(${values.finalAmount})不能大于订单总额(${total})`);
   }
@@ -116,7 +133,8 @@ const _normalizeAmounts = (raw, base) => {
     );
   }
 
-  const deposit = values.depositAmount != null ? values.depositAmount : round2(base ? Number(base.depositAmount || 0) : 0);
+  const deposit =
+    values.depositAmount != null ? values.depositAmount : round2(base ? Number(base.depositAmount || 0) : 0);
   const paid = values.paidAmount != null ? values.paidAmount : round2(base ? Number(base.paidAmount || 0) : 0);
   values.depositAmount = deposit;
   values.paidAmount = paid;
@@ -124,7 +142,10 @@ const _normalizeAmounts = (raw, base) => {
     throw new BusinessError('VALIDATION_ERROR', `定金(${deposit})不能大于应付金额(${values.finalAmount})`);
   }
   if (paid - values.finalAmount > 0.001) {
-    throw new BusinessError('VALIDATION_ERROR', `已付金额(${paid})不能大于应付金额(${values.finalAmount})，多收款项请走退款/预收流程`);
+    throw new BusinessError(
+      'VALIDATION_ERROR',
+      `已付金额(${paid})不能大于应付金额(${values.finalAmount})，多收款项请走退款/预收流程`
+    );
   }
   return { values, moneyTouched, itemsTotal };
 };
@@ -151,8 +172,6 @@ const _mapOrderItems = (items, orderId) =>
     };
   });
 
-
-
 const _genOrderNo = () => {
   // v20261003 P3-10：固定东八区
   const d = new Date(Date.now() + 8 * 3600 * 1000);
@@ -172,16 +191,22 @@ const _genOrderNo = () => {
 
 const _syncOrderSchedules = async order => {
   try {
-    if (!order || !order.performanceStartDate) return null;
+    if (!order || !order.performanceStartDate) {
+      return null;
+    }
     // v20261003 P3-10：演出起止固定按东八区时刻构造（夜场19:30=UTC11:30；当晚23:59=UTC15:59），
     // 不再用 setHours 依赖服务器本地时区（performanceStartDate 为 UTC 午夜的日期串）
     const psd = new Date(order.performanceStartDate);
     const start = new Date(Date.UTC(psd.getUTCFullYear(), psd.getUTCMonth(), psd.getUTCDate(), 11, 30, 0));
     let endBase = order.performanceEndDate ? new Date(order.performanceEndDate) : null;
     if (!endBase && order.performanceCount && Number(order.performanceCount) > 1) {
-      endBase = new Date(Date.UTC(psd.getUTCFullYear(), psd.getUTCMonth(), psd.getUTCDate() + Number(order.performanceCount) - 1));
+      endBase = new Date(
+        Date.UTC(psd.getUTCFullYear(), psd.getUTCMonth(), psd.getUTCDate() + Number(order.performanceCount) - 1)
+      );
     }
-    if (!endBase) endBase = new Date(Date.UTC(psd.getUTCFullYear(), psd.getUTCMonth(), psd.getUTCDate()));
+    if (!endBase) {
+      endBase = new Date(Date.UTC(psd.getUTCFullYear(), psd.getUTCMonth(), psd.getUTCDate()));
+    }
     const end = new Date(Date.UTC(endBase.getUTCFullYear(), endBase.getUTCMonth(), endBase.getUTCDate(), 15, 59, 0));
     const base = {
       scheduleDateStart: start,
@@ -233,30 +258,44 @@ const _syncOrderSchedules = async order => {
  */
 
 const _DISPATCH_CATEGORY = {
-  sheng: '主演', dan: '主演',
-  jing: '配角', chou: '配角', erjia: '配角',
+  sheng: '主演',
+  dan: '主演',
+  jing: '配角',
+  chou: '配角',
+  erjia: '配角',
   juezi: '龙套',
   houqin: '舞美',
-  wuchang: '乐队', wenchang: '乐队'
+  wuchang: '乐队',
+  wenchang: '乐队'
 };
 
 const _syncDispatchToCastSheet = async order => {
   try {
-    if (!order || !order.internalRemark) return null;
+    if (!order || !order.internalRemark) {
+      return null;
+    }
     let disp;
-    try { disp = JSON.parse(order.internalRemark); } catch (_) { return null; }
-    if (!disp || disp.type !== 'dispatch' || !Array.isArray(disp.people)) return null;
+    try {
+      disp = JSON.parse(order.internalRemark);
+    } catch (_) {
+      return null;
+    }
+    if (!disp || disp.type !== 'dispatch' || !Array.isArray(disp.people)) {
+      return null;
+    }
 
     const sched = await prisma.scheduleV2.findFirst({
       where: { orderId: order.id },
       orderBy: { scheduleDateStart: 'asc' }
     });
-    if (!sched) return 'NO_SCHEDULE';
+    if (!sched) {
+      return 'NO_SCHEDULE';
+    }
 
     // v20261011 performerId 打通：落库 CastSheetCrew.performerId。
     // 优先用前端携带的档案 id（候选来自 /v1/performers）；无携带时按姓名批量解析兜底
     // （同名多条记录不落 id，防止串人；口径排除软删除，兼容历史派工单补建场景）
-    let byName = new Map();
+    const byName = new Map();
     try {
       const _names = Array.from(new Set(disp.people.map(p => String(p.name || '').trim()).filter(Boolean)));
       if (_names.length) {
@@ -266,9 +305,15 @@ const _syncDispatchToCastSheet = async order => {
         });
         const cnt = new Map();
         pfRows.forEach(r => cnt.set(r.name, (cnt.get(r.name) || 0) + 1));
-        pfRows.forEach(r => { if (cnt.get(r.name) === 1) byName.set(r.name, r.id); });
+        pfRows.forEach(r => {
+          if (cnt.get(r.name) === 1) {
+            byName.set(r.name, r.id);
+          }
+        });
       }
-    } catch (_) { /* 解析失败不阻断派工单同步 */ }
+    } catch (_) {
+      /* 解析失败不阻断派工单同步 */
+    }
 
     const crewData = disp.people.map((p, idx) => {
       const nm = String(p.name || '').trim();
@@ -301,7 +346,9 @@ const _syncDispatchToCastSheet = async order => {
         data: { ...base, versionNumber: { increment: 1 }, updatedAt: new Date(), ts: BigInt(nowMs()) }
       });
       if (crewData.length) {
-        crewData.forEach(c => { c.castSheetId = existing.id; });
+        crewData.forEach(c => {
+          c.castSheetId = existing.id;
+        });
         await prisma.castSheetCrew.createMany({ data: crewData });
       }
       return 'UPDATED';
@@ -310,7 +357,12 @@ const _syncDispatchToCastSheet = async order => {
     await prisma.castSheetsV1.create({
       data: {
         id: sheetId,
-        sheetNo: 'CS' + _cnStamp() + nanoid(4).toUpperCase().replace(/[^0-9A-Z]/g, '0'),
+        sheetNo:
+          'CS' +
+          _cnStamp() +
+          nanoid(4)
+            .toUpperCase()
+            .replace(/[^0-9A-Z]/g, '0'),
         scheduleId: sched.id,
         status: 'draft',
         createdBy: order.createdBy || 'system',
@@ -319,7 +371,9 @@ const _syncDispatchToCastSheet = async order => {
       }
     });
     if (crewData.length) {
-      crewData.forEach(c => { c.castSheetId = sheetId; });
+      crewData.forEach(c => {
+        c.castSheetId = sheetId;
+      });
       await prisma.castSheetCrew.createMany({ data: crewData });
     }
     return 'CREATED';
@@ -328,7 +382,6 @@ const _syncDispatchToCastSheet = async order => {
     return null;
   }
 };
-
 
 const STATUS_FLOW = {
   draft: ['confirmed', 'cancelled'],
@@ -345,7 +398,11 @@ const STATUS_FLOW = {
 // 修复「演出已结束，订单状态还在演出中」：此前状态机只能人工推进，演出结束后无自动流转。
 // 触发点：GET /orders 列表 / /orders/stats / /orders/:id 详情前惰性执行（幂等；无过期单时仅一次索引查询）。
 // completedDate 取演出结束日（业务口径准确）；逐单 try/catch，单单失败不影响其余（下次访问重试）。
-const _SYS_AUDIT_CTX = { state: { user: { sub: 'system', username: 'system', realName: '系统自动完结' } }, ip: null, get: () => '' };
+const _SYS_AUDIT_CTX = {
+  state: { user: { sub: 'system', username: 'system', realName: '系统自动完结' } },
+  ip: null,
+  get: () => ''
+};
 const autoCompleteExpiredOrders = async () => {
   const startOfToday = new Date();
   startOfToday.setHours(0, 0, 0, 0);
@@ -366,9 +423,17 @@ const autoCompleteExpiredOrders = async () => {
       });
       // 与人工 transition 口径一致：完成后同步排期状态
       await _syncOrderSchedules(row);
-      await audit({ ctx: _SYS_AUDIT_CTX, module: 'order', action: 'ORDER_AUTO_COMPLETE', targetId: o.id, detail: { orderNo: o.orderNo, performanceEndDate: o.performanceEndDate } });
+      await audit({
+        ctx: _SYS_AUDIT_CTX,
+        module: 'order',
+        action: 'ORDER_AUTO_COMPLETE',
+        targetId: o.id,
+        detail: { orderNo: o.orderNo, performanceEndDate: o.performanceEndDate }
+      });
       completed++;
-    } catch (_) { /* 单单失败跳过，下次访问重试 */ }
+    } catch (_) {
+      /* 单单失败跳过，下次访问重试 */
+    }
   }
   return { expired: expired.length, completed };
 };
@@ -386,5 +451,5 @@ module.exports = {
   _DISPATCH_CATEGORY,
   _syncDispatchToCastSheet,
   STATUS_FLOW,
-  autoCompleteExpiredOrders,
+  autoCompleteExpiredOrders
 };

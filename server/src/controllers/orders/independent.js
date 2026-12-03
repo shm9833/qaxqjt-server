@@ -21,7 +21,11 @@ const { syncOrderPayments } = require('../../services/order-payment-sync');
 const { autoCompleteExpiredOrders } = require('./helpers');
 
 // v20261029b 演出结束自动完结（惰性触发，失败隔离不阻塞查询）
-const _autoCompleteSafely = async () => { try { await autoCompleteExpiredOrders(); } catch (_) {} };
+const _autoCompleteSafely = async () => {
+  try {
+    await autoCompleteExpiredOrders();
+  } catch (_) {}
+};
 
 // v20261129a：列表与统计共用同一套筛选条件，保证统计卡与列表口径一致
 const _buildOrderWhere = (q = {}) => {
@@ -35,14 +39,30 @@ const _buildOrderWhere = (q = {}) => {
       { phone: { contains: kw } }
     ];
   }
-  const statuses = String(q.statuses || '').split(',').map(s => s.trim()).filter(Boolean);
-  if (statuses.length) where.status = { in: statuses };
-  else if (q.status) where.status = q.status;
-  if (String(q.includeArchived || '') !== '1') where.archivedAt = null;
-  if (q.orderType) where.orderType = q.orderType;
-  if (q.customerId) where.customerId = q.customerId;
-  if (q.fromDate) where.orderDate = { gte: new Date(q.fromDate) };
-  if (q.toDate) where.orderDate = { ...(where.orderDate || {}), lte: new Date(q.toDate) };
+  const statuses = String(q.statuses || '')
+    .split(',')
+    .map(s => s.trim())
+    .filter(Boolean);
+  if (statuses.length) {
+    where.status = { in: statuses };
+  } else if (q.status) {
+    where.status = q.status;
+  }
+  if (String(q.includeArchived || '') !== '1') {
+    where.archivedAt = null;
+  }
+  if (q.orderType) {
+    where.orderType = q.orderType;
+  }
+  if (q.customerId) {
+    where.customerId = q.customerId;
+  }
+  if (q.fromDate) {
+    where.orderDate = { gte: new Date(q.fromDate) };
+  }
+  if (q.toDate) {
+    where.orderDate = { ...(where.orderDate || {}), lte: new Date(q.toDate) };
+  }
   return where;
 };
 
@@ -66,7 +86,6 @@ const list = async ctx => {
   return pagedSuccess(ctx, rows, total, page, pageSize);
 };
 
-
 const stats = async ctx => {
   await _autoCompleteSafely();
   const where = _buildOrderWhere(ctx.query);
@@ -87,7 +106,6 @@ const stats = async ctx => {
   });
 };
 
-
 const detail = async ctx => {
   await _autoCompleteSafely();
   const r = await prisma.order.findUnique({
@@ -101,13 +119,14 @@ const detail = async ctx => {
       appointment: true
     }
   });
-  if (!r) throw new BusinessError('NOT_FOUND', '订单不存在');
+  if (!r) {
+    throw new BusinessError('NOT_FOUND', '订单不存在');
+  }
   return success(ctx, r);
 };
-
 
 module.exports = {
   list,
   stats,
-  detail,
+  detail
 };

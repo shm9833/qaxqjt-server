@@ -32,15 +32,21 @@ function requireUser(ctx) {
 }
 
 function toDate(value) {
-  if (!value) return null;
+  if (!value) {
+    return null;
+  }
   const d = new Date(value);
   return Number.isFinite(d.getTime()) ? d : null;
 }
 
 function amountValue(value) {
-  if (value === undefined || value === null || value === '') return null;
+  if (value === undefined || value === null || value === '') {
+    return null;
+  }
   const n = Number(value);
-  if (!Number.isFinite(n) || n < 0) throw new BusinessError('VALIDATION_ERROR', '订单金额必须为非负数字');
+  if (!Number.isFinite(n) || n < 0) {
+    throw new BusinessError('VALIDATION_ERROR', '订单金额必须为非负数字');
+  }
   return String(n.toFixed(2));
 }
 
@@ -48,7 +54,9 @@ function amountValue(value) {
 function buildWhere(query = {}) {
   const where = {};
   const status = query.status || STATUS.ACTIVE;
-  if (status !== 'all') where.status = status;
+  if (status !== 'all') {
+    where.status = status;
+  }
 
   const kw = String(query.keyword || '').trim();
   if (kw) {
@@ -63,17 +71,31 @@ function buildWhere(query = {}) {
       { machineCode: { contains: kw.toUpperCase() } }
     ];
   }
-  if (query.paymentStatus) where.paymentStatus = query.paymentStatus;
-  if (query.machineCodeStatus) where.machineCodeStatus = query.machineCodeStatus;
-  if (query.deliveryStatus) where.deliveryStatus = query.deliveryStatus;
-  if (query.currentStep) where.currentStep = query.currentStep;
-  if (query.customerType) where.customerType = query.customerType;
+  if (query.paymentStatus) {
+    where.paymentStatus = query.paymentStatus;
+  }
+  if (query.machineCodeStatus) {
+    where.machineCodeStatus = query.machineCodeStatus;
+  }
+  if (query.deliveryStatus) {
+    where.deliveryStatus = query.deliveryStatus;
+  }
+  if (query.currentStep) {
+    where.currentStep = query.currentStep;
+  }
+  if (query.customerType) {
+    where.customerType = query.customerType;
+  }
   if (query.dateFrom || query.dateTo) {
     where.createdAt = {};
-    if (query.dateFrom) where.createdAt.gte = new Date(query.dateFrom);
+    if (query.dateFrom) {
+      where.createdAt.gte = new Date(query.dateFrom);
+    }
     if (query.dateTo) {
       const end = new Date(query.dateTo);
-      if (/^\d{4}-\d{2}-\d{2}$/.test(query.dateTo)) end.setHours(23, 59, 59, 999);
+      if (/^\d{4}-\d{2}-\d{2}$/.test(query.dateTo)) {
+        end.setHours(23, 59, 59, 999);
+      }
       where.createdAt.lte = end;
     }
   }
@@ -82,14 +104,20 @@ function buildWhere(query = {}) {
 
 async function findCustomerOrThrow(id) {
   const row = await prisma.softwareCustomerV1.findUnique({ where: { id } });
-  if (!row || row.status === STATUS.DELETED) throw new BusinessError('NOT_FOUND', '软件购买客户不存在');
+  if (!row || row.status === STATUS.DELETED) {
+    throw new BusinessError('NOT_FOUND', '软件购买客户不存在');
+  }
   return row;
 }
 
 function assertUniqueFields(body, current = {}) {
   const checks = [];
-  if (body.receiptNo !== undefined && body.receiptNo !== current.receiptNo) checks.push(['receiptNo', body.receiptNo]);
-  if (body.serialNo !== undefined && body.serialNo !== current.serialNo) checks.push(['serialNo', body.serialNo]);
+  if (body.receiptNo !== undefined && body.receiptNo !== current.receiptNo) {
+    checks.push(['receiptNo', body.receiptNo]);
+  }
+  if (body.serialNo !== undefined && body.serialNo !== current.serialNo) {
+    checks.push(['serialNo', body.serialNo]);
+  }
   return checks;
 }
 
@@ -113,7 +141,9 @@ const detail = async ctx => {
       flowLogs: { orderBy: { createdAt: 'desc' }, take: 100 }
     }
   });
-  if (!row || row.status === STATUS.DELETED) throw new BusinessError('NOT_FOUND', '软件购买客户不存在');
+  if (!row || row.status === STATUS.DELETED) {
+    throw new BusinessError('NOT_FOUND', '软件购买客户不存在');
+  }
   return success(ctx, flow.presentCustomer(row));
 };
 
@@ -217,23 +247,43 @@ const update = async ctx => {
 
   const patch = { updatedAt: new Date() };
   const fields = [
-    'customerType', 'customerName', 'contactPerson', 'phone', 'email', 'region', 'address',
-    'licenseEdition', 'licenseYears', 'receiptAccount', 'receiptQrUrl', 'payerUnit',
-    'receiptNo', 'serialNo', 'remark'
+    'customerType',
+    'customerName',
+    'contactPerson',
+    'phone',
+    'email',
+    'region',
+    'address',
+    'licenseEdition',
+    'licenseYears',
+    'receiptAccount',
+    'receiptQrUrl',
+    'payerUnit',
+    'receiptNo',
+    'serialNo',
+    'remark'
   ];
   fields.forEach(key => {
-    if (b[key] !== undefined) patch[key] = b[key] === '' ? null : b[key];
+    if (b[key] !== undefined) {
+      patch[key] = b[key] === '' ? null : b[key];
+    }
   });
-  if (b.orderAmount !== undefined) patch.orderAmount = amountValue(b.orderAmount);
+  if (b.orderAmount !== undefined) {
+    patch.orderAmount = amountValue(b.orderAmount);
+  }
 
   // 唯一字段前置校验，给出比 Prisma P2002 更清晰的提示
   for (const [field, value] of assertUniqueFields(b, current)) {
-    if (!value) continue;
-    // eslint-disable-next-line no-await-in-loop
+    if (!value) {
+      continue;
+    }
+
     const dup = await prisma.softwareCustomerV1.findFirst({
       where: { [field]: value, id: { not: id }, status: { not: STATUS.DELETED } }
     });
-    if (dup) throw new BusinessError('CONFLICT', `${field === 'receiptNo' ? '回单号' : '流水号'}已存在：${value}`);
+    if (dup) {
+      throw new BusinessError('CONFLICT', `${field === 'receiptNo' ? '回单号' : '流水号'}已存在：${value}`);
+    }
   }
 
   const row = await prisma.softwareCustomerV1.update({ where: { id }, data: patch });
@@ -262,7 +312,9 @@ const remove = async ctx => {
     receiptNo: `${current.receiptNo}${tomb}`,
     serialNo: `${current.serialNo}${tomb}`
   };
-  if (current.machineCode) patch.machineCode = null;
+  if (current.machineCode) {
+    patch.machineCode = null;
+  }
   const row = await prisma.softwareCustomerV1.update({
     where: { id },
     data: patch
@@ -272,7 +324,8 @@ const remove = async ctx => {
     customerNo: current.customerNo,
     node: 'customer_created',
     status: 'warn',
-    message: `客户档案已被删除（软删除）；已释放流水号 ${current.serialNo}、回单号 ${current.receiptNo}` +
+    message:
+      `客户档案已被删除（软删除）；已释放流水号 ${current.serialNo}、回单号 ${current.receiptNo}` +
       (current.machineCode ? `、机器码 ${current.machineCode}` : ''),
     operator: user.username
   });
@@ -296,12 +349,16 @@ const manualMachineCode = async ctx => {
   const customer = await findCustomerOrThrow(id);
 
   const code = mailbox.normalizeMachineCode(b.machineCode);
-  if (!code) throw new BusinessError('VALIDATION_ERROR', '机器码格式不正确（应为 32 位字母数字，可用 4 位分组）');
+  if (!code) {
+    throw new BusinessError('VALIDATION_ERROR', '机器码格式不正确（应为 32 位字母数字，可用 4 位分组）');
+  }
 
   const other = await prisma.softwareCustomerV1.findFirst({
     where: { machineCode: code, id: { not: id }, status: { not: STATUS.DELETED } }
   });
-  if (other) throw new BusinessError('CONFLICT', `该机器码已绑定客户：${other.customerName}（${other.customerNo}）`);
+  if (other) {
+    throw new BusinessError('CONFLICT', `该机器码已绑定客户：${other.customerName}（${other.customerNo}）`);
+  }
 
   const at = new Date();
   const row = await prisma.softwareCustomerV1.update({
@@ -361,11 +418,17 @@ const manualMachineCode = async ctx => {
 const machineCodeInbox = async ctx => {
   const { skip, take, page, pageSize } = parsePage(ctx.query);
   const where = {};
-  if (ctx.query.parseStatus) where.parseStatus = ctx.query.parseStatus;
-  if (ctx.query.mailbox) where.mailbox = ctx.query.mailbox;
+  if (ctx.query.parseStatus) {
+    where.parseStatus = ctx.query.parseStatus;
+  }
+  if (ctx.query.mailbox) {
+    where.mailbox = ctx.query.mailbox;
+  }
   if (ctx.query.account) {
     const target = mailbox.findAccount(ctx.query.account);
-    if (target) where.mailbox = target.mailbox;
+    if (target) {
+      where.mailbox = target.mailbox;
+    }
   }
   if (ctx.query.keyword) {
     const kw = String(ctx.query.keyword).trim();
@@ -389,7 +452,9 @@ const machineCodeInbound = async ctx => {
   const b = ctx.request.body || {};
   let raw = b.raw;
   if (!raw) {
-    if (!b.text && !b.subject) throw new BusinessError('VALIDATION_ERROR', '缺少邮件内容：raw 或 text 至少提供一个');
+    if (!b.text && !b.subject) {
+      throw new BusinessError('VALIDATION_ERROR', '缺少邮件内容：raw 或 text 至少提供一个');
+    }
     const messageId = b.messageId || `<inbound-${Date.now()}@qaxqjt>`;
     raw = [
       `Message-ID: ${messageId}`,
@@ -449,7 +514,9 @@ const machineCodePoll = async ctx => {
   // 指定邮箱：只拉该邮箱
   if (accountKey) {
     const target = mailbox.findAccount(accountKey);
-    if (!target) throw new BusinessError('NOT_FOUND', `邮箱账号不存在或已禁用：${accountKey}`);
+    if (!target) {
+      throw new BusinessError('NOT_FOUND', `邮箱账号不存在或已禁用：${accountKey}`);
+    }
     if (!mailbox.isImapConfigured(target)) {
       throw new BusinessError('UNPROCESSABLE', `邮箱 ${target.mailbox} 缺少授权码，无法拉取`);
     }
@@ -481,9 +548,13 @@ const machineCodePoll = async ctx => {
 function assertInboundAllowed(ctx) {
   const token = env.SOFTWARE_MAIL_WEBHOOK_TOKEN || '';
   const provided = ctx.get('x-mail-token') || String(ctx.get('authorization') || '').replace(/^Bearer\s+/i, '');
-  if (token && provided && provided === token) return;
+  if (token && provided && provided === token) {
+    return;
+  }
   const user = ctx.state.user;
-  if (user && user.role === 'super_admin') return;
+  if (user && user.role === 'super_admin') {
+    return;
+  }
   throw new BusinessError('FORBIDDEN', '邮件入库需提供有效的 X-Mail-Token，或以超级管理员身份登录');
 }
 
@@ -509,18 +580,29 @@ const payment = async ctx => {
 
   const patch = { updatedAt: at };
   ['receiptAccount', 'receiptQrUrl', 'payerUnit', 'receiptNo', 'serialNo', 'remark'].forEach(key => {
-    if (b[key] !== undefined) patch[key] = b[key] === '' ? null : b[key];
+    if (b[key] !== undefined) {
+      patch[key] = b[key] === '' ? null : b[key];
+    }
   });
-  if (b.orderAmount !== undefined) patch.orderAmount = amountValue(b.orderAmount);
+  if (b.orderAmount !== undefined) {
+    patch.orderAmount = amountValue(b.orderAmount);
+  }
 
   let node = 'payment_submitted';
   let message = '';
   if (action === 'submit') {
     // 登记回单：必填字段缺一不可
-    const missing = ['receiptAccount', 'receiptQrUrl', 'payerUnit', 'receiptNo', 'serialNo']
-      .filter(key => !(patch[key] !== undefined ? patch[key] : customer[key]));
+    const missing = ['receiptAccount', 'receiptQrUrl', 'payerUnit', 'receiptNo', 'serialNo'].filter(
+      key => !(patch[key] !== undefined ? patch[key] : customer[key])
+    );
     if (missing.length) {
-      const label = { receiptAccount: '收款账户', receiptQrUrl: '收款二维码', payerUnit: '付款单位', receiptNo: '回单号', serialNo: '流水号' };
+      const label = {
+        receiptAccount: '收款账户',
+        receiptQrUrl: '收款二维码',
+        payerUnit: '付款单位',
+        receiptNo: '回单号',
+        serialNo: '流水号'
+      };
       throw new BusinessError('VALIDATION_ERROR', `登记回单缺少必填字段：${missing.map(k => label[k]).join('、')}`);
     }
     patch.paymentStatus = 'submitted';
@@ -618,11 +700,16 @@ const deliver = async ctx => {
 const REMINDER_WEIGHT = { danger: 0, warning: 1, info: 2, success: 3 };
 
 const reminders = async ctx => {
-  const rows = await prisma.softwareCustomerV1.findMany({ where: { status: STATUS.ACTIVE }, orderBy: { createdAt: 'asc' } });
+  const rows = await prisma.softwareCustomerV1.findMany({
+    where: { status: STATUS.ACTIVE },
+    orderBy: { createdAt: 'asc' }
+  });
   const items = rows
     .map(row => {
       const reminder = flow.reminderOf(row);
-      if (!reminder) return null;
+      if (!reminder) {
+        return null;
+      }
       return {
         customerId: row.id,
         customerNo: row.customerNo,
@@ -647,7 +734,13 @@ const reminders = async ctx => {
 const flowNodes = async ctx => {
   const cfg = mailbox.mailboxConfig();
   return success(ctx, {
-    mailbox: { address: cfg.mailbox, host: cfg.host, port: cfg.port, secure: cfg.secure, configured: mailbox.isImapConfigured() },
+    mailbox: {
+      address: cfg.mailbox,
+      host: cfg.host,
+      port: cfg.port,
+      secure: cfg.secure,
+      configured: mailbox.isImapConfigured()
+    },
     nodes: flow.FLOW_NODES,
     statuses: {
       machineCode: ['pending', 'received', 'linked', 'mismatch'],
@@ -693,9 +786,13 @@ const EXPORT_COLUMNS = [
 ];
 
 function csvCell(value) {
-  if (value === null || value === undefined) return '';
+  if (value === null || value === undefined) {
+    return '';
+  }
   let text = value instanceof Date ? value.toISOString() : String(value);
-  if (/^[=+\-@]/.test(text)) text = `'${text}`; // 防 CSV 公式注入
+  if (/^[=+\-@]/.test(text)) {
+    text = `'${text}`;
+  } // 防 CSV 公式注入
   return `"${text.replace(/"/g, '""')}"`;
 }
 
@@ -707,7 +804,9 @@ const exportCsv = async ctx => {
     .map(row => {
       const presented = flow.presentCustomer(row);
       return EXPORT_COLUMNS.map(([key]) => {
-        if (key === 'machineCode') return csvCell(presented.machineCodeDisplay || '');
+        if (key === 'machineCode') {
+          return csvCell(presented.machineCodeDisplay || '');
+        }
         return csvCell(presented[key]);
       }).join(',');
     })
@@ -716,7 +815,10 @@ const exportCsv = async ctx => {
 
   ctx.status = 200;
   ctx.set('Content-Type', 'text/csv; charset=utf-8');
-  ctx.set('Content-Disposition', `attachment; filename="${filename}"; filename*=UTF-8''${encodeURIComponent(filename)}`);
+  ctx.set(
+    'Content-Disposition',
+    `attachment; filename="${filename}"; filename*=UTF-8''${encodeURIComponent(filename)}`
+  );
   ctx.set('Cache-Control', 'no-store');
   // BOM：确保 Excel 正确识别 UTF-8 中文
   ctx.body = Buffer.from(`\uFEFF${header}\r\n${body}`, 'utf8');

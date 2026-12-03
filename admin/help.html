@@ -195,6 +195,17 @@ const ahData = [
   </table>
   <div class="tip">💡 权限校验落在每个 admin 页面的 <code>pre-1.js</code> 里（0.5ms 内判断 → 未登录立即跳登录页），菜单按钮级二次校验在 <code>pre-2.js</code>。</div>` },
 
+{ id:'feat-approval', section:'feat', title:'审批中心（approval.html）与团长权限', keywords:'审批,待办,同意,驳回,转交,撤回,团长,director,流程配置,approval', body:`
+  <p>入口：<span class="menu-ref">审批与消息配置 · approval.html</span>，默认落地「审批中心」页签。</p>
+  <table>
+    <tr><th>能力</th><th>super_admin / admin / ops</th><th>director（团长）</th></tr>
+    <tr><td>待我审批 / 同意 / 驳回 / 转交</td><td>✅</td><td>✅</td></tr>
+    <tr><td>审批进度查询与实例详情</td><td>✅</td><td>✅</td></tr>
+    <tr><td>发起人撤回</td><td>✅</td><td>✅</td></tr>
+    <tr><td>流程定义 / 发布 / 版本 / 模板 / 导入导出</td><td>✅</td><td>❌ 页面不显示配置页签</td></tr>
+  </table>
+  <div class="tip">💡 转交按钮只在「当前节点开启转交 + 你的角色在转交名单内」时出现；目标账号必须有效且不能是当前处理人。</div>` },
+
 /* ======= 操作指南 ======= */
 { id:'guide-login', section:'guide', title:'登录与模式切换（生产 vs 演示）', keywords:'登录,模式,演示模式,生产模式,密码,找回密码', body:`
   <ol class="step-list">
@@ -207,6 +218,17 @@ const ahData = [
     <li>切回生产：<code>localStorage.removeItem("qaxqjt_deploy_mode") → 刷新</code></li>
   </ol>
   <div class="warn">⚠️ 连续输错密码 5 次 → 强制出现图片验证码；连续 10 次 → 账号锁定 30 分钟。</div>` },
+
+{ id:'guide-approval', section:'guide', title:'处理一条审批（同意 / 驳回 / 转交 / 撤回）', keywords:'审批,待办,同意,驳回,转交,撤回,审批进度,节点,团长', body:`
+  <p>路径：<span class="menu-ref">审批与消息配置 → 审批中心 → 待我审批</span>（默认 60 秒自动刷新）。</p>
+  <ol class="step-list">
+    <li>列表默认只看「我的待办」；需要查历史时切到「审批进度」，按状态 / 业务类型 / 单号筛选。</li>
+    <li>信息足够时直接点行内「同意」或「驳回」（驳回建议填原因），无需先打开详情。</li>
+    <li>需要换人处理：点「转交」→ 选择目标账号（对方须为有效账号，且不能是自己）。</li>
+    <li>需要核对业务字段：点「详情」打开右侧抽屉，查看节点时间线与处理意见。</li>
+    <li>发起人撤回：在「审批进度」打开自己的实例 → 点「撤回」；已有节点通过后不可撤回。</li>
+  </ol>
+  <div class="warn">⚠️ 团长账号只能处理审批，不能修改流程配置；「待我审批」为空通常是没有指派给你的待办，或业务仍处于旧版影子判定模式。</div>` },
 
 { id:'guide-order', section:'guide', title:'订单预约审核 → 转正式订单（业务主链路）', keywords:'订单,预约,审核,approval,booking,转订单,合同,节目单', body:`
   <p>路径：<span class="menu-ref">订单预约管理 → Tab 1 预约申请审核</span></p>

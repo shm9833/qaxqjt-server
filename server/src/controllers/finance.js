@@ -41,14 +41,25 @@ const list = async ctx => {
   if (kw) {
     where.OR = [{ voucherNo: { contains: kw } }, { summary: { contains: kw } }, { offsetAccount: { contains: kw } }];
   }
-  if (ctx.query.voucherType) where.voucherType = ctx.query.voucherType;
-  if (ctx.query.voucherCategory) where.voucherCategory = ctx.query.voucherCategory;
+  if (ctx.query.voucherType) {
+    where.voucherType = ctx.query.voucherType;
+  }
+  if (ctx.query.voucherCategory) {
+    where.voucherCategory = ctx.query.voucherCategory;
+  }
   // v20261028 作废凭证（void=终态）不计入任何账目统计、不出现在任何数据展示页：
   // 列表默认始终排除 void；显式传 status 保留为审计查询入口（如 status=void 对账核查）
-  if (ctx.query.status) where.status = ctx.query.status;
-  else where.status = { not: 'void' };
-  if (ctx.query.orderId) where.orderId = ctx.query.orderId;
-  if (ctx.query.fromDate) where.voucherDate = { gte: new Date(ctx.query.fromDate) };
+  if (ctx.query.status) {
+    where.status = ctx.query.status;
+  } else {
+    where.status = { not: 'void' };
+  }
+  if (ctx.query.orderId) {
+    where.orderId = ctx.query.orderId;
+  }
+  if (ctx.query.fromDate) {
+    where.voucherDate = { gte: new Date(ctx.query.fromDate) };
+  }
   if (ctx.query.toDate) {
     where.voucherDate = { ...(where.voucherDate || {}), lte: new Date(ctx.query.toDate) };
   }
@@ -66,7 +77,9 @@ const list = async ctx => {
 
 const create = async ctx => {
   const b = ctx.request.body;
-  if (!b.summary) throw new BusinessError('VALIDATION_ERROR', 'summary 必填');
+  if (!b.summary) {
+    throw new BusinessError('VALIDATION_ERROR', 'summary 必填');
+  }
   const debit = Number(b.debitAmount) || 0;
   const credit = Number(b.creditAmount) || 0;
   if (debit <= 0 && credit <= 0) {
@@ -110,7 +123,9 @@ const create = async ctx => {
 
 const detail = async ctx => {
   const r = await prisma.finLedgerV1.findUnique({ where: { id: ctx.params.id } });
-  if (!r) throw new BusinessError('NOT_FOUND', '凭证不存在');
+  if (!r) {
+    throw new BusinessError('NOT_FOUND', '凭证不存在');
+  }
   return success(ctx, r);
 };
 
@@ -118,9 +133,15 @@ const update = async ctx => {
   const id = ctx.params.id;
   const b = ctx.request.body;
   const old = await prisma.finLedgerV1.findUnique({ where: { id } });
-  if (!old) throw new BusinessError('NOT_FOUND', '凭证不存在');
-  if (old.isReconciled) throw new BusinessError('CONFLICT', '已对账凭证不允许修改');
-  if (old.status === 'void') throw new BusinessError('CONFLICT', '已作废凭证不允许修改');
+  if (!old) {
+    throw new BusinessError('NOT_FOUND', '凭证不存在');
+  }
+  if (old.isReconciled) {
+    throw new BusinessError('CONFLICT', '已对账凭证不允许修改');
+  }
+  if (old.status === 'void') {
+    throw new BusinessError('CONFLICT', '已作废凭证不允许修改');
+  }
 
   // 复核人仅可执行"提交复核"（status=checked）这一个动作，不得借 PATCH 改任何业务字段
   if (ctx.state.user?.role === 'finance_checker') {
@@ -132,12 +153,18 @@ const update = async ctx => {
 
   const patch = {};
   ['voucherType', 'voucherCategory', 'summary', 'orderId', 'offsetAccount', 'cashFlowType', 'remark'].forEach(k => {
-    if (b[k] !== undefined) patch[k] = b[k];
+    if (b[k] !== undefined) {
+      patch[k] = b[k];
+    }
   });
   ['debitAmount', 'creditAmount', 'balanceAmount', 'cashFlowAmount'].forEach(k => {
-    if (b[k] != null) patch[k] = Number(b[k]);
+    if (b[k] != null) {
+      patch[k] = Number(b[k]);
+    }
   });
-  if (b.voucherDate) patch.voucherDate = new Date(b.voucherDate);
+  if (b.voucherDate) {
+    patch.voucherDate = new Date(b.voucherDate);
+  }
   // 状态机：仅允许 draft→checked 单向流转；其他状态值/回退一律拒绝
   const LEDGER_STATUS_FLOW = ['draft', 'checked'];
   if (b.status !== undefined) {
@@ -157,7 +184,10 @@ const update = async ctx => {
     patch.checkedAt = new Date();
     // M-15 双角色：admin/super_admin 角色豁免（允许复核自己制单的凭证）；其他角色仍强制制单≠复核
     const M15_EXEMPT_ROLES = ['admin', 'super_admin'];
-    if (!M15_EXEMPT_ROLES.includes(ctx.state.user?.role) && String(patch.checkerAccountId) === String(old.makerAccountId)) {
+    if (
+      !M15_EXEMPT_ROLES.includes(ctx.state.user?.role) &&
+      String(patch.checkerAccountId) === String(old.makerAccountId)
+    ) {
       throw new BusinessError('FORBIDDEN', '制单人与复核人不可为同一人（M-15 双角色）');
     }
   }
@@ -171,10 +201,18 @@ const update = async ctx => {
 const remove = async ctx => {
   const id = ctx.params.id;
   const old = await prisma.finLedgerV1.findUnique({ where: { id } });
-  if (!old) throw new BusinessError('NOT_FOUND', '凭证不存在');
-  if (old.isReconciled) throw new BusinessError('CONFLICT', '已对账凭证不允许删除');
-  if (old.status === 'void') throw new BusinessError('CONFLICT', '已作废凭证不可删除（保留审计痕迹）');
-  if (old.status !== 'draft') throw new BusinessError('CONFLICT', '仅草稿状态凭证可删除，已复核凭证须走作废流程');
+  if (!old) {
+    throw new BusinessError('NOT_FOUND', '凭证不存在');
+  }
+  if (old.isReconciled) {
+    throw new BusinessError('CONFLICT', '已对账凭证不允许删除');
+  }
+  if (old.status === 'void') {
+    throw new BusinessError('CONFLICT', '已作废凭证不可删除（保留审计痕迹）');
+  }
+  if (old.status !== 'draft') {
+    throw new BusinessError('CONFLICT', '仅草稿状态凭证可删除，已复核凭证须走作废流程');
+  }
   await prisma.finLedgerV1.delete({ where: { id } });
   await audit({ ctx, module: 'finance', action: 'LEDGER_DELETE', targetId: id, detail: { no: old.voucherNo } });
   return noContent(ctx);
@@ -195,10 +233,18 @@ const voidVoucher = async ctx => {
     throw new BusinessError('VALIDATION_ERROR', '作废原因必填（2-200 字）');
   }
   const old = await prisma.finLedgerV1.findUnique({ where: { id } });
-  if (!old) throw new BusinessError('NOT_FOUND', '凭证不存在');
-  if (old.isReconciled) throw new BusinessError('CONFLICT', '已对账凭证不可作废（须先取消对账）');
-  if (old.status === 'void') throw new BusinessError('CONFLICT', '凭证已作废，无需重复操作');
-  if (old.status !== 'checked') throw new BusinessError('CONFLICT', '仅已复核凭证可作废（草稿凭证请直接删除）');
+  if (!old) {
+    throw new BusinessError('NOT_FOUND', '凭证不存在');
+  }
+  if (old.isReconciled) {
+    throw new BusinessError('CONFLICT', '已对账凭证不可作废（须先取消对账）');
+  }
+  if (old.status === 'void') {
+    throw new BusinessError('CONFLICT', '凭证已作废，无需重复操作');
+  }
+  if (old.status !== 'checked') {
+    throw new BusinessError('CONFLICT', '仅已复核凭证可作废（草稿凭证请直接删除）');
+  }
   const row = await prisma.finLedgerV1.update({
     where: { id },
     data: {
@@ -277,7 +323,9 @@ const summary = async ctx => {
   }
   ledgers.forEach(l => {
     const k = _key(l.voucherDate);
-    if (!bucket[k]) return;
+    if (!bucket[k]) {
+      return;
+    }
     // IF-1：草稿凭证未经复核，不计入确认收支/分类成本，单列 unconfirmed* 供核对
     if (l.status === 'draft') {
       bucket[k].unconfirmedIncome += Number(l.creditAmount || 0);
@@ -288,14 +336,21 @@ const summary = async ctx => {
     bucket[k].totalExpense += Number(l.debitAmount || 0);
     const cat = l.voucherCategory || '其他';
     const amt = Number(l.debitAmount || 0);
-    if (/人员|工资|薪酬|社保/.test(cat)) bucket[k].staffCost += amt;
-    else if (/道具|设备|服装/.test(cat)) bucket[k].propCost += amt;
-    else if (/差旅|交通|杂费|食宿/.test(cat)) bucket[k].travelCost += amt;
-    else bucket[k].otherCost += amt;
+    if (/人员|工资|薪酬|社保/.test(cat)) {
+      bucket[k].staffCost += amt;
+    } else if (/道具|设备|服装/.test(cat)) {
+      bucket[k].propCost += amt;
+    } else if (/差旅|交通|杂费|食宿/.test(cat)) {
+      bucket[k].travelCost += amt;
+    } else {
+      bucket[k].otherCost += amt;
+    }
   });
   for (const o of orderAgg) {
     const k = _key(o.orderDate);
-    if (bucket[k]) bucket[k].orderCount += 1;
+    if (bucket[k]) {
+      bucket[k].orderCount += 1;
+    }
   }
   const rows = Object.values(bucket).map(r => {
     r.netProfit = r.totalIncome - r.totalExpense;
@@ -317,8 +372,14 @@ const receivables = async ctx => {
   const orders = await prisma.order.findMany({
     where: { status: { notIn: ['cancelled', 'refunded', 'draft'] } },
     select: {
-      id: true, orderNo: true, customerName: true, status: true,
-      finalAmount: true, paidAmount: true, performanceStartDate: true, performanceEndDate: true
+      id: true,
+      orderNo: true,
+      customerName: true,
+      status: true,
+      finalAmount: true,
+      paidAmount: true,
+      performanceStartDate: true,
+      performanceEndDate: true
     }
   });
   const round2 = n => Math.round((Number(n) + Number.EPSILON) * 100) / 100;

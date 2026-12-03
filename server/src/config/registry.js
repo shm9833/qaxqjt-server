@@ -16,13 +16,25 @@ const GROUPS = [
   { key: 'business', label: '业务基础', desc: '全局业务参数与对外联系方式' },
   { key: 'software', label: '软件授权 / 自助发码', desc: '价格、授权有效期、发码与重试策略' },
   { key: 'payment_wechat', label: '微信支付', desc: '微信支付 APIv3（Native 扫码）商户参数' },
-  { key: 'wechat_h5', label: '公众号 / H5 登录', desc: '公众号网页授权（H5 微信内一键登录）——当前公众号为个人主体订阅号，无网页授权权限，配置保留备用，配齐后也不可用（需企业认证服务号）' },
+  {
+    key: 'wechat_h5',
+    label: '公众号 / H5 登录',
+    desc: '公众号网页授权（H5 微信内一键登录）——当前公众号为个人主体订阅号，无网页授权权限，配置保留备用，配齐后也不可用（需企业认证服务号）'
+  },
   { key: 'payment_alipay', label: '支付宝收款', desc: '支付宝收款账户与应用密钥（当前用于展示收款信息）' },
   { key: 'payment_bank', label: '银行转账收款', desc: '对公/对私银行账户信息，供客户线下转账' },
   { key: 'mail', label: '邮件通知', desc: '注册码发信的 SMTP 参数' },
   { key: 'notify', label: '告警与通知', desc: '异常告警推送地址' },
-  { key: 'wechat_mp', label: '小程序订阅消息', desc: '预约成功 / 支付成功 / 开演提醒 的模板 ID（微信公众平台 → 功能 → 订阅消息 → 我的模板）' },
-  { key: 'data_retention', label: '数据归档与清理', desc: '取消/驳回数据的归档与过期物理删除（保留期、扫描间隔、开关）' }
+  {
+    key: 'wechat_mp',
+    label: '小程序订阅消息',
+    desc: '预约成功 / 支付成功 / 开演提醒 的模板 ID（微信公众平台 → 功能 → 订阅消息 → 我的模板）'
+  },
+  {
+    key: 'data_retention',
+    label: '数据归档与清理',
+    desc: '取消/驳回数据的归档与过期物理删除（保留期、扫描间隔、开关）'
+  }
 ];
 
 const ITEMS = [

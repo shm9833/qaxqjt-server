@@ -33,18 +33,27 @@ const punchControlSvc = require('../../services/punch-control');
 // 子区间批次：WB-YYYYMM-YYYYMMDD-YYYYMMDD-<rand>（generate 生成，如 WB-202610-20261001-20261015-K3JH2X9M）
 // 整月批次：WB-YYYYMM-<rand> 或自定义 batchNo → 返回 null（语义=整月；解析失败保守按整月处理，宁可多拦不错放）
 function _parseBatchPeriod(batchNo, wageMonth) {
-  if (!batchNo || typeof batchNo !== 'string') return null;
+  if (!batchNo || typeof batchNo !== 'string') {
+    return null;
+  }
   const m = batchNo.match(/^WB-(\d{6})-(\d{8})-(\d{8})-[A-Za-z0-9]+$/);
-  if (!m) return null;
-  const s = m[2], e = m[3];
+  if (!m) {
+    return null;
+  }
+  const s = m[2],
+    e = m[3];
   const sd = s.substring(0, 4) + '-' + s.substring(4, 6) + '-' + s.substring(6, 8);
   const ed = e.substring(0, 4) + '-' + e.substring(4, 6) + '-' + e.substring(6, 8);
-  if (sd > ed) return null;
+  if (sd > ed) {
+    return null;
+  }
   return { start: sd, end: ed };
 }
 
 function _batchToApi(row) {
-  if (!row) return null;
+  if (!row) {
+    return null;
+  }
   return {
     id: row.id,
     batchNo: row.batchNo,
@@ -69,9 +78,10 @@ function _batchToApi(row) {
   };
 }
 
-
 function _ruleToApi(row) {
-  if (!row) return null;
+  if (!row) {
+    return null;
+  }
   return {
     id: row.id,
     rankGrade: row.rankGrade,
@@ -100,15 +110,27 @@ function _ruleToApi(row) {
 const WORK_DAY_TYPES = { full: 1, night: 1, double: 1, half: 0.5 };
 
 // v20261029f 请假类考勤类型集合（订单溯源时从 showDays 扣减；与 _attendanceByStaff 的事假/病假桶口径一致）
-const _LEAVE_TRACE_TYPES = { PL: 1, SL: 1, AL: 1, ML: 1, BL: 1, leave: 1, outing: 1, study: 1, business: 1, injury: 1, OL: 1, OL2: 1 };
+const _LEAVE_TRACE_TYPES = {
+  PL: 1,
+  SL: 1,
+  AL: 1,
+  ML: 1,
+  BL: 1,
+  leave: 1,
+  outing: 1,
+  study: 1,
+  business: 1,
+  injury: 1,
+  OL: 1,
+  OL2: 1
+};
 
 // ========== 考勤扣罚规则（与《员工管理条例》第二条一致，唯一计算口径，勿在别处重复实现）==========
 
 async function _attendanceByStaff(month, range) {
   // v20261024 区间结算：传 range({gte,lt}) 时按考勤日期过滤（支持跨月子区间）；缺省按 attendanceMonth 整月
-  const where = range && range.gte && range.lt
-    ? { attendanceDate: { gte: range.gte, lt: range.lt } }
-    : { attendanceMonth: month };
+  const where =
+    range && range.gte && range.lt ? { attendanceDate: { gte: range.gte, lt: range.lt } } : { attendanceMonth: month };
   // 一次性拉取该月全部考勤，按 staffId 聚合，避免 N 次查询
   const rows = await prisma.attendanceV1.findMany({
     where,
@@ -118,11 +140,23 @@ async function _attendanceByStaff(month, range) {
   const ctlState = await punchControlSvc.getState();
   const map = {};
   for (const r of rows) {
-    if (r.attendanceDate && punchControlSvc.isDateExcludedIn(ctlState, r.attendanceDate.getTime())) continue;
+    if (r.attendanceDate && punchControlSvc.isDateExcludedIn(ctlState, r.attendanceDate.getTime())) {
+      continue;
+    }
     const m = map[r.staffId] || {
-      workDays: 0, nightShows: 0, absent: 0, leave: 0, late: 0, lateOver: 0,
-      early: 0, earlyOver: 0, sick: 0, paidLeave: 0,
-      accident1: 0, accident2: 0, accident3: 0
+      workDays: 0,
+      nightShows: 0,
+      absent: 0,
+      leave: 0,
+      late: 0,
+      lateOver: 0,
+      early: 0,
+      earlyOver: 0,
+      sick: 0,
+      paidLeave: 0,
+      accident1: 0,
+      accident2: 0,
+      accident3: 0
     };
     const t = r.attendanceType;
     // v20261029e 补假不带薪：补假行（remark 前缀 补假#，attendanceType=full）原按带薪工天计，改入事假桶
@@ -134,21 +168,48 @@ async function _attendanceByStaff(month, range) {
     }
     if (WORK_DAY_TYPES[t] != null) {
       m.workDays += WORK_DAY_TYPES[t];
-      if (t === 'night') m.nightShows += 1;
-    } else if (t === 'absent') m.absent += 1;
-    else if (t === 'late') m.late += 1;
-    else if (t === 'late_over') { m.lateOver += 1; m.late += 1; } // 超30分钟迟到同时计入迟到次数（影响全勤奖）
-    else if (t === 'early') m.early += 1;
-    else if (t === 'early_over') { m.earlyOver += 1; m.early += 1; } // 早退超30分钟按旷工半天，同时计早退次数
-    else if (t === 'PL') m.leave += 1;   // 事假：与 leave 同桶（monthly 按折算日薪扣回，影响全勤奖）
-    else if (t === 'SL') m.sick += 1;    // 病假：monthly 按折算日薪全额扣回（只要请假就不带薪），影响全勤奖
-    else if (t === 'AL' || t === 'ML' || t === 'BL') m.leave += 1; // 年假/婚假/丧假：v20261029e 统一不带薪，并入事假桶（月结全额扣回、影响全勤；paidLeave 键保留恒 0 兼容旧数据）
-    else if (t === 'leave' || t === 'outing' || t === 'study' || t === 'business' || t === 'injury') m.leave += 1;
-    else if (t === 'OL' || t === 'OL2') m.leave += 1; // v20261029f 调休/字典外假类：一律不带薪，并入事假桶
-    else if (t === 'stage_in' || t === 'stage_out') { /* 装台/卸台日：不计薪资、不计迟到、不计奖励，不进任何桶 */ }
-    else if (t === 'accident_l1') m.accident1 += 1; // v20261012 事故分级：一级 10 元/天
-    else if (t === 'accident_l2') m.accident2 += 1; // 二级 30 元/天
-    else if (t === 'accident_l3') m.accident3 += 1; // 三级 50 元/天（代打卡查实按三级登记）
+      if (t === 'night') {
+        m.nightShows += 1;
+      }
+    } else if (t === 'absent') {
+      m.absent += 1;
+    } else if (t === 'late') {
+      m.late += 1;
+    } else if (t === 'late_over') {
+      m.lateOver += 1;
+      m.late += 1;
+    } // 超30分钟迟到同时计入迟到次数（影响全勤奖）
+    else if (t === 'early') {
+      m.early += 1;
+    } else if (t === 'early_over') {
+      m.earlyOver += 1;
+      m.early += 1;
+    } // 早退超30分钟按旷工半天，同时计早退次数
+    else if (t === 'PL') {
+      m.leave += 1;
+    } // 事假：与 leave 同桶（monthly 按折算日薪扣回，影响全勤奖）
+    else if (t === 'SL') {
+      m.sick += 1;
+    } // 病假：monthly 按折算日薪全额扣回（只要请假就不带薪），影响全勤奖
+    else if (t === 'AL' || t === 'ML' || t === 'BL') {
+      m.leave += 1;
+    } // 年假/婚假/丧假：v20261029e 统一不带薪，并入事假桶（月结全额扣回、影响全勤；paidLeave 键保留恒 0 兼容旧数据）
+    else if (t === 'leave' || t === 'outing' || t === 'study' || t === 'business' || t === 'injury') {
+      m.leave += 1;
+    } else if (t === 'OL' || t === 'OL2') {
+      m.leave += 1;
+    } // v20261029f 调休/字典外假类：一律不带薪，并入事假桶
+    else if (t === 'stage_in' || t === 'stage_out') {
+      /* 装台/卸台日：不计薪资、不计迟到、不计奖励，不进任何桶 */
+    } else if (t === 'accident_l1') {
+      m.accident1 += 1;
+    } // v20261012 事故分级：一级 10 元/天
+    else if (t === 'accident_l2') {
+      m.accident2 += 1;
+    } // 二级 30 元/天
+    else if (t === 'accident_l3') {
+      m.accident3 += 1;
+    } // 三级 50 元/天（代打卡查实按三级登记）
     map[r.staffId] = m;
   }
   return map;
@@ -163,16 +224,16 @@ async function _attendanceByStaff(month, range) {
 //   未命中任何订单演出段的计薪考勤归 fallback（非演出考勤，不计薪，仅展示）；
 //   workDays 仍按 WORK_DAY_TYPES 聚合（展示用），nightShows 仅 night 类型累计。
 async function _orderBreakdownByStaff(month, range) {
-  const where = range && range.gte && range.lt
-    ? { attendanceDate: { gte: range.gte, lt: range.lt } }
-    : { attendanceMonth: month };
+  const where =
+    range && range.gte && range.lt ? { attendanceDate: { gte: range.gte, lt: range.lt } } : { attendanceMonth: month };
   const rows = await prisma.attendanceV1.findMany({
     where,
     select: { staffId: true, attendanceType: true, attendanceDate: true, remark: true }
   });
   const ctlState = await punchControlSvc.getState();
   // 与结算区间有交集且未取消/退款的演出订单（同字段条件合并避免 Prisma 冲突）
-  const rangeEnd = range && range.lt ? range.lt : new Date(Date.UTC(Number(month.substring(0, 4)), Number(month.substring(5, 7)), 1));
+  const rangeEnd =
+    range && range.lt ? range.lt : new Date(Date.UTC(Number(month.substring(0, 4)), Number(month.substring(5, 7)), 1));
   const rangeStart = range && range.gte ? range.gte : new Date(month + '-01T00:00:00.000Z');
   const orders = await prisma.order.findMany({
     where: {
@@ -194,31 +255,51 @@ async function _orderBreakdownByStaff(month, range) {
   for (const r of rows) {
     // v20261029g 请假扣薪豁免打卡总控：请假类考勤行（含 请假# 前缀兜底）即使落在打卡暂停/休假区间，
     // 只要命中订单演出段仍须参与溯源扣减（"演出时段请假必扣"）；其余类型维持暂停期排除口径不变
-    const isLeaveTraceRow = !!_LEAVE_TRACE_TYPES[r.attendanceType] || (typeof r.remark === 'string' && r.remark.indexOf('请假#') === 0);
-    if (r.attendanceDate && !isLeaveTraceRow && punchControlSvc.isDateExcludedIn(ctlState, r.attendanceDate.getTime())) continue;
+    const isLeaveTraceRow =
+      !!_LEAVE_TRACE_TYPES[r.attendanceType] || (typeof r.remark === 'string' && r.remark.indexOf('请假#') === 0);
+    if (
+      r.attendanceDate &&
+      !isLeaveTraceRow &&
+      punchControlSvc.isDateExcludedIn(ctlState, r.attendanceDate.getTime())
+    ) {
+      continue;
+    }
     // v20261029e 补假不带薪：补假行不参与订单溯源（其日期不触发订单参与判定/不计入订单与兜底工天）
-    if (typeof r.remark === 'string' && r.remark.indexOf('补假#') === 0) continue;
+    if (typeof r.remark === 'string' && r.remark.indexOf('补假#') === 0) {
+      continue;
+    }
     const t = r.attendanceDate ? r.attendanceDate.getTime() : null;
-    const m = map[r.staffId] || { orders: {}, fallback: { workDays: 0, nightShows: 0 }, leaveTrace: { days: 0, byType: {} } };
+    const m = map[r.staffId] || {
+      orders: {},
+      fallback: { workDays: 0, nightShows: 0 },
+      leaveTrace: { days: 0, byType: {} }
+    };
     const payType = WORK_DAY_TYPES[r.attendanceType] != null;
     // 命中订单演出段：场次最多的订单优先（重叠日期段避免重复计薪）
     let hit = null;
     if (t != null) {
       for (const o of orders) {
         if (t >= o.performanceStartDate.getTime() && t <= o.performanceEndDate.getTime()) {
-          if (!hit || (Number(o.performanceCount) || 1) > (Number(hit.performanceCount) || 1)) hit = o;
+          if (!hit || (Number(o.performanceCount) || 1) > (Number(hit.performanceCount) || 1)) {
+            hit = o;
+          }
         }
       }
     }
     if (hit) {
-      const b = m.orders[hit.id] || (m.orders[hit.id] = {
-        orderNo: hit.orderNo || hit.id,
-        workDays: 0, nightShows: 0,
-        showDays: Math.max(1, orderDays[hit.id] || 1)
-      });
+      const b =
+        m.orders[hit.id] ||
+        (m.orders[hit.id] = {
+          orderNo: hit.orderNo || hit.id,
+          workDays: 0,
+          nightShows: 0,
+          showDays: Math.max(1, orderDays[hit.id] || 1)
+        });
       if (payType) {
         b.workDays += WORK_DAY_TYPES[r.attendanceType];
-        if (r.attendanceType === 'night') b.nightShows += 1;
+        if (r.attendanceType === 'night') {
+          b.nightShows += 1;
+        }
       } else if (_LEAVE_TRACE_TYPES[r.attendanceType]) {
         // v20261029f 请假不带薪：请假类考勤日命中订单演出段 → 从该订单 showDays 扣减 1 天
         // （请假当天未参演，不应按演出段日历天计薪；扣至 0 为限；补假行已在上方整行排除）
@@ -229,7 +310,9 @@ async function _orderBreakdownByStaff(month, range) {
       }
     } else if (payType) {
       m.fallback.workDays += WORK_DAY_TYPES[r.attendanceType];
-      if (r.attendanceType === 'night') m.fallback.nightShows += 1;
+      if (r.attendanceType === 'night') {
+        m.fallback.nightShows += 1;
+      }
     }
     map[r.staffId] = m;
   }
@@ -243,7 +326,8 @@ async function _orderBreakdownByStaff(month, range) {
 async function _punchLateStatsByStaff(month, P, range) {
   // v20261024 区间结算：传 range 时按区间过滤；缺省由 month 推导整月边界
   const start = range && range.gte ? range.gte : new Date(month + '-01T00:00:00.000Z');
-  const end = range && range.lt ? range.lt : new Date(Date.UTC(Number(month.substring(0, 4)), Number(month.substring(5, 7)), 1));
+  const end =
+    range && range.lt ? range.lt : new Date(Date.UTC(Number(month.substring(0, 4)), Number(month.substring(5, 7)), 1));
   const rows = await prisma.employeePunchV1.findMany({
     where: { punchDate: { gte: start, lt: end }, punchType: 'in', status: { in: ['late', 'late_invalid'] } },
     select: { performerId: true, punchTime: true, status: true }
@@ -252,7 +336,8 @@ async function _punchLateStatsByStaff(month, P, range) {
   for (const r of rows) {
     const mins = punchParamsSvc.cnMinutesFromUtcDate(r.punchTime);
     const session = punchParamsSvc.sessionForMinutes(mins, P);
-    const baseline = session === 'night' ? punchParamsSvc.hmToMin(P.nightBaseline) : punchParamsSvc.hmToMin(P.dayBaseline);
+    const baseline =
+      session === 'night' ? punchParamsSvc.hmToMin(P.nightBaseline) : punchParamsSvc.hmToMin(P.dayBaseline);
     const lm = Math.max(0, mins - baseline);
     const invalid = r.status === 'late_invalid' || lm >= Number(P.lateInvalidMinutes);
     const fine = Math.min(Math.round(lm * Number(P.lateFinePerMin) * 100) / 100, Number(P.lateFineCap));
@@ -260,12 +345,13 @@ async function _punchLateStatsByStaff(month, P, range) {
     m.lateMinutes += lm;
     m.lateFine = Math.round((m.lateFine + fine) * 100) / 100;
     m.lateShows += 1;
-    if (invalid) m.invalidShows += 1;
+    if (invalid) {
+      m.invalidShows += 1;
+    }
     map[r.performerId] = m;
   }
   return map;
 }
-
 
 // ========== v20261015 差旅路费归集：按月查询人员差旅路费，纳入工资核算 ==========
 // 返回 map: performerId -> { total, count, items[] }
@@ -305,7 +391,9 @@ async function _travelExpenseByStaffMonth(month, range) {
   }
   const map = {};
   for (const r of rows) {
-    if (!r.performerId) continue;
+    if (!r.performerId) {
+      continue;
+    }
     const m2 = map[r.performerId] || { total: 0, count: 0, items: [] };
     m2.total = Math.round((m2.total + (Number(r.amount) || 0)) * 100) / 100;
     m2.count += 1;
@@ -338,9 +426,13 @@ async function _loanByStaffMonth(month, range) {
   });
   const map = {};
   for (const r of rows) {
-    if (!r.performerId) continue;
+    if (!r.performerId) {
+      continue;
+    }
     const outstanding = Math.max(0, Number(r.amount) - Number(r.repaidAmount));
-    if (outstanding <= 0) continue;
+    if (outstanding <= 0) {
+      continue;
+    }
     const m2 = map[r.performerId] || { total: 0, count: 0, items: [] };
     m2.total = Math.round((m2.total + outstanding) * 100) / 100;
     m2.count += 1;
@@ -356,7 +448,6 @@ async function _loanByStaffMonth(month, range) {
   return map;
 }
 
-
 // ========== v20261028f 装卸车缺席归集：按月/区间统计每人装车/卸车缺席次数 ==========
 // 口径（用户确认）：不论场次，装车记一次、卸车记一次，按实际参加记录（attend=false 计缺席）
 // 返回 map: performerId -> { loadAbsent, unloadAbsent, absentCount, dates[] }（扣款额 = absentCount × 人员 loadUnloadDeduct）
@@ -371,27 +462,38 @@ async function _loadUnloadAbsentByStaffMonth(month, range) {
   });
   const map = {};
   for (const r of rows) {
-    if (!r.performerId) continue;
+    if (!r.performerId) {
+      continue;
+    }
     // v20261029b items 逐笔明细（日期+装/卸），写入 otherDeductionNote 供工资条分项卡展示
     const m2 = map[r.performerId] || { loadAbsent: 0, unloadAbsent: 0, absentCount: 0, dates: [], items: [] };
-    if (r.recordType === 'unload') m2.unloadAbsent += 1;
-    else m2.loadAbsent += 1;
+    if (r.recordType === 'unload') {
+      m2.unloadAbsent += 1;
+    } else {
+      m2.loadAbsent += 1;
+    }
     m2.absentCount += 1;
     m2.dates.push(r.recordDate ? new Date(r.recordDate).toISOString().substring(0, 10) : '');
-    m2.items.push({ date: r.recordDate ? new Date(r.recordDate).toISOString().substring(0, 10) : '', type: r.recordType === 'unload' ? 'unload' : 'load' });
+    m2.items.push({
+      date: r.recordDate ? new Date(r.recordDate).toISOString().substring(0, 10) : '',
+      type: r.recordType === 'unload' ? 'unload' : 'load'
+    });
     map[r.performerId] = m2;
   }
   return map;
 }
 
-
-function _round2(n) { return Math.round((Number(n) || 0) * 100) / 100; }
+function _round2(n) {
+  return Math.round((Number(n) || 0) * 100) / 100;
+}
 
 // v20261029a 装卸车扣款单价：人员档案 loadUnloadDeduct 优先；未配置（≤0/空）时兜底默认 30 元/次
 // （与已配置人员口径一致），防止漏配单价导致登记缺席后工资条不出现扣款
 const LU_DEDUCT_DEFAULT = 30;
 function _luUnitPrice(perf, luAbsent) {
-  if (!luAbsent) return 0;
+  if (!luAbsent) {
+    return 0;
+  }
   const v = Number(perf && perf.loadUnloadDeduct);
   return _round2(v > 0 ? v : LU_DEDUCT_DEFAULT);
 }
@@ -416,13 +518,29 @@ function _calcWageItem(perf, att, rule, params, punchP, travelExp, loanExp, peri
   const dailyRate = hasPersonalRate ? Number(perf.dailyRate) : 0;
   // v20261029h 请假扣款明细（daily_pure 溯源口径）：演出段请假天已通过 showDays 扣减体现在
   // baseWage（少发），此处换算金额仅用于工资条展示，不再计入 totalDeduction（避免双扣）
-  const _leaveTypeCn = { PL: '事假', SL: '病假', AL: '年假', ML: '婚假', BL: '丧假', leave: '请假', outing: '外出', study: '学习', business: '出差', injury: '工伤', OL: '调休', OL2: '调休' };
+  const _leaveTypeCn = {
+    PL: '事假',
+    SL: '病假',
+    AL: '年假',
+    ML: '婚假',
+    BL: '丧假',
+    leave: '请假',
+    outing: '外出',
+    study: '学习',
+    business: '出差',
+    injury: '工伤',
+    OL: '调休',
+    OL2: '调休'
+  };
   const lvTrace = att && att.leaveTrace ? att.leaveTrace : null;
   const lvDays = lvTrace && lvTrace.days ? lvTrace.days : 0;
   const leaveDeduct = _round2(lvDays * dailyRate);
-  const lvTypesStr = lvTrace && lvTrace.byType
-    ? Object.keys(lvTrace.byType).map(k => (_leaveTypeCn[k] || k) + (lvTrace.byType[k] > 1 ? '×' + lvTrace.byType[k] : '')).join('、')
-    : '';
+  const lvTypesStr =
+    lvTrace && lvTrace.byType
+      ? Object.keys(lvTrace.byType)
+          .map(k => (_leaveTypeCn[k] || k) + (lvTrace.byType[k] > 1 ? '×' + lvTrace.byType[k] : ''))
+          .join('、')
+      : '';
 
   const baseWage = _round2(dailyRate * workDays);
   const nightShowBonus = 0;
@@ -456,18 +574,43 @@ function _calcWageItem(perf, att, rule, params, punchP, travelExp, loanExp, peri
   const netPay = _round2(grossPay - totalDeduction);
 
   const rateNote = hasPersonalRate
-    ? `无底薪：协议天工资 ¥${dailyRate}/天 × ${workDays}${showBased ? '天（按订单演出日期计薪，一天两场）' : '天'}` + (invalidShows ? `（迟到满${P.lateInvalidMinutes}分钟本场失效${invalidShows}场已扣减）` : '')
+    ? `无底薪：协议天工资 ¥${dailyRate}/天 × ${workDays}${showBased ? '天（按订单演出日期计薪，一天两场）' : '天'}` +
+      (invalidShows ? `（迟到满${P.lateInvalidMinutes}分钟本场失效${invalidShows}场已扣减）` : '')
     : `无底薪：未设置协议天工资，按日薪结算 baseWage=0（请在花名册维护天工资）`;
   const penaltyParts = [];
-  if (penalty.lateFine) penaltyParts.push(`迟到${att && att.lateMinutes ? att.lateMinutes : 0}分钟（${att && att.lateShows ? att.lateShows : 0}场）按${P.lateFinePerMin}元/分钟·单场封顶${P.lateFineCap}元=¥${penalty.lateFine}`);
-  if (invalidShows) penaltyParts.push(`迟到满${P.lateInvalidMinutes}分钟${invalidShows}场本场失效，该场不计薪`);
-  if (penalty.accidentFine) penaltyParts.push(`事故扣款：一级${att && att.accident1 ? att.accident1 : 0}天×${P.accidentLevel1Fine}元 + 二级${att && att.accident2 ? att.accident2 : 0}天×${P.accidentLevel2Fine}元 + 三级${att && att.accident3 ? att.accident3 : 0}天×${P.accidentLevel3Fine}元=¥${penalty.accidentFine}`);
-  if (penalty.earlyFine) penaltyParts.push(`早退${penalty.earlyTimes}次×20元=¥${penalty.earlyFine}`);
-  if (penalty.earlyOverFine) penaltyParts.push(`早退超30分钟${penalty.earlyOverTimes}次按旷工半天扣¥${penalty.earlyOverFine}`);
-  if (penalty.absentFine) penaltyParts.push(`旷工${penalty.absentDays}天扣两日工资¥${penalty.absentFine}`);
-  if (luDedApplied) penaltyParts.push(`装卸车缺席${luAbsent}次（装${luExp.loadAbsent || 0}/卸${luExp.unloadAbsent || 0}）×¥${luUnit}=¥${luDedApplied}`);
-  if (lvDays) penaltyParts.push(`演出段请假${lvDays}天（${lvTypesStr}）不计薪，按¥${dailyRate}/天从演出天数扣减=¥${leaveDeduct}`);
-  if (unpaidCarryOver) penaltyParts.push(`扣罚超出应发¥${unpaidCarryOver}，本次按0元发放，余额依条例另行追缴`);
+  if (penalty.lateFine) {
+    penaltyParts.push(
+      `迟到${att && att.lateMinutes ? att.lateMinutes : 0}分钟（${att && att.lateShows ? att.lateShows : 0}场）按${P.lateFinePerMin}元/分钟·单场封顶${P.lateFineCap}元=¥${penalty.lateFine}`
+    );
+  }
+  if (invalidShows) {
+    penaltyParts.push(`迟到满${P.lateInvalidMinutes}分钟${invalidShows}场本场失效，该场不计薪`);
+  }
+  if (penalty.accidentFine) {
+    penaltyParts.push(
+      `事故扣款：一级${att && att.accident1 ? att.accident1 : 0}天×${P.accidentLevel1Fine}元 + 二级${att && att.accident2 ? att.accident2 : 0}天×${P.accidentLevel2Fine}元 + 三级${att && att.accident3 ? att.accident3 : 0}天×${P.accidentLevel3Fine}元=¥${penalty.accidentFine}`
+    );
+  }
+  if (penalty.earlyFine) {
+    penaltyParts.push(`早退${penalty.earlyTimes}次×20元=¥${penalty.earlyFine}`);
+  }
+  if (penalty.earlyOverFine) {
+    penaltyParts.push(`早退超30分钟${penalty.earlyOverTimes}次按旷工半天扣¥${penalty.earlyOverFine}`);
+  }
+  if (penalty.absentFine) {
+    penaltyParts.push(`旷工${penalty.absentDays}天扣两日工资¥${penalty.absentFine}`);
+  }
+  if (luDedApplied) {
+    penaltyParts.push(
+      `装卸车缺席${luAbsent}次（装${luExp.loadAbsent || 0}/卸${luExp.unloadAbsent || 0}）×¥${luUnit}=¥${luDedApplied}`
+    );
+  }
+  if (lvDays) {
+    penaltyParts.push(`演出段请假${lvDays}天（${lvTypesStr}）不计薪，按¥${dailyRate}/天从演出天数扣减=¥${leaveDeduct}`);
+  }
+  if (unpaidCarryOver) {
+    penaltyParts.push(`扣罚超出应发¥${unpaidCarryOver}，本次按0元发放，余额依条例另行追缴`);
+  }
   // v20261024 区间结算：子区间批次在备注中标注结算周期（如「结算周期 10-01~10-15」），工资条可追溯
   const rateNoteBase = rateNote + (periodLabel ? `；结算周期 ${periodLabel}` : '');
   const remark = penaltyParts.length ? `${rateNoteBase}；扣罚：${penaltyParts.join('；')}` : rateNoteBase;
@@ -496,7 +639,7 @@ function _calcWageItem(perf, att, rule, params, punchP, travelExp, loanExp, peri
     travelExpenseItems: travelExp && travelExp.items ? travelExp.items : [],
     otherDeductionNote: JSON.stringify({
       mode: 'daily_pure',
-      leave: leaveDeduct,    // v20261029h：演出段溯源扣减金额（已从 baseWage 少发体现，员工端显示"请假扣款"行）
+      leave: leaveDeduct, // v20261029h：演出段溯源扣减金额（已从 baseWage 少发体现，员工端显示"请假扣款"行）
       leaveDays: lvDays,
       leaveTypes: lvTypesStr,
       leaveNote: lvDays ? `演出段请假${lvDays}天（${lvTypesStr}）不计薪，按¥${dailyRate}/天扣减` : '',
@@ -521,10 +664,11 @@ function _calcWageItem(perf, att, rule, params, punchP, travelExp, loanExp, peri
       loadUnloadUnitPrice: luUnit,
       loadUnloadItems: luExp && Array.isArray(luExp.items) ? luExp.items : []
     }),
-    remark: remark
-      + (transportAllowance > 0 ? `；差旅路费¥${transportAllowance}（${travelExp.count}笔）` : '')
-      + (luDedApplied > 0 ? `；装卸车缺席扣¥${luDedApplied}（${luAbsent}次×¥${luUnit}）` : '')
-      + (loanDedApplied > 0 ? `；借款抵扣¥${loanDedApplied}（${loanExp.count}笔）` : '')
+    remark:
+      remark +
+      (transportAllowance > 0 ? `；差旅路费¥${transportAllowance}（${travelExp.count}笔）` : '') +
+      (luDedApplied > 0 ? `；装卸车缺席扣¥${luDedApplied}（${luAbsent}次×¥${luUnit}）` : '') +
+      (loanDedApplied > 0 ? `；借款抵扣¥${loanDedApplied}（${loanExp.count}笔）` : '')
   };
 }
 
@@ -539,12 +683,26 @@ const SETTLE_MODES = ['daily_pure', 'daily_prorated', 'monthly'];
 // en* 键 = 核算项开关（v20261002b 自定义结算选项）：true=启用 / false=停用，仅影响本次核算
 
 const SETTLE_PARAM_DEFAULTS = {
-  base: 3800, fullBonus: 200, nightSub: 80, social: 420, shouldWork: 26,
-  taxThreshold: 5000, lateDeduct: 30, earlyDeduct: 30, absentMult: 2, lateProgressive: 1,
-  enBase: true, enFullBonus: true, enNightSub: true, enLateDeduct: true, enEarlyDeduct: true,
-  enAbsentDeduct: true, enLeaveDeduct: true, enSocial: true, enTax: true
+  base: 3800,
+  fullBonus: 200,
+  nightSub: 80,
+  social: 420,
+  shouldWork: 26,
+  taxThreshold: 5000,
+  lateDeduct: 30,
+  earlyDeduct: 30,
+  absentMult: 2,
+  lateProgressive: 1,
+  enBase: true,
+  enFullBonus: true,
+  enNightSub: true,
+  enLateDeduct: true,
+  enEarlyDeduct: true,
+  enAbsentDeduct: true,
+  enLeaveDeduct: true,
+  enSocial: true,
+  enTax: true
 };
-
 
 function _sanitizeSettleParams(raw) {
   const src = raw && typeof raw === 'object' && !Array.isArray(raw) ? raw : {};
@@ -558,7 +716,9 @@ function _sanitizeSettleParams(raw) {
       p[k] = isFinite(v) && v >= 0 ? v : dflt;
     }
   }
-  if (p.shouldWork < 1) p.shouldWork = SETTLE_PARAM_DEFAULTS.shouldWork; // 防除零
+  if (p.shouldWork < 1) {
+    p.shouldWork = SETTLE_PARAM_DEFAULTS.shouldWork;
+  } // 防除零
   return p;
 }
 
@@ -566,31 +726,37 @@ function _sanitizeSettleParams(raw) {
 
 function _calcSimpleTax(gross, params) {
   const taxable = _round2((Number(gross) || 0) - params.taxThreshold);
-  if (taxable <= 0) return 0;
-  if (taxable <= 3000) return _round2(taxable * 0.03);
-  if (taxable <= 12000) return _round2(taxable * 0.10 - 210);
-  return _round2(taxable * 0.20 - 1410);
+  if (taxable <= 0) {
+    return 0;
+  }
+  if (taxable <= 3000) {
+    return _round2(taxable * 0.03);
+  }
+  if (taxable <= 12000) {
+    return _round2(taxable * 0.1 - 210);
+  }
+  return _round2(taxable * 0.2 - 1410);
 }
 
 // 按天·月薪折算 / 按月结算 的单条工资计算（att 缺省按全 0 处理）
 // v20261002b：daily_prorated 纯日薪口径（不发全勤奖/夜场补贴）；monthly 福利项与各项扣款受 en* 开关控制
 
 function _calcSettleWageItem(perf, att, mode, params, luExp) {
-  const workDays = att ? (att.workDays || 0) : 0;
-  const nightly = att ? (att.nightShows || 0) : 0;
-  const absentDays = att ? (att.absent || 0) : 0;
-  const leaveDays = att ? (att.leave || 0) : 0;
-  const sickDays = att ? (att.sick || 0) : 0;
-  const lateTimes = att ? (att.late || 0) : 0;
-  const earlyTimes = att ? (att.early || 0) : 0;
+  const workDays = att ? att.workDays || 0 : 0;
+  const nightly = att ? att.nightShows || 0 : 0;
+  const absentDays = att ? att.absent || 0 : 0;
+  const leaveDays = att ? att.leave || 0 : 0;
+  const sickDays = att ? att.sick || 0 : 0;
+  const lateTimes = att ? att.late || 0 : 0;
+  const earlyTimes = att ? att.early || 0 : 0;
   const isMonthly = mode === 'monthly';
 
   const dailyBase = _round2(params.base / params.shouldWork);
   // 全勤口径：当月有出勤、无旷工、无事假/病假、迟到 < 3 次、早退 < 3 次（年假/婚假/丧假为法定带薪假，不影响全勤）
-  const isFull = workDays > 0 && absentDays === 0 && leaveDays === 0 && sickDays === 0
-    && lateTimes < 3 && earlyTimes < 3;
-  const fullAttendanceBonus = (isMonthly && params.enFullBonus && isFull) ? _round2(params.fullBonus) : 0;
-  const nightShowBonus = (isMonthly && params.enNightSub) ? _round2(params.nightSub * nightly) : 0;
+  const isFull =
+    workDays > 0 && absentDays === 0 && leaveDays === 0 && sickDays === 0 && lateTimes < 3 && earlyTimes < 3;
+  const fullAttendanceBonus = isMonthly && params.enFullBonus && isFull ? _round2(params.fullBonus) : 0;
+  const nightShowBonus = isMonthly && params.enNightSub ? _round2(params.nightSub * nightly) : 0;
 
   let baseWage, rateNote;
   if (isMonthly) {
@@ -602,9 +768,9 @@ function _calcSettleWageItem(perf, att, mode, params, luExp) {
     const fullMonth = workDays >= params.shouldWork;
     baseWage = params.enBase ? (fullMonth ? _round2(params.base) : _round2(dailyBase * workDays)) : 0;
     rateNote = params.enBase
-      ? (fullMonth
+      ? fullMonth
         ? `月薪折算：满勤（出勤${workDays}天≥应勤${params.shouldWork}天）按全额底薪¥${params.base}计（纯日薪口径，不发全勤奖/夜场补贴）`
-        : `月薪折算：¥${dailyBase}/天×${workDays}天（纯日薪口径，不发全勤奖/夜场补贴）`)
+        : `月薪折算：¥${dailyBase}/天×${workDays}天（纯日薪口径，不发全勤奖/夜场补贴）`
       : '月薪折算：底薪已停用（核算项开关，按天折算为0）';
   }
   const grossPay = _round2(baseWage + nightShowBonus + fullAttendanceBonus);
@@ -612,42 +778,67 @@ function _calcSettleWageItem(perf, att, mode, params, luExp) {
   // 扣款：迟到 v20261012 新口径（按打卡分钟 1元/分·封顶30，att.lateFinePunch 预聚合；无打卡迟到记录时回退按次定额），
   // 旷工按折算日薪×倍数；按月模式另扣事假（按折算日薪）；各项受开关控制；事故分级按天 10/30/50
   const lateFine = params.enLateDeduct
-    ? _round2(att && att.lateFinePunch != null ? att.lateFinePunch : lateTimes * params.lateDeduct) : 0;
+    ? _round2(att && att.lateFinePunch != null ? att.lateFinePunch : lateTimes * params.lateDeduct)
+    : 0;
   const earlyFine = params.enEarlyDeduct ? _round2(earlyTimes * params.earlyDeduct) : 0;
   const absentFine = params.enAbsentDeduct ? _round2(absentDays * dailyBase * params.absentMult) : 0;
-  const leaveFine = (isMonthly && params.enLeaveDeduct) ? _round2(leaveDays * dailyBase) : 0;
+  const leaveFine = isMonthly && params.enLeaveDeduct ? _round2(leaveDays * dailyBase) : 0;
   // 病假：仅按月结算需从已全额发放的底薪中扣回（折算模式病假不在出勤天，天然少发）；v20261029e 比例改全额（只要请假就不带薪），与事假同受假期扣款开关控制
-  const sickFine = (isMonthly && params.enLeaveDeduct)
-    ? _round2(sickDays * dailyBase * WAGE_DEDUCT_RULES.SICK_DEDUCT_RATIO) : 0;
+  const sickFine =
+    isMonthly && params.enLeaveDeduct ? _round2(sickDays * dailyBase * WAGE_DEDUCT_RULES.SICK_DEDUCT_RATIO) : 0;
   const social = params.enSocial ? _round2(params.social) : 0;
   const tax = params.enTax ? _calcSimpleTax(grossPay, params) : 0;
   // v20261012：事故分级扣款（元/天）按考勤登记计入，不受开关控制
   const accidentFine = _round2(
-    (att && att.accident1 ? att.accident1 : 0) * 10
-    + (att && att.accident2 ? att.accident2 : 0) * 30
-    + (att && att.accident3 ? att.accident3 : 0) * 50
+    (att && att.accident1 ? att.accident1 : 0) * 10 +
+      (att && att.accident2 ? att.accident2 : 0) * 30 +
+      (att && att.accident3 ? att.accident3 : 0) * 50
   );
   // v20261028f 装卸车缺席扣款（按登记记录计次 × 人员单价）
   const luAbsent = luExp && luExp.absentCount ? luExp.absentCount : 0;
   const luUnit = _luUnitPrice(perf, luAbsent); // v20261029a 单价未配置时兜底默认30元/次
   const luFine = _round2(luAbsent * luUnit);
-  const deductionRaw = _round2(lateFine + earlyFine + absentFine + leaveFine + sickFine + social + tax + accidentFine + luFine);
+  const deductionRaw = _round2(
+    lateFine + earlyFine + absentFine + leaveFine + sickFine + social + tax + accidentFine + luFine
+  );
   // 实发不为负：超出应发部分在备注中注明另行追缴
   const totalDeduction = _round2(Math.min(deductionRaw, grossPay));
   const unpaidCarryOver = _round2(Math.max(0, deductionRaw - grossPay));
   const netPay = _round2(grossPay - totalDeduction);
 
   const parts = [];
-  if (leaveFine) parts.push(`事假${leaveDays}天×¥${dailyBase}=¥${leaveFine}`);
-  if (sickFine) parts.push(`病假${sickDays}天×¥${dailyBase}=¥${sickFine}`);
-  if (absentFine) parts.push(`旷工${absentDays}天×¥${dailyBase}×${params.absentMult}=¥${absentFine}`);
-  if (lateFine) parts.push(`迟到${lateTimes}次按新规¥${lateFine}`);
-  if (earlyFine) parts.push(`早退${earlyTimes}次×¥${params.earlyDeduct}=¥${earlyFine}`);
-  if (accidentFine) parts.push(`事故扣款：一级${att && att.accident1 ? att.accident1 : 0}天 + 二级${att && att.accident2 ? att.accident2 : 0}天 + 三级${att && att.accident3 ? att.accident3 : 0}天=¥${accidentFine}`);
-  if (luFine) parts.push(`装卸车缺席${luAbsent}次×¥${luUnit}=¥${luFine}`);
-  if (social) parts.push(`社保公积金¥${social}`);
-  if (tax) parts.push(`个税¥${tax}`);
-  if (unpaidCarryOver) parts.push(`扣款超出应发¥${unpaidCarryOver}，本次按0元发放，余额另行追缴`);
+  if (leaveFine) {
+    parts.push(`事假${leaveDays}天×¥${dailyBase}=¥${leaveFine}`);
+  }
+  if (sickFine) {
+    parts.push(`病假${sickDays}天×¥${dailyBase}=¥${sickFine}`);
+  }
+  if (absentFine) {
+    parts.push(`旷工${absentDays}天×¥${dailyBase}×${params.absentMult}=¥${absentFine}`);
+  }
+  if (lateFine) {
+    parts.push(`迟到${lateTimes}次按新规¥${lateFine}`);
+  }
+  if (earlyFine) {
+    parts.push(`早退${earlyTimes}次×¥${params.earlyDeduct}=¥${earlyFine}`);
+  }
+  if (accidentFine) {
+    parts.push(
+      `事故扣款：一级${att && att.accident1 ? att.accident1 : 0}天 + 二级${att && att.accident2 ? att.accident2 : 0}天 + 三级${att && att.accident3 ? att.accident3 : 0}天=¥${accidentFine}`
+    );
+  }
+  if (luFine) {
+    parts.push(`装卸车缺席${luAbsent}次×¥${luUnit}=¥${luFine}`);
+  }
+  if (social) {
+    parts.push(`社保公积金¥${social}`);
+  }
+  if (tax) {
+    parts.push(`个税¥${tax}`);
+  }
+  if (unpaidCarryOver) {
+    parts.push(`扣款超出应发¥${unpaidCarryOver}，本次按0元发放，余额另行追缴`);
+  }
   const remark = parts.length ? `${rateNote}；扣款：${parts.join('；')}` : rateNote;
 
   return {
@@ -672,13 +863,24 @@ function _calcSettleWageItem(perf, att, mode, params, luExp) {
     netPay,
     otherDeductionNote: JSON.stringify({
       mode,
-      leave: leaveFine, sick: sickFine, absent: absentFine, late: lateFine, early: earlyFine,
+      leave: leaveFine,
+      sick: sickFine,
+      absent: absentFine,
+      late: lateFine,
+      early: earlyFine,
       accident: accidentFine,
       accident1: att && att.accident1 ? att.accident1 : 0,
       accident2: att && att.accident2 ? att.accident2 : 0,
       accident3: att && att.accident3 ? att.accident3 : 0,
-      leaveDays, sickDays, absentDays, lateTimes, earlyTimes,
-      social, tax, dailyBase, unpaidCarryOver,
+      leaveDays,
+      sickDays,
+      absentDays,
+      lateTimes,
+      earlyTimes,
+      social,
+      tax,
+      dailyBase,
+      unpaidCarryOver,
       loadUnloadDeduction: luFine,
       loadUnloadAbsentCount: luAbsent,
       loadUnloadUnitPrice: luUnit,
@@ -688,9 +890,10 @@ function _calcSettleWageItem(perf, att, mode, params, luExp) {
   };
 }
 
-
 function toApi(row, batch) {
-  if (!row) return null;
+  if (!row) {
+    return null;
+  }
   // 解码 otherDeductionNote 中编码的细分扣款（JSON: {leave,absent,late,early}）与结算模式（v20261002 增 mode 键）
   var breakdown = { leave: 0, absent: 0, late: 0, early: 0 };
   var settleMode = 'daily_pure';
@@ -699,12 +902,14 @@ function toApi(row, batch) {
       var parsed = JSON.parse(row.otherDeductionNote);
       if (parsed && typeof parsed === 'object') {
         breakdown.leave = Number(parsed.leave) || 0;
-        breakdown.leaveDays = Number(parsed.leaveDays) || 0;   // v20261029h 溯源扣减天数
+        breakdown.leaveDays = Number(parsed.leaveDays) || 0; // v20261029h 溯源扣减天数
         breakdown.leaveTypes = typeof parsed.leaveTypes === 'string' ? parsed.leaveTypes : '';
         breakdown.absent = Number(parsed.absent) || 0;
         breakdown.late = Number(parsed.late) || 0;
         breakdown.early = Number(parsed.early) || 0;
-        if (typeof parsed.mode === 'string' && parsed.mode) settleMode = parsed.mode;
+        if (typeof parsed.mode === 'string' && parsed.mode) {
+          settleMode = parsed.mode;
+        }
       }
     }
   } catch (_) {}
@@ -728,18 +933,27 @@ function toApi(row, batch) {
     if (nights === 0 && Number(row.nightShowBonus) > 0) {
       var unitPrice = 0;
       var grade = row.rankGrade;
-      if (grade === 'A+') unitPrice = 200;
-      else if (grade === 'A') unitPrice = 150;
-      else if (grade === 'B') unitPrice = 100;
-      else if (grade === 'C') unitPrice = 60;
-      if (unitPrice > 0) nights = Math.round(Number(row.nightShowBonus) / unitPrice);
+      if (grade === 'A+') {
+        unitPrice = 200;
+      } else if (grade === 'A') {
+        unitPrice = 150;
+      } else if (grade === 'B') {
+        unitPrice = 100;
+      } else if (grade === 'C') {
+        unitPrice = 60;
+      }
+      if (unitPrice > 0) {
+        nights = Math.round(Number(row.nightShowBonus) / unitPrice);
+      }
     }
   }
 
   var fullBonus = Number(row.fullAttendanceBonus) || 0;
   var socialSecurity = (Number(row.socialInsuranceDeduct) || 0) + (Number(row.housingFundDeduct) || 0);
   // v20261015：从 otherDeductionNote JSON 解析差旅路费明细
-  var travelExpenseTotal = 0, travelExpenseCount = 0, travelExpenseItems = [];
+  var travelExpenseTotal = 0,
+    travelExpenseCount = 0,
+    travelExpenseItems = [];
   try {
     if (row.otherDeductionNote) {
       var parsed2 = JSON.parse(row.otherDeductionNote);
@@ -755,7 +969,9 @@ function toApi(row, batch) {
   try {
     if (row.orderBreakdown) {
       var ob = JSON.parse(row.orderBreakdown);
-      if (Array.isArray(ob)) orderBreakdown = ob;
+      if (Array.isArray(ob)) {
+        orderBreakdown = ob;
+      }
     }
   } catch (_) {}
   return {
@@ -788,8 +1004,8 @@ function toApi(row, batch) {
     otherAllowance: Number(row.otherAllowance) || 0,
     otherAllowanceNote: row.otherAllowanceNote || '',
     leaveDeduction: breakdown.leave,
-    leaveDays: breakdown.leaveDays || 0,       // v20261029h
-    leaveTypes: breakdown.leaveTypes || '',    // v20261029h
+    leaveDays: breakdown.leaveDays || 0, // v20261029h
+    leaveTypes: breakdown.leaveTypes || '', // v20261029h
     absentDeduction: breakdown.absent,
     lateDeduction: breakdown.late,
     earlyDeduction: breakdown.early,
@@ -814,7 +1030,6 @@ function toApi(row, batch) {
   };
 }
 
-
 function computeAttendancePenalty(att, dailyRate, switches, punchP) {
   const sw = switches && typeof switches === 'object' ? switches : {};
   const P = punchP || punchParamsSvc.DEFAULT_PUNCH_PARAMS;
@@ -836,17 +1051,26 @@ function computeAttendancePenalty(att, dailyRate, switches, punchP) {
   const absentFine = enAbsent ? _round2(absentDays * rate * WAGE_DEDUCT_RULES.ABSENT_DEDUCT_DAYS) : 0;
   // 事故分级扣款（元/天）：一级/二级/三级由管理侧按天登记（accident_l1/l2/l3），代打卡查实按三级；不受开关控制
   const accidentFine = _round2(
-    (att && att.accident1 ? att.accident1 : 0) * Number(P.accidentLevel1Fine)
-    + (att && att.accident2 ? att.accident2 : 0) * Number(P.accidentLevel2Fine)
-    + (att && att.accident3 ? att.accident3 : 0) * Number(P.accidentLevel3Fine)
+    (att && att.accident1 ? att.accident1 : 0) * Number(P.accidentLevel1Fine) +
+      (att && att.accident2 ? att.accident2 : 0) * Number(P.accidentLevel2Fine) +
+      (att && att.accident3 ? att.accident3 : 0) * Number(P.accidentLevel3Fine)
   );
   const total = _round2(lateFine + lateOverFine + earlyFine + earlyOverFine + absentFine + accidentFine);
   return {
-    lateTimes, lateOverTimes, earlyTimes, earlyOverTimes, absentDays,
-    lateFine, lateOverFine, earlyFine, earlyOverFine, absentFine, accidentFine, total
+    lateTimes,
+    lateOverTimes,
+    earlyTimes,
+    earlyOverTimes,
+    absentDays,
+    lateFine,
+    lateOverFine,
+    earlyFine,
+    earlyOverFine,
+    absentFine,
+    accidentFine,
+    total
   };
 }
-
 
 // ========== v20261028f 草稿工资自动同步（差旅路费 / 装卸车登记变动后） ==========
 // 语义：仅重算「草稿」批次中该人员的工资条；已确认/过账批次为快照，冻结不动。
@@ -854,13 +1078,18 @@ function computeAttendancePenalty(att, dailyRate, switches, punchP) {
 const _AUDIT_SYS_CTX = { state: { user: { username: 'system' } }, ip: null, get: () => '' };
 
 function _monthLastDayStrL(month) {
-  const y = Number(month.substring(0, 4)), m = Number(month.substring(5, 7));
+  const y = Number(month.substring(0, 4)),
+    m = Number(month.substring(5, 7));
   return month + '-' + String(new Date(Date.UTC(y, m, 0)).getUTCDate()).padStart(2, '0');
 }
 
 function _normDateStrL(v) {
-  if (!v) return '';
-  if (v instanceof Date) return isNaN(v.getTime()) ? '' : v.toISOString().substring(0, 10);
+  if (!v) {
+    return '';
+  }
+  if (v instanceof Date) {
+    return isNaN(v.getTime()) ? '' : v.toISOString().substring(0, 10);
+  }
   return String(v).substring(0, 10);
 }
 
@@ -868,7 +1097,12 @@ function _normDateStrL(v) {
 async function _resyncDraftWageRow(row, batch, perf) {
   const p = _parseBatchPeriod(batch.batchNo, batch.wageMonth);
   const monthForCalc = p ? p.start.substring(0, 7) : batch.wageMonth;
-  const range = p ? { gte: new Date(p.start + 'T00:00:00.000Z'), lt: new Date(new Date(p.end + 'T00:00:00.000Z').getTime() + 86400000) } : null;
+  const range = p
+    ? {
+        gte: new Date(p.start + 'T00:00:00.000Z'),
+        lt: new Date(new Date(p.end + 'T00:00:00.000Z').getTime() + 86400000)
+      }
+    : null;
   const punchP = await punchParamsSvc.getPunchParams();
   const [attMap, punchMap, travelExpMap, loanExpMap, luMap] = await Promise.all([
     _attendanceByStaff(monthForCalc, range),
@@ -877,26 +1111,69 @@ async function _resyncDraftWageRow(row, batch, perf) {
     _loanByStaffMonth(monthForCalc, range),
     _loadUnloadAbsentByStaffMonth(monthForCalc, range)
   ]);
-  const att0 = attMap[perf.id] || { workDays: 0, nightShows: 0, absent: 0, leave: 0, late: 0, lateOver: 0, early: 0, earlyOver: 0, sick: 0, paidLeave: 0 };
+  const att0 = attMap[perf.id] || {
+    workDays: 0,
+    nightShows: 0,
+    absent: 0,
+    leave: 0,
+    late: 0,
+    lateOver: 0,
+    early: 0,
+    earlyOver: 0,
+    sick: 0,
+    paidLeave: 0
+  };
   const ps = punchMap[perf.id];
-  if (ps) { att0.lateFinePunch = ps.lateFine; att0.lateMinutes = ps.lateMinutes; att0.lateShows = ps.lateShows; att0.invalidShows = ps.invalidShows; }
+  if (ps) {
+    att0.lateFinePunch = ps.lateFine;
+    att0.lateMinutes = ps.lateMinutes;
+    att0.lateShows = ps.lateShows;
+    att0.invalidShows = ps.invalidShows;
+  }
   const travelExp = travelExpMap[perf.id] || null;
   const loanExp = loanExpMap[perf.id] || null;
   const luExp = luMap[perf.id] || null;
-  const rule = perf.rankGrade ? await prisma.wageRulesV1.findFirst({ where: { rankGrade: perf.rankGrade, status: 'active' } }) : null;
+  const rule = perf.rankGrade
+    ? await prisma.wageRulesV1.findFirst({ where: { rankGrade: perf.rankGrade, status: 'active' } })
+    : null;
   const settleParams = _sanitizeSettleParams(null);
-  const mode = (row.wageMode && SETTLE_MODES.indexOf(row.wageMode) >= 0) ? row.wageMode : 'daily_pure';
+  const mode = row.wageMode && SETTLE_MODES.indexOf(row.wageMode) >= 0 ? row.wageMode : 'daily_pure';
 
   let data;
   let deltaAllow = 0;
   if (mode === 'daily_pure') {
     // 与 generate 同口径全量重算；orderBreakdown 保留原值（订单归属不因报销/装卸变动）
-    const ob = (() => { try { return row.orderBreakdown ? JSON.parse(row.orderBreakdown) : null; } catch (_) { return null; } })();
+    const ob = (() => {
+      try {
+        return row.orderBreakdown ? JSON.parse(row.orderBreakdown) : null;
+      } catch (_) {
+        return null;
+      }
+    })();
     let showDaysTotal = 0;
-    if (Array.isArray(ob)) ob.forEach(o => { showDaysTotal += o.showDays || 0; });
+    if (Array.isArray(ob)) {
+      ob.forEach(o => {
+        showDaysTotal += o.showDays || 0;
+      });
+    }
     const attForCalc = showDaysTotal > 0 ? Object.assign({}, att0, { workDays: showDaysTotal }) : att0;
-    const periodLabel = p ? (p.start.substring(0, 4) === p.end.substring(0, 4) ? p.start.substring(5) + '~' + p.end.substring(5) : p.start + '~' + p.end) : '';
-    const patch = _calcWageItem(perf, attForCalc, rule, settleParams, punchP, travelExp, loanExp, periodLabel, showDaysTotal > 0, luExp);
+    const periodLabel = p
+      ? p.start.substring(0, 4) === p.end.substring(0, 4)
+        ? p.start.substring(5) + '~' + p.end.substring(5)
+        : p.start + '~' + p.end
+      : '';
+    const patch = _calcWageItem(
+      perf,
+      attForCalc,
+      rule,
+      settleParams,
+      punchP,
+      travelExp,
+      loanExp,
+      periodLabel,
+      showDaysTotal > 0,
+      luExp
+    );
     deltaAllow = _round2(patch.transportAllowance - (Number(row.transportAllowance) || 0));
     data = {
       attendanceDays: patch.attendanceDays,
@@ -913,18 +1190,35 @@ async function _resyncDraftWageRow(row, batch, perf) {
     };
   } else {
     // daily_prorated / monthly：底薪与考勤扣罚维持原值，仅把装卸车缺席扣款并入合计（该模式差旅不并入应发）
-    const note = (() => { try { return row.otherDeductionNote ? JSON.parse(row.otherDeductionNote) : {}; } catch (_) { return {}; } })();
+    const note = (() => {
+      try {
+        return row.otherDeductionNote ? JSON.parse(row.otherDeductionNote) : {};
+      } catch (_) {
+        return {};
+      }
+    })();
     const luAbsent = luExp && luExp.absentCount ? luExp.absentCount : 0;
     const luUnit = _luUnitPrice(perf, luAbsent); // v20261029a 单价未配置时兜底默认30元/次
     const luFine = _round2(luAbsent * luUnit);
-    const dedRaw = _round2((Number(note.leave) || 0) + (Number(note.sick) || 0) + (Number(note.absent) || 0) + (Number(note.late) || 0)
-      + (Number(note.early) || 0) + (Number(note.accident) || 0) + (Number(note.social) || 0) + (Number(note.tax) || 0) + luFine);
+    const dedRaw = _round2(
+      (Number(note.leave) || 0) +
+        (Number(note.sick) || 0) +
+        (Number(note.absent) || 0) +
+        (Number(note.late) || 0) +
+        (Number(note.early) || 0) +
+        (Number(note.accident) || 0) +
+        (Number(note.social) || 0) +
+        (Number(note.tax) || 0) +
+        luFine
+    );
     const gross = Number(row.grossPay) || 0;
     const totalDeduction = _round2(Math.min(dedRaw, gross));
     const unpaid = _round2(Math.max(0, dedRaw - gross));
     const netPay = _round2(gross - totalDeduction);
     let remark = String(row.remark || '').split('；装卸车')[0];
-    if (luFine) remark += `；装卸车缺席${luAbsent}次×¥${luUnit}=¥${luFine}`;
+    if (luFine) {
+      remark += `；装卸车缺席${luAbsent}次×¥${luUnit}=¥${luFine}`;
+    }
     note.loadUnloadDeduction = luFine;
     note.loadUnloadAbsentCount = luAbsent;
     note.loadUnloadUnitPrice = luUnit;
@@ -954,11 +1248,23 @@ async function _resyncDraftWageRow(row, batch, perf) {
   ]);
   try {
     await audit({
-      ctx: _AUDIT_SYS_CTX, module: 'wage', action: 'WAGE_AUTO_SYNC', targetId: row.id,
+      ctx: _AUDIT_SYS_CTX,
+      module: 'wage',
+      action: 'WAGE_AUTO_SYNC',
+      targetId: row.id,
       detail: {
-        performerId: perf.id, performerName: perf.name, batchNo: batch.batchNo, mode,
+        performerId: perf.id,
+        performerName: perf.name,
+        batchNo: batch.batchNo,
+        mode,
         travelTotal: Number(data.transportAllowance) || 0,
-        luDeduction: (() => { try { return Number(JSON.parse(data.otherDeductionNote).loadUnloadDeduction) || 0; } catch (_) { return 0; } })(),
+        luDeduction: (() => {
+          try {
+            return Number(JSON.parse(data.otherDeductionNote).loadUnloadDeduction) || 0;
+          } catch (_) {
+            return 0;
+          }
+        })(),
         netPay: Number(data.netPay) || 0
       }
     });
@@ -970,59 +1276,78 @@ async function _resyncDraftWageRow(row, batch, perf) {
 async function syncDraftWageForPerformer(performerId, dateStr) {
   try {
     const ds = _normDateStrL(dateStr);
-    if (!performerId || !ds || !/^\d{4}-\d{2}-\d{2}$/.test(ds)) return false;
+    if (!performerId || !ds || !/^\d{4}-\d{2}-\d{2}$/.test(ds)) {
+      return false;
+    }
     const month = ds.substring(0, 7);
     const batches = await prisma.wageBatchesV1.findMany({ where: { wageMonth: month, status: 'draft' } });
-    if (!batches.length) return false;
+    if (!batches.length) {
+      return false;
+    }
     const perf = await prisma.performersDbV1.findUnique({
       where: { id: performerId },
       select: { id: true, name: true, staffNo: true, rankGrade: true, dailyRate: true, loadUnloadDeduct: true }
     });
-    if (!perf) return false;
+    if (!perf) {
+      return false;
+    }
     const hits = batches.filter(b => {
       const p = _parseBatchPeriod(b.batchNo, b.wageMonth);
-      const bs = p ? p.start : (b.wageMonth + '-01');
+      const bs = p ? p.start : b.wageMonth + '-01';
       const be = p ? p.end : _monthLastDayStrL(b.wageMonth);
       return bs <= ds && ds <= be;
     });
     let done = false;
     for (const b of hits) {
       const row = await prisma.wageItemsV1.findFirst({ where: { batchId: b.id, performerId } });
-      if (row) { await _resyncDraftWageRow(row, b, perf); done = true; }
+      if (row) {
+        await _resyncDraftWageRow(row, b, perf);
+        done = true;
+      }
     }
     return done;
-  } catch (_) { return false; } // 同步失败不阻塞登记主操作
+  } catch (_) {
+    return false;
+  } // 同步失败不阻塞登记主操作
 }
 
 // 人员装卸车单价（loadUnloadDeduct）变化后调用：同步该人员全部草稿工资条
 async function syncDraftWagesForPerformerAll(performerId) {
   try {
-    if (!performerId) return false;
+    if (!performerId) {
+      return false;
+    }
     const perf = await prisma.performersDbV1.findUnique({
       where: { id: performerId },
       select: { id: true, name: true, staffNo: true, rankGrade: true, dailyRate: true, loadUnloadDeduct: true }
     });
-    if (!perf) return false;
+    if (!perf) {
+      return false;
+    }
     const rows = await prisma.wageItemsV1.findMany({
       where: { performerId, batch: { status: 'draft' } },
       include: { batch: true }
     });
     let done = false;
     for (const row of rows) {
-      if (row.batch) { await _resyncDraftWageRow(row, row.batch, perf); done = true; }
+      if (row.batch) {
+        await _resyncDraftWageRow(row, row.batch, perf);
+        done = true;
+      }
     }
     return done;
-  } catch (_) { return false; }
+  } catch (_) {
+    return false;
+  }
 }
 
-
 const WAGE_DEDUCT_RULES = {
-  LATE_FINE_PER_TIME: 20,       // 迟到/早退30分钟以内：20元/次
-  LATE_OVER_DEDUCT_DAYS: 0.5,   // 迟到/早退超30分钟：按旷工半天，扣当日一半日工资
-  ABSENT_DEDUCT_DAYS: 2,        // 旷工1天：扣两日工资
-  SICK_DEDUCT_RATIO: 1,         // 病假扣回比例：v20261029e 改全额=1（只要请假就不带薪；月结底薪已全额发，病假按折算日薪100%扣回）
-  PERSONAL_LEAVE_MAX_TIMES: 2,  // 每月事假上限：2次
-  PERSONAL_LEAVE_MAX_DAYS: 2    // 每月事假上限：累计2天
+  LATE_FINE_PER_TIME: 20, // 迟到/早退30分钟以内：20元/次
+  LATE_OVER_DEDUCT_DAYS: 0.5, // 迟到/早退超30分钟：按旷工半天，扣当日一半日工资
+  ABSENT_DEDUCT_DAYS: 2, // 旷工1天：扣两日工资
+  SICK_DEDUCT_RATIO: 1, // 病假扣回比例：v20261029e 改全额=1（只要请假就不带薪；月结底薪已全额发，病假按折算日薪100%扣回）
+  PERSONAL_LEAVE_MAX_TIMES: 2, // 每月事假上限：2次
+  PERSONAL_LEAVE_MAX_DAYS: 2 // 每月事假上限：累计2天
 };
 
 // 根据考勤聚合与日工资计算扣罚明细（performers 同步建条复用，保证两处口径一致）
@@ -1051,5 +1376,5 @@ module.exports = {
   _calcSettleWageItem,
   toApi,
   computeAttendancePenalty,
-  WAGE_DEDUCT_RULES,
+  WAGE_DEDUCT_RULES
 };

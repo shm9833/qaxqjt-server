@@ -73,7 +73,9 @@ function normalizeAccount(item, index, base) {
 function mailboxAccounts() {
   const base = singleAccount();
   const raw = String(env.SOFTWARE_IMAP_ACCOUNTS || '').trim();
-  if (!raw) return [base];
+  if (!raw) {
+    return [base];
+  }
 
   let parsed;
   try {
@@ -88,8 +90,12 @@ function mailboxAccounts() {
   const accounts = [];
   list.forEach((item, index) => {
     const account = normalizeAccount(item, index, base);
-    if (!account.enabled) return;
-    if (seen.has(account.id)) account.id = `${account.id}#${index + 1}`;
+    if (!account.enabled) {
+      return;
+    }
+    if (seen.has(account.id)) {
+      account.id = `${account.id}#${index + 1}`;
+    }
     seen.add(account.id);
     accounts.push(account);
   });
@@ -108,8 +114,12 @@ function configuredAccounts() {
 
 /** 按 id / 邮箱地址 / 登录账号查找邮箱 */
 function findAccount(key) {
-  const k = String(key || '').trim().toLowerCase();
-  if (!k) return null;
+  const k = String(key || '')
+    .trim()
+    .toLowerCase();
+  if (!k) {
+    return null;
+  }
   return (
     mailboxAccounts().find(
       a => a.id.toLowerCase() === k || a.mailbox.toLowerCase() === k || a.user.toLowerCase() === k
@@ -123,7 +133,9 @@ function mailboxConfig(account) {
 }
 
 function isImapConfigured(account) {
-  if (account) return isAccountReady(account);
+  if (account) {
+    return isAccountReady(account);
+  }
   return configuredAccounts().length > 0;
 }
 
@@ -174,7 +186,9 @@ function decodeQuotedPrintable(buf) {
 }
 
 function decodeTransfer(buf, encoding) {
-  const enc = String(encoding || '').toLowerCase().trim();
+  const enc = String(encoding || '')
+    .toLowerCase()
+    .trim();
   if (enc === 'base64') {
     const text = buf.toString('ascii').replace(/[\r\n]+/g, '');
     try {
@@ -183,7 +197,9 @@ function decodeTransfer(buf, encoding) {
       return Buffer.alloc(0);
     }
   }
-  if (enc === 'quoted-printable') return decodeQuotedPrintable(buf);
+  if (enc === 'quoted-printable') {
+    return decodeQuotedPrintable(buf);
+  }
   return buf;
 }
 
@@ -223,9 +239,13 @@ function stripHtml(html) {
 
 function splitHeadBody(buf) {
   const crlf = buf.indexOf(Buffer.from('\r\n\r\n'));
-  if (crlf >= 0) return { head: buf.subarray(0, crlf), body: buf.subarray(crlf + 4) };
+  if (crlf >= 0) {
+    return { head: buf.subarray(0, crlf), body: buf.subarray(crlf + 4) };
+  }
   const lf = buf.indexOf(Buffer.from('\n\n'));
-  if (lf >= 0) return { head: buf.subarray(0, lf), body: buf.subarray(lf + 2) };
+  if (lf >= 0) {
+    return { head: buf.subarray(0, lf), body: buf.subarray(lf + 2) };
+  }
   return { head: buf, body: Buffer.alloc(0) };
 }
 
@@ -235,11 +255,16 @@ function parseHeaders(headBuf) {
   const unfolded = text.replace(/\n[ \t]+/g, ' ');
   unfolded.split('\n').forEach(line => {
     const idx = line.indexOf(':');
-    if (idx <= 0) return;
+    if (idx <= 0) {
+      return;
+    }
     const key = line.slice(0, idx).trim().toLowerCase();
     const value = line.slice(idx + 1).trim();
-    if (!headers[key]) headers[key] = value;
-    else headers[key] += `, ${value}`;
+    if (!headers[key]) {
+      headers[key] = value;
+    } else {
+      headers[key] += `, ${value}`;
+    }
   });
   return headers;
 }
@@ -248,13 +273,20 @@ function splitMultipart(bodyBuf, boundary) {
   const delimiter = Buffer.from(`--${boundary}`);
   const parts = [];
   let index = bodyBuf.indexOf(delimiter);
-  if (index < 0) return parts;
+  if (index < 0) {
+    return parts;
+  }
   while (index >= 0) {
     const start = index + delimiter.length;
-    if (bodyBuf.subarray(start, start + 2).toString() === '--') break; // 结束分隔符
+    if (bodyBuf.subarray(start, start + 2).toString() === '--') {
+      break;
+    } // 结束分隔符
     let cursor = start;
-    if (bodyBuf[cursor] === 0x0d) cursor += 2;
-    else if (bodyBuf[cursor] === 0x0a) cursor += 1;
+    if (bodyBuf[cursor] === 0x0d) {
+      cursor += 2;
+    } else if (bodyBuf[cursor] === 0x0a) {
+      cursor += 1;
+    }
     const next = bodyBuf.indexOf(delimiter, cursor);
     if (next < 0) {
       parts.push(bodyBuf.subarray(cursor));
@@ -277,16 +309,23 @@ function extractText(headers, bodyBuf, depth) {
       const { head, body } = splitHeadBody(partBuf);
       const sub = parseHeaders(head);
       const text = extractText(sub, body, (depth || 0) + 1);
-      if (!text) return;
-      if (/^text\/html/i.test(String(sub['content-type'] || ''))) html += `\n${text}`;
-      else plain += `\n${text}`;
+      if (!text) {
+        return;
+      }
+      if (/^text\/html/i.test(String(sub['content-type'] || ''))) {
+        html += `\n${text}`;
+      } else {
+        plain += `\n${text}`;
+      }
     });
     return (plain.trim() || html.trim()).slice(0, MAX_BODY_CHARS);
   }
 
   const decoded = decodeTransfer(bodyBuf, headers['content-transfer-encoding']);
   let text = decodeBytes(decoded, charsetOf(contentType));
-  if (/^text\/html/i.test(contentType)) text = stripHtml(text);
+  if (/^text\/html/i.test(contentType)) {
+    text = stripHtml(text);
+  }
   return text.replace(/\r\n/g, '\n').trim().slice(0, MAX_BODY_CHARS);
 }
 
@@ -298,7 +337,9 @@ function extractMachineCode(text) {
   const candidates = [...(grouped || []), ...(plain || [])];
   for (const raw of candidates) {
     const code = normalizeMachineCode(raw);
-    if (code) return { machineCode: code, raw: raw.trim() };
+    if (code) {
+      return { machineCode: code, raw: raw.trim() };
+    }
   }
   return { machineCode: null, raw: null };
 }
@@ -310,10 +351,14 @@ function normalizeMachineCode(input) {
     .replace(/[^0-9A-Z]/g, '')
     .replace(/[IL]/g, '1')
     .replace(/O/g, '0');
-  if (clean.length !== 32) return null;
+  if (clean.length !== 32) {
+    return null;
+  }
   const alphabet = '0123456789ABCDEFGHJKMNPQRSTVWXYZ';
   for (const ch of clean) {
-    if (!alphabet.includes(ch)) return null;
+    if (!alphabet.includes(ch)) {
+      return null;
+    }
   }
   return clean;
 }
@@ -333,7 +378,9 @@ function extractCustomerNo(text) {
 function extractAddress(value) {
   const text = String(value || '');
   const angle = /<([^>]+)>/.exec(text);
-  if (angle) return angle[1].trim().toLowerCase();
+  if (angle) {
+    return angle[1].trim().toLowerCase();
+  }
   const plain = /([\w.+-]+@[\w-]+\.[\w.-]+)/.exec(text);
   return plain ? plain[1].toLowerCase() : text.trim().toLowerCase();
 }
@@ -368,7 +415,9 @@ function parseMail(rawInput) {
 /* ---------------- 极简 IMAP 客户端（仅支持本场景所需命令） ---------------- */
 
 function quoteImap(value) {
-  return `"${String(value || '').replace(/\\/g, '\\\\').replace(/"/g, '\\"')}"`;
+  return `"${String(value || '')
+    .replace(/\\/g, '\\\\')
+    .replace(/"/g, '\\"')}"`;
 }
 
 class ImapClient {
@@ -418,16 +467,20 @@ class ImapClient {
         this.buffer = this.buffer.subarray(idx + 2);
         return line;
       }
-      if (this.closed) return null;
-      // eslint-disable-next-line no-await-in-loop
+      if (this.closed) {
+        return null;
+      }
+
       await this._waitData();
     }
   }
 
   async _readBytes(n) {
     while (this.buffer.length < n) {
-      if (this.closed) throw new Error('IMAP_CONNECTION_CLOSED');
-      // eslint-disable-next-line no-await-in-loop
+      if (this.closed) {
+        throw new Error('IMAP_CONNECTION_CLOSED');
+      }
+
       await this._waitData();
     }
     const out = this.buffer.subarray(0, n);
@@ -463,7 +516,9 @@ class ImapClient {
       });
     });
     const greeting = await this._readLine();
-    if (!greeting || !/^\*\s+OK/i.test(greeting)) throw new Error('IMAP_GREETING_FAILED');
+    if (!greeting || !/^\*\s+OK/i.test(greeting)) {
+      throw new Error('IMAP_GREETING_FAILED');
+    }
   }
 
   async command(cmd, tag) {
@@ -476,13 +531,14 @@ class ImapClient {
     const lines = [];
     const literals = [];
     for (;;) {
-      // eslint-disable-next-line no-await-in-loop
       const line = await this._readLine();
-      if (line === null) throw new Error('IMAP_CONNECTION_CLOSED');
+      if (line === null) {
+        throw new Error('IMAP_CONNECTION_CLOSED');
+      }
       const literal = /\{(\d+)\}$/.exec(line);
       if (literal) {
         // 该行是带字面量的响应头，真正的邮件正文在紧随其后的 N 字节
-        // eslint-disable-next-line no-await-in-loop
+
         literals.push(await this._readBytes(Number(literal[1])));
         continue;
       }
@@ -514,7 +570,9 @@ class ImapClient {
  */
 async function fetchUnreadMessages({ limit = 20, account = null } = {}) {
   const cfg = account || mailboxAccounts()[0];
-  if (!isAccountReady(cfg)) throw new Error('IMAP_NOT_CONFIGURED');
+  if (!isAccountReady(cfg)) {
+    throw new Error('IMAP_NOT_CONFIGURED');
+  }
 
   const client = new ImapClient(cfg);
   const out = [];
@@ -528,7 +586,9 @@ async function fetchUnreadMessages({ limit = 20, account = null } = {}) {
       /* 兼容不支持 ID 的服务端 */
     }
     const selected = await client.command('SELECT "INBOX"');
-    if (!selected.ok) throw new Error('IMAP_SELECT_FAILED');
+    if (!selected.ok) {
+      throw new Error('IMAP_SELECT_FAILED');
+    }
 
     const search = await client.command('UID SEARCH UNSEEN');
     const searchLine = [...search.lines].reverse().find(l => /^\*\s+SEARCH/i.test(l)) || '';
@@ -542,11 +602,12 @@ async function fetchUnreadMessages({ limit = 20, account = null } = {}) {
       .slice(-Math.max(1, Math.min(limit, 100)));
 
     for (const uid of uids) {
-      // eslint-disable-next-line no-await-in-loop
       const fetched = await client.command(`UID FETCH ${uid} (BODY.PEEK[])`);
-      if (!fetched.ok || !fetched.literals.length) continue;
+      if (!fetched.ok || !fetched.literals.length) {
+        continue;
+      }
       out.push({ uid, raw: fetched.literals[0], mailbox: cfg.mailbox, accountId: cfg.id });
-      // eslint-disable-next-line no-await-in-loop
+
       await client.command(`UID STORE ${uid} +FLAGS (\\Seen)`);
     }
     return out;

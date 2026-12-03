@@ -22,9 +22,15 @@ const list = async ctx => {
       { contactPerson: { contains: kw } }
     ];
   }
-  if (ctx.query.customerType) where.customerType = ctx.query.customerType;
-  if (ctx.query.level) where.level = ctx.query.level;
-  if (ctx.query.status) where.status = ctx.query.status;
+  if (ctx.query.customerType) {
+    where.customerType = ctx.query.customerType;
+  }
+  if (ctx.query.level) {
+    where.level = ctx.query.level;
+  }
+  if (ctx.query.status) {
+    where.status = ctx.query.status;
+  }
   const [rows, total] = await Promise.all([
     prisma.customersV1.findMany({
       where,
@@ -103,7 +109,9 @@ const detail = async ctx => {
       orders: { orderBy: { createdAt: 'desc' }, take: 10 }
     }
   });
-  if (!row) throw new BusinessError('NOT_FOUND', '客户不存在');
+  if (!row) {
+    throw new BusinessError('NOT_FOUND', '客户不存在');
+  }
   return success(ctx, row);
 };
 
@@ -130,9 +138,13 @@ const update = async ctx => {
     'status',
     'firstContactDate'
   ].forEach(k => {
-    if (b[k] !== undefined) patch[k] = b[k];
+    if (b[k] !== undefined) {
+      patch[k] = b[k];
+    }
   });
-  if (patch.firstContactDate) patch.firstContactDate = new Date(patch.firstContactDate);
+  if (patch.firstContactDate) {
+    patch.firstContactDate = new Date(patch.firstContactDate);
+  }
   patch.updatedAt = new Date();
   patch.ts = BigInt(nowMs());
   const row = await prisma.customersV1.update({ where: { id: ctx.params.id }, data: patch });

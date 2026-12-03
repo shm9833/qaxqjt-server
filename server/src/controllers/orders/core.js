@@ -21,7 +21,17 @@ const notify = require('../../services/notify');
 const realtime = require('../../services/realtime');
 const { syncOrderPayments } = require('../../services/order-payment-sync');
 const retention = require('../../services/data-retention');
-const { _normalizeAmounts, _mapOrderItems, _genOrderNo, _syncOrderSchedules, _checkFlow, MONEY_FIELDS, _syncDispatchToCastSheet, round2, _cnStamp } = require('./helpers');
+const {
+  _normalizeAmounts,
+  _mapOrderItems,
+  _genOrderNo,
+  _syncOrderSchedules,
+  _checkFlow,
+  MONEY_FIELDS,
+  _syncDispatchToCastSheet,
+  round2,
+  _cnStamp
+} = require('./helpers');
 const { detail } = require('./independent');
 
 const create = async ctx => {
@@ -118,19 +128,25 @@ const create = async ctx => {
   return created(ctx, result);
 };
 
-
 const update = async ctx => {
   const id = ctx.params.id;
   const b = ctx.request.body;
   const old = await prisma.order.findUnique({ where: { id } });
-  if (!old) throw new BusinessError('NOT_FOUND', '订单不存在');
-  if (b.status && b.status !== old.status) _checkFlow(old.status, b.status);
+  if (!old) {
+    throw new BusinessError('NOT_FOUND', '订单不存在');
+  }
+  if (b.status && b.status !== old.status) {
+    _checkFlow(old.status, b.status);
+  }
 
   // v20261003 P2-4：cancelled/refunded 终态禁止变更金额/明细（否则可给已取消订单生成新收款凭证）
   if (['cancelled', 'refunded'].includes(old.status)) {
     const moneyChanged = MONEY_FIELDS.some(k => b[k] != null) || Array.isArray(b.items);
     if (moneyChanged) {
-      throw new BusinessError('CONFLICT', `订单已处于「${old.status}」终态，禁止变更金额/明细；确需调整请财务红冲后重建`);
+      throw new BusinessError(
+        'CONFLICT',
+        `订单已处于「${old.status}」终态，禁止变更金额/明细；确需调整请财务红冲后重建`
+      );
     }
   }
 
@@ -153,16 +169,24 @@ const update = async ctx => {
     'internalRemark',
     'cancellationReason'
   ].forEach(k => {
-    if (b[k] !== undefined) patch[k] = b[k];
+    if (b[k] !== undefined) {
+      patch[k] = b[k];
+    }
   });
   if (moneyTouched) {
     MONEY_FIELDS.forEach(k => {
-      if (amt[k] != null) patch[k] = amt[k];
+      if (amt[k] != null) {
+        patch[k] = amt[k];
+      }
     });
   }
-  if (b.performanceCount != null) patch.performanceCount = Number(b.performanceCount);
+  if (b.performanceCount != null) {
+    patch.performanceCount = Number(b.performanceCount);
+  }
   ['orderDate', 'performanceStartDate', 'performanceEndDate'].forEach(k => {
-    if (b[k]) patch[k] = new Date(b[k]);
+    if (b[k]) {
+      patch[k] = new Date(b[k]);
+    }
   });
 
   // 状态相关时间戳
@@ -172,7 +196,9 @@ const update = async ctx => {
       patch.cancelledDate = new Date();
       patch.cancelledBy = ctx.state.user?.realName || ctx.state.user?.sub || 'system';
     }
-    if (b.status === 'completed') patch.completedDate = new Date();
+    if (b.status === 'completed') {
+      patch.completedDate = new Date();
+    }
   }
   patch.updatedAt = new Date();
   patch.ts = BigInt(nowMs());
@@ -194,19 +220,28 @@ const update = async ctx => {
   await _syncDispatchToCastSheet(row);
 
   // 订单收款 → 收付款流水 + 台账收入凭证（paidAmount 增量自动补差；幂等，失败隔离）
-  if (moneyTouched) await _syncPaymentLedger(row, ctx);
+  if (moneyTouched) {
+    await _syncPaymentLedger(row, ctx);
+  }
 
   realtime.bumpMany(['booking', 'schedule'], { action: 'order_update', id });
 
-  await audit({ ctx, module: 'order', action: 'ORDER_UPDATE', targetId: id, detail: { from: old.status, to: patch.status || old.status } });
+  await audit({
+    ctx,
+    module: 'order',
+    action: 'ORDER_UPDATE',
+    targetId: id,
+    detail: { from: old.status, to: patch.status || old.status }
+  });
   return success(ctx, row);
 };
-
 
 const remove = async ctx => {
   const id = ctx.params.id;
   const old = await prisma.order.findUnique({ where: { id } });
-  if (!old) throw new BusinessError('NOT_FOUND', '订单不存在');
+  if (!old) {
+    throw new BusinessError('NOT_FOUND', '订单不存在');
+  }
   if (!['draft', 'cancelled'].includes(old.status)) {
     throw new BusinessError('CONFLICT', '仅草稿/已取消订单允许删除');
   }
@@ -259,17 +294,25 @@ const remove = async ctx => {
 const transition = async ctx => {
   const id = ctx.params.id;
   const { to, reason } = ctx.request.body;
-  if (!to) throw new BusinessError('VALIDATION_ERROR', 'to 必填');
+  if (!to) {
+    throw new BusinessError('VALIDATION_ERROR', 'to 必填');
+  }
   const old = await prisma.order.findUnique({ where: { id } });
-  if (!old) throw new BusinessError('NOT_FOUND', '订单不存在');
+  if (!old) {
+    throw new BusinessError('NOT_FOUND', '订单不存在');
+  }
   _checkFlow(old.status, to);
   const patch = { status: to, updatedAt: new Date(), ts: BigInt(nowMs()) };
   if (to === 'cancelled') {
     patch.cancelledDate = new Date();
     patch.cancelledBy = ctx.state.user?.realName || ctx.state.user?.sub || 'system';
-    if (reason) patch.cancellationReason = reason;
+    if (reason) {
+      patch.cancellationReason = reason;
+    }
   }
-  if (to === 'completed') patch.completedDate = new Date();
+  if (to === 'completed') {
+    patch.completedDate = new Date();
+  }
   const row = await prisma.order.update({ where: { id }, data: patch });
   // 作废即归档：默认视图立即隐藏，保留期后由清理任务物理删除（有资金流水则只归档）
   if (to === 'cancelled' || to === 'expired') {
@@ -285,7 +328,12 @@ const transition = async ctx => {
         data: {
           id: idByCtx('refund', 12, nanoid),
           orderId: id,
-          refundNo: 'RF' + _cnStamp() + nanoid(5).toUpperCase().replace(/[^0-9A-Z]/g, '0'),
+          refundNo:
+            'RF' +
+            _cnStamp() +
+            nanoid(5)
+              .toUpperCase()
+              .replace(/[^0-9A-Z]/g, '0'),
           refundDate: new Date(),
           refundChannel: 'transfer',
           amount: refundAmt,
@@ -300,7 +348,13 @@ const transition = async ctx => {
   // 取消/完成订单时同步排期状态
   await _syncOrderSchedules(row);
   realtime.bumpMany(['booking', 'schedule'], { action: 'order_transition', id, status: to });
-  await audit({ ctx, module: 'order', action: 'ORDER_TRANSITION', targetId: id, detail: { from: old.status, to, reason: reason || null } });
+  await audit({
+    ctx,
+    module: 'order',
+    action: 'ORDER_TRANSITION',
+    targetId: id,
+    detail: { from: old.status, to, reason: reason || null }
+  });
   // 订单取消站内消息（模板缺失时 notify 内部跳过并 warn，不影响主流程）
   if (to === 'cancelled' && old.customerId) {
     try {
@@ -331,14 +385,20 @@ const registerPayment = async ctx => {
   const id = ctx.params.id;
   const b = ctx.request.body || {};
   const old = await prisma.order.findUnique({ where: { id } });
-  if (!old) throw new BusinessError('NOT_FOUND', '订单不存在');
+  if (!old) {
+    throw new BusinessError('NOT_FOUND', '订单不存在');
+  }
   if (['cancelled', 'refunded'].includes(old.status)) {
     throw new BusinessError('CONFLICT', '订单已取消/退款，不能登记收款');
   }
 
   const amount = round2(Number(b.amount));
-  if (!Number.isFinite(amount) || amount <= 0) throw new BusinessError('VALIDATION_ERROR', '收款金额必须大于 0');
-  const payChannel = ['cash', 'transfer', 'wechat', 'alipay', 'cheque'].includes(b.payChannel) ? b.payChannel : 'transfer';
+  if (!Number.isFinite(amount) || amount <= 0) {
+    throw new BusinessError('VALIDATION_ERROR', '收款金额必须大于 0');
+  }
+  const payChannel = ['cash', 'transfer', 'wechat', 'alipay', 'cheque'].includes(b.payChannel)
+    ? b.payChannel
+    : 'transfer';
   const payDate = b.payDate ? new Date(b.payDate) : new Date();
   const remark = b.remark || null;
 
@@ -355,8 +415,12 @@ const registerPayment = async ctx => {
     targetStatus = finalAmt > 0 && newPaid + 0.001 >= finalAmt ? 'paid' : 'partial_paid';
   }
   const path = [];
-  if (old.status === 'draft') path.push('confirmed');
-  if (targetStatus && targetStatus !== old.status) path.push(targetStatus);
+  if (old.status === 'draft') {
+    path.push('confirmed');
+  }
+  if (targetStatus && targetStatus !== old.status) {
+    path.push(targetStatus);
+  }
   let stCur = old.status;
   for (const t of path) {
     _checkFlow(stCur, t);
@@ -365,8 +429,18 @@ const registerPayment = async ctx => {
 
   const now = new Date();
   const stamp = _cnStamp();
-  const payNo = 'PAY' + stamp + nanoid(6).toUpperCase().replace(/[^0-9A-Z]/g, '0');
-  const voucherNo = 'LSR' + stamp + nanoid(4).toUpperCase().replace(/[^0-9A-Z]/g, '0');
+  const payNo =
+    'PAY' +
+    stamp +
+    nanoid(6)
+      .toUpperCase()
+      .replace(/[^0-9A-Z]/g, '0');
+  const voucherNo =
+    'LSR' +
+    stamp +
+    nanoid(4)
+      .toUpperCase()
+      .replace(/[^0-9A-Z]/g, '0');
   const customerName = old.customerName || '';
   const summary = '订单收款（' + old.orderNo + '）' + (customerName ? ' - ' + customerName : '');
   const actor = ctx.state.user?.sub || 'system';
@@ -415,7 +489,9 @@ const registerPayment = async ctx => {
       }
     });
     const orderPatch = { paidAmount: newPaid, updatedAt: new Date(), ts: BigInt(nowMs()) };
-    if (path.length) orderPatch.status = path[path.length - 1];
+    if (path.length) {
+      orderPatch.status = path[path.length - 1];
+    }
     await tx.order.update({ where: { id }, data: orderPatch });
   });
 
@@ -439,10 +515,11 @@ const registerPayment = async ctx => {
   return created(ctx, result);
 };
 
-
 const _syncPaymentLedger = async (row, ctx) => {
   try {
-    if (!row || Number(row.paidAmount || 0) <= 0) return null;
+    if (!row || Number(row.paidAmount || 0) <= 0) {
+      return null;
+    }
     const r = await syncOrderPayments(row, { actor: ctx.state.user?.sub || 'system' });
     if (r && r.synced === 1 && r.ledger) {
       await audit({
@@ -477,5 +554,5 @@ module.exports = {
   remove,
   transition,
   registerPayment,
-  _syncPaymentLedger,
+  _syncPaymentLedger
 };

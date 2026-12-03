@@ -24,5 +24,5 @@ module.exports = {
   _punchLateStatsByStaff: helpers._punchLateStatsByStaff,
   _travelExpenseByStaffMonth: helpers._travelExpenseByStaffMonth,
   _parseBatchPeriod: helpers._parseBatchPeriod,
-  WAGE_DEDUCT_RULES: helpers.WAGE_DEDUCT_RULES,
+  WAGE_DEDUCT_RULES: helpers.WAGE_DEDUCT_RULES
 };

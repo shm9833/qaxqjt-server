@@ -31,11 +31,19 @@ const { toApi, _batchToApi, _ruleToApi } = require('./helpers');
 const list = async ctx => {
   const { skip, take, page, pageSize } = parsePage(ctx.query);
   const where = {};
-  if (ctx.query.batchId) where.batchId = ctx.query.batchId;
-  if (ctx.query.performerId) where.performerId = ctx.query.performerId;
-  if (ctx.query.staffNo) where.staffNo = ctx.query.staffNo;
+  if (ctx.query.batchId) {
+    where.batchId = ctx.query.batchId;
+  }
+  if (ctx.query.performerId) {
+    where.performerId = ctx.query.performerId;
+  }
+  if (ctx.query.staffNo) {
+    where.staffNo = ctx.query.staffNo;
+  }
   const kw = (ctx.query.keyword || '').trim();
-  if (kw) where.performerName = { contains: kw };
+  if (kw) {
+    where.performerName = { contains: kw };
+  }
   if (ctx.query.month) {
     const batches = await prisma.wageBatchesV1.findMany({
       where: { wageMonth: ctx.query.month },
@@ -45,31 +53,43 @@ const list = async ctx => {
   }
   const [rows, total] = await Promise.all([
     prisma.wageItemsV1.findMany({
-      where, skip, take,
+      where,
+      skip,
+      take,
       orderBy: { createdAt: 'desc' },
       include: { batch: true }
     }),
     prisma.wageItemsV1.count({ where })
   ]);
-  return pagedSuccess(ctx, rows.map(r => toApi(r, r.batch)), total, page, pageSize);
+  return pagedSuccess(
+    ctx,
+    rows.map(r => toApi(r, r.batch)),
+    total,
+    page,
+    pageSize
+  );
 };
-
 
 const detail = async ctx => {
   const row = await prisma.wageItemsV1.findUnique({
     where: { id: ctx.params.id },
     include: { batch: true }
   });
-  if (!row) throw new BusinessError('NOT_FOUND', '工资条不存在');
+  if (!row) {
+    throw new BusinessError('NOT_FOUND', '工资条不存在');
+  }
   return success(ctx, toApi(row, row.batch));
 };
-
 
 const batchList = async ctx => {
   const { skip, take, page, pageSize } = parsePage(ctx.query);
   const where = {};
-  if (ctx.query.month) where.wageMonth = ctx.query.month;
-  if (ctx.query.status) where.status = ctx.query.status;
+  if (ctx.query.month) {
+    where.wageMonth = ctx.query.month;
+  }
+  if (ctx.query.status) {
+    where.status = ctx.query.status;
+  }
   const [rows, total] = await Promise.all([
     prisma.wageBatchesV1.findMany({ where, skip, take, orderBy: { createdAt: 'desc' } }),
     prisma.wageBatchesV1.count({ where })
@@ -77,11 +97,12 @@ const batchList = async ctx => {
   return pagedSuccess(ctx, rows.map(_batchToApi), total, page, pageSize);
 };
 
-
 const rulesList = async ctx => {
   const { skip, take, page, pageSize } = parsePage(ctx.query);
   const where = {};
-  if (ctx.query.status) where.status = ctx.query.status;
+  if (ctx.query.status) {
+    where.status = ctx.query.status;
+  }
   const [rows, total] = await Promise.all([
     prisma.wageRulesV1.findMany({ where, skip, take, orderBy: { rankGrade: 'asc' } }),
     prisma.wageRulesV1.count({ where })
@@ -89,18 +110,18 @@ const rulesList = async ctx => {
   return pagedSuccess(ctx, rows.map(_ruleToApi), total, page, pageSize);
 };
 
-
 const rulesDetail = async ctx => {
   const row = await prisma.wageRulesV1.findUnique({ where: { rankGrade: ctx.params.rankGrade } });
-  if (!row) throw new BusinessError('NOT_FOUND', '工资规则不存在');
+  if (!row) {
+    throw new BusinessError('NOT_FOUND', '工资规则不存在');
+  }
   return success(ctx, _ruleToApi(row));
 };
-
 
 module.exports = {
   list,
   detail,
   batchList,
   rulesList,
-  rulesDetail,
+  rulesDetail
 };

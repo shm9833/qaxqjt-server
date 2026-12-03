@@ -26,9 +26,13 @@ const publicMap = async ctx => {
   const map = {};
   let latest = 0;
   rows.forEach(r => {
-    if (r.value) map[r.key] = r.value;
+    if (r.value) {
+      map[r.key] = r.value;
+    }
     const t = r.updatedAt ? new Date(r.updatedAt).getTime() : 0;
-    if (t > latest) latest = t;
+    if (t > latest) {
+      latest = t;
+    }
   });
   return success(ctx, { map, updatedAt: latest });
 };
@@ -39,27 +43,36 @@ const list = async ctx => {
     where: { group: GROUP },
     orderBy: { key: 'asc' }
   });
-  return success(ctx, rows.map(r => ({
-    key: r.key,
-    value: r.value || '',
-    description: r.description || '',
-    updatedAt: r.updatedAt ? new Date(r.updatedAt).toISOString() : '',
-    updatedBy: r.updatedBy || ''
-  })));
+  return success(
+    ctx,
+    rows.map(r => ({
+      key: r.key,
+      value: r.value || '',
+      description: r.description || '',
+      updatedAt: r.updatedAt ? new Date(r.updatedAt).toISOString() : '',
+      updatedBy: r.updatedBy || ''
+    }))
+  );
 };
 
 // 投放/更新：PUT /v1/site-assets/:key  body { value, description }
 // value 为空串表示恢复默认（保留记录便于审计）
 const upsert = async ctx => {
   const key = String(ctx.params.key || '').trim();
-  if (!KEY_RE.test(key)) throw new BusinessError('VALIDATION_ERROR', 'key 格式不合法（须以 site. 开头）');
+  if (!KEY_RE.test(key)) {
+    throw new BusinessError('VALIDATION_ERROR', 'key 格式不合法（须以 site. 开头）');
+  }
   const b = ctx.request.body || {};
-  if (b.value === undefined) throw new BusinessError('VALIDATION_ERROR', 'value 必填（空串=恢复默认）');
+  if (b.value === undefined) {
+    throw new BusinessError('VALIDATION_ERROR', 'value 必填（空串=恢复默认）');
+  }
   const value = String(b.value || '').trim();
   // site.text.* / site.contact.* 为纯文本配置位，其余 key 仍要求图片 URL
   const isTextKey = key.indexOf('site.text.') === 0 || key.indexOf('site.contact.') === 0;
   if (isTextKey) {
-    if (value.length > 10000) throw new BusinessError('VALIDATION_ERROR', '文本值不能超过 10000 字');
+    if (value.length > 10000) {
+      throw new BusinessError('VALIDATION_ERROR', '文本值不能超过 10000 字');
+    }
   } else if (value && !/^(https?:\/\/|\/|data:image\/)/i.test(value)) {
     throw new BusinessError('VALIDATION_ERROR', 'value 必须是图片 URL');
   }
@@ -83,9 +96,21 @@ const upsert = async ctx => {
       updatedBy: username
     }
   });
-  try { await audit({ ctx, module: 'setting', action: 'SITE_ASSET_UPSERT', targetId: row.id, detail: { key, hasValue: !!value } }); } catch (_) {}
+  try {
+    await audit({
+      ctx,
+      module: 'setting',
+      action: 'SITE_ASSET_UPSERT',
+      targetId: row.id,
+      detail: { key, hasValue: !!value }
+    });
+  } catch (_) {}
   realtime.bump('content', { key });
-  return success(ctx, { key: row.key, value: row.value, updatedAt: row.updatedAt ? new Date(row.updatedAt).toISOString() : '' });
+  return success(ctx, {
+    key: row.key,
+    value: row.value,
+    updatedAt: row.updatedAt ? new Date(row.updatedAt).toISOString() : ''
+  });
 };
 
 module.exports = { publicMap, list, upsert };

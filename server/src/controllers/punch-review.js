@@ -36,7 +36,9 @@ const list = async ctx => {
     prisma.performersDbV1.findMany({ select: { id: true, name: true, staffNo: true } })
   ]);
   const pmap = {};
-  performerMap.forEach(p => { pmap[p.id] = p; });
+  performerMap.forEach(p => {
+    pmap[p.id] = p;
+  });
   const P = await punchParams.getPunchParams();
   const items = rows.map(r => {
     const p = pmap[r.performerId] || {};
@@ -63,11 +65,17 @@ const list = async ctx => {
 const review = async ctx => {
   const action = ctx.request.body.action;
   const note = (ctx.request.body.note || '').toString().slice(0, 200);
-  if (['voided', 'normal', 'late'].indexOf(action) < 0) { throw new BusinessError('VALIDATION_ERROR', 'action 必须为 voided/normal/late'); }
+  if (['voided', 'normal', 'late'].indexOf(action) < 0) {
+    throw new BusinessError('VALIDATION_ERROR', 'action 必须为 voided/normal/late');
+  }
 
   const rec = await prisma.employeePunchV1.findUnique({ where: { id: ctx.params.id } });
-  if (!rec) { throw new BusinessError('NOT_FOUND', '打卡记录不存在'); }
-  if (rec.status !== 'pending_review') { throw new BusinessError('CONFLICT', `该记录状态为 ${rec.status}，仅 pending_review 可复核`); }
+  if (!rec) {
+    throw new BusinessError('NOT_FOUND', '打卡记录不存在');
+  }
+  if (rec.status !== 'pending_review') {
+    throw new BusinessError('CONFLICT', `该记录状态为 ${rec.status}，仅 pending_review 可复核`);
+  }
 
   const P = await punchParams.getPunchParams();
   const mins = punchParams.cnMinutesFromUtcDate(rec.punchTime);
@@ -93,7 +101,12 @@ const review = async ctx => {
     const st = r.status === 'late_invalid' ? 'late_invalid' : 'late';
     const updated = await prisma.employeePunchV1.update({
       where: { id: rec.id },
-      data: { status: st, remark: ((rec.remark || '') + ' ' + stamp).trim() + `（复核确认迟到${r.lateMinutes}分钟罚${r.fine}元${r.invalid ? '·本场失效' : ''}）` }
+      data: {
+        status: st,
+        remark:
+          ((rec.remark || '') + ' ' + stamp).trim() +
+          `（复核确认迟到${r.lateMinutes}分钟罚${r.fine}元${r.invalid ? '·本场失效' : ''}）`
+      }
     });
     result = { status: st, lateMinutes: r.lateMinutes, lateFine: r.fine, deleted: false, remark: updated.remark };
   }
@@ -120,7 +133,9 @@ const review = async ctx => {
         })
       }
     });
-  } catch (e) { logger.warn('[punch-review] audit log failed: ' + e.message); }
+  } catch (e) {
+    logger.warn('[punch-review] audit log failed: ' + e.message);
+  }
 
   ctx.body = { code: 0, message: 'ok', data: Object.assign({ id: rec.id }, result) };
 };

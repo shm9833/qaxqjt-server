@@ -60,15 +60,56 @@ const schema = joi
     /* ===== 客户自助下单：下单 → 微信支付 Native → 回调确认 → 自动发码 → 自动邮件 ===== */
     SOFTWARE_SELF_ORDER_ENABLED: joi.boolean().default(true).description('自助下单总开关'),
     SOFTWARE_SELF_ORDER_WORKER_ENABLED: joi.boolean().default(true).description('支付查单 / 发码发信重试后台任务开关'),
-    SOFTWARE_SELF_ORDER_SCAN_INTERVAL_MS: joi.number().integer().min(10000).default(30000).description('后台扫描间隔（毫秒）'),
-    SOFTWARE_SELF_ORDER_MAX_RETRY: joi.number().integer().min(1).max(20).default(5).description('发码/发信最大重试次数'),
-    SOFTWARE_SELF_ORDER_EXPIRE_MIN: joi.number().integer().min(5).max(1440).default(120).description('待支付订单有效期（分钟）'),
-    SOFTWARE_SELF_ORDER_QR_URL: joi.string().allow('').default('').description('官方静态收款码图片地址（微信支付未启用时的回退展示）'),
+    SOFTWARE_SELF_ORDER_SCAN_INTERVAL_MS: joi
+      .number()
+      .integer()
+      .min(10000)
+      .default(30000)
+      .description('后台扫描间隔（毫秒）'),
+    SOFTWARE_SELF_ORDER_MAX_RETRY: joi
+      .number()
+      .integer()
+      .min(1)
+      .max(20)
+      .default(5)
+      .description('发码/发信最大重试次数'),
+    SOFTWARE_SELF_ORDER_EXPIRE_MIN: joi
+      .number()
+      .integer()
+      .min(5)
+      .max(1440)
+      .default(120)
+      .description('待支付订单有效期（分钟）'),
+    SOFTWARE_SELF_ORDER_QR_URL: joi
+      .string()
+      .allow('')
+      .default('')
+      .description('官方静态收款码图片地址（微信支付未启用时的回退展示）'),
     SOFTWARE_SELF_ORDER_PRICE_BASIC_FEN: joi.number().integer().min(1).default(198000).description('基础版价格（分）'),
-    SOFTWARE_SELF_ORDER_PRICE_STANDARD_FEN: joi.number().integer().min(1).default(298000).description('标准版价格（分）'),
-    SOFTWARE_SELF_ORDER_PRICE_FLAGSHIP_FEN: joi.number().integer().min(1).default(498000).description('旗舰版价格（分）'),
-    SOFTWARE_SELF_ORDER_DEFAULT_DAYS: joi.number().integer().min(0).max(36500).default(365).description('授权默认有效天数（0=永久）'),
-    QAXQJT_SUPPLIER_PHONE: joi.string().allow('').default('0938-0000000').description('供应商客服电话（邮件与页面展示）'),
+    SOFTWARE_SELF_ORDER_PRICE_STANDARD_FEN: joi
+      .number()
+      .integer()
+      .min(1)
+      .default(298000)
+      .description('标准版价格（分）'),
+    SOFTWARE_SELF_ORDER_PRICE_FLAGSHIP_FEN: joi
+      .number()
+      .integer()
+      .min(1)
+      .default(498000)
+      .description('旗舰版价格（分）'),
+    SOFTWARE_SELF_ORDER_DEFAULT_DAYS: joi
+      .number()
+      .integer()
+      .min(0)
+      .max(36500)
+      .default(365)
+      .description('授权默认有效天数（0=永久）'),
+    QAXQJT_SUPPLIER_PHONE: joi
+      .string()
+      .allow('')
+      .default('0938-0000000')
+      .description('供应商客服电话（邮件与页面展示）'),
     SOFTWARE_ALERT_WEBHOOK: joi.string().allow('').default('').description('失败告警 Webhook 地址（JSON POST）'),
 
     /* ===== 软件授权邮件发信（SMTP），缺省回退 SOFTWARE_IMAP_* / SOFTWARE_MAILBOX ===== */
@@ -76,7 +117,11 @@ const schema = joi
     SOFTWARE_SMTP_PORT: joi.number().integer().min(1).max(65535).default(465),
     SOFTWARE_SMTP_SECURE: joi.boolean().default(true),
     SOFTWARE_SMTP_USER: joi.string().allow('').default('').description('SMTP 登录账号（缺省回退 SOFTWARE_IMAP_USER）'),
-    SOFTWARE_SMTP_PASSWORD: joi.string().allow('').default('').description('SMTP 客户端授权码（缺省回退 SOFTWARE_IMAP_PASSWORD）'),
+    SOFTWARE_SMTP_PASSWORD: joi
+      .string()
+      .allow('')
+      .default('')
+      .description('SMTP 客户端授权码（缺省回退 SOFTWARE_IMAP_PASSWORD）'),
     SOFTWARE_SMTP_FROM: joi.string().allow('').default('').description('发件人（缺省回退 SOFTWARE_MAILBOX）'),
 
     /* ===== 微信支付 APIv3（Native 扫码）===== */
@@ -97,8 +142,17 @@ const schema = joi
     TICKET_QR_SECRET: joi.string().allow('').default('').description('电子票二维码签名密钥（缺省回退 JWT_SECRET）'),
 
     /* ===== 小程序订阅消息（模板 ID 走 registry 配置项，不在此处）===== */
-    WX_SUBSCRIBE_API_BASE: joi.string().default('https://api.weixin.qq.com').description('订阅消息接口域名（本地联调可指向 mock）'),
-    WX_SUBSCRIBE_REMINDER_LEAD_MIN: joi.number().integer().min(5).max(1440).default(120).description('开演前多少分钟发送提醒')
+    WX_SUBSCRIBE_API_BASE: joi
+      .string()
+      .default('https://api.weixin.qq.com')
+      .description('订阅消息接口域名（本地联调可指向 mock）'),
+    WX_SUBSCRIBE_REMINDER_LEAD_MIN: joi
+      .number()
+      .integer()
+      .min(5)
+      .max(1440)
+      .default(120)
+      .description('开演前多少分钟发送提醒')
   })
   .unknown()
   .required();
@@ -107,7 +161,7 @@ const { value: env, error } = schema.validate({ ...process.env, CORS_ORIGINS: CO
 
 if (error) {
   // 不抛 fatal 让 /healthz 仍可用，但必须打印红警
-  // eslint-disable-next-line no-console
+
   console.error(
     '[CONFIG FATAL] .env 配置校验失败（按 .env.example 补齐必填）：\n' +
       error.details.map(d => `  · ${d.message}`).join('\n')

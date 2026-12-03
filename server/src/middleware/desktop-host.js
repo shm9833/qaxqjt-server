@@ -76,7 +76,15 @@ function createSnapshotAdapter() {
     async write(value) {
       await prisma.setting.upsert({
         where: { key: KEY },
-        create: { id: 'set_license_snapshot', key: KEY, value, group: 'license', description: '授权快照（自动生成）', isPublic: false, ts: BigInt(Date.now()) },
+        create: {
+          id: 'set_license_snapshot',
+          key: KEY,
+          value,
+          group: 'license',
+          description: '授权快照（自动生成）',
+          isPublic: false,
+          ts: BigInt(Date.now())
+        },
         update: { value }
       });
     }
@@ -94,17 +102,23 @@ function module_() {
   };
 
   function ensureStore() {
-    if (state.store) return state.store;
+    if (state.store) {
+      return state.store;
+    }
     const dataDir = process.env.QAXQJT_DATA_DIR;
     const installSalt = process.env.QAXQJT_INSTALL_SALT;
-    if (!dataDir || !installSalt) throw new Error('桌面模式缺少 QAXQJT_DATA_DIR / QAXQJT_INSTALL_SALT');
+    if (!dataDir || !installSalt) {
+      throw new Error('桌面模式缺少 QAXQJT_DATA_DIR / QAXQJT_INSTALL_SALT');
+    }
     state.store = new LicenseStore({ dataDir, installSalt, snapshot: createSnapshotAdapter() });
     return state.store;
   }
 
   async function getStatus(force) {
     const now = Date.now();
-    if (!force && state.cached && now - state.cachedAt < CACHE_TTL_MS) return state.cached;
+    if (!force && state.cached && now - state.cachedAt < CACHE_TTL_MS) {
+      return state.cached;
+    }
     const result = await ensureStore().evaluate(now);
     const plain = {
       state: result.state,
@@ -144,20 +158,26 @@ function module_() {
 
   function deriveShortName(full) {
     const trimmed = String(full || '').trim();
-    if (!trimmed) return BRAND_DEFAULT_SHORT;
+    if (!trimmed) {
+      return BRAND_DEFAULT_SHORT;
+    }
     const short = trimmed.replace(/(文化演出)?(有限责任公司|有限公司)$/, '').trim();
     return short || trimmed;
   }
 
   async function getBrand() {
     const now = Date.now();
-    if (state.brand && now - state.brandAt < BRAND_CACHE_TTL_MS) return state.brand;
+    if (state.brand && now - state.brandAt < BRAND_CACHE_TTL_MS) {
+      return state.brand;
+    }
     let full = BRAND_DEFAULT_FULL;
     try {
       const prisma = require('../utils/prisma');
       const row = await prisma.setting.findUnique({ where: { key: BRAND_SETTING_KEY } });
       const v = row && typeof row.value === 'string' ? row.value.trim() : '';
-      if (v) full = v;
+      if (v) {
+        full = v;
+      }
     } catch (_) {
       /* 读取失败时沿用默认品牌 */
     }
@@ -172,7 +192,9 @@ function module_() {
   }
 
   function applyBrand(text, brand) {
-    if (brand.full === BRAND_DEFAULT_FULL && brand.short === BRAND_DEFAULT_SHORT) return text;
+    if (brand.full === BRAND_DEFAULT_FULL && brand.short === BRAND_DEFAULT_SHORT) {
+      return text;
+    }
     let out = text.split(BRAND_DEFAULT_FULL).join(brand.full);
     out = out.split(BRAND_DEFAULT_SHORT).join(brand.short);
     return out;
@@ -187,8 +209,11 @@ function module_() {
       `<script>window.__QAXQJT_DESKTOP__=true;window.__QAXQJT_BRAND__=${JSON.stringify(brand.full)};` +
       `window.__QAXQJT_BRAND_SHORT__=${JSON.stringify(brand.short)};</script>`;
     let out = html;
-    if (out.includes('</head>')) out = out.replace('</head>', `${boot}</head>`);
-    else out = boot + out;
+    if (out.includes('</head>')) {
+      out = out.replace('</head>', `${boot}</head>`);
+    } else {
+      out = boot + out;
+    }
 
     if (isAdminPage && out.includes('</body>') && !out.includes('qaxqjt-brand-entry')) {
       const entry =
@@ -202,24 +227,36 @@ function module_() {
   }
 
   async function serveStatic(ctx, root) {
-    if (!READ_METHODS.includes(ctx.method)) return false;
+    if (!READ_METHODS.includes(ctx.method)) {
+      return false;
+    }
     let rel = decodeURIComponent(ctx.path);
     if (rel.includes('\0')) {
       json(ctx, 400, { ok: false, error: 'BAD_REQUEST', message: '非法路径' });
       return true;
     }
-    if (rel === '/' || rel === '') rel = '/index.html';
-    else if (rel === '/admin' || rel === '/admin/') rel = '/admin/login.html';
-    else if (rel.endsWith('/')) rel = `${rel}index.html`;
+    if (rel === '/' || rel === '') {
+      rel = '/index.html';
+    } else if (rel === '/admin' || rel === '/admin/') {
+      rel = '/admin/login.html';
+    } else if (rel.endsWith('/')) {
+      rel = `${rel}index.html`;
+    }
 
     const candidates = [rel];
-    if (!path.extname(rel)) candidates.push(`${rel}.html`);
+    if (!path.extname(rel)) {
+      candidates.push(`${rel}.html`);
+    }
 
     for (const candidate of candidates) {
       const abs = path.join(root, path.normalize(candidate).replace(/^(\.\.[/\\])+/, ''));
       const resolved = path.resolve(abs);
-      if (!resolved.startsWith(path.resolve(root) + path.sep)) continue;
-      if (!fs.existsSync(resolved) || !fs.statSync(resolved).isFile()) continue;
+      if (!resolved.startsWith(path.resolve(root) + path.sep)) {
+        continue;
+      }
+      if (!fs.existsSync(resolved) || !fs.statSync(resolved).isFile()) {
+        continue;
+      }
 
       const ext = path.extname(resolved).toLowerCase();
       ctx.status = 200;
@@ -232,7 +269,9 @@ function module_() {
         ctx.set('Cache-Control', 'public, max-age=86400');
       }
       ctx.set('X-Content-Type-Options', 'nosniff');
-      if (ext === '.html') relaxCsp(ctx);
+      if (ext === '.html') {
+        relaxCsp(ctx);
+      }
       if (ext === '.html') {
         const brand = await getBrand();
         const isAdminPage = rel.startsWith('/admin/') && !rel.endsWith('/login.html');
@@ -267,10 +306,14 @@ function module_() {
     if (ctx.path === `${LICENSE_PREFIX}activate` && ctx.method === 'POST') {
       const body = ctx.request.body || {};
       const code = String(body.code || '').trim();
-      if (!code) return json(ctx, 400, { ok: false, error: 'VALIDATION_ERROR', message: '请粘贴注册码' });
+      if (!code) {
+        return json(ctx, 400, { ok: false, error: 'VALIDATION_ERROR', message: '请粘贴注册码' });
+      }
       const result = await ensureStore().activate(code);
       invalidate();
-      if (!result.ok) return json(ctx, 400, { ok: false, error: result.reason, message: result.message });
+      if (!result.ok) {
+        return json(ctx, 400, { ok: false, error: result.reason, message: result.message });
+      }
       const status = await getStatus(true);
       return json(ctx, 200, { ok: true, data: status });
     }
@@ -280,11 +323,15 @@ function module_() {
   return async function desktopHost(ctx, next) {
     if (ctx.path.startsWith(LICENSE_PREFIX)) {
       const handled = await handleLicenseApi(ctx);
-      if (handled !== null) return;
+      if (handled !== null) {
+        return;
+      }
       return json(ctx, 404, { ok: false, error: 'NOT_FOUND', message: '接口不存在' });
     }
 
-    if (ctx.path === '/v1/healthz') return next();
+    if (ctx.path === '/v1/healthz') {
+      return next();
+    }
 
     const status = await getStatus(false);
     const root = process.env.QAXQJT_WEB_ROOT;
@@ -302,7 +349,11 @@ function module_() {
     }
 
     if (status.state === STATE.EXPIRED && isApi && !READ_METHODS.includes(ctx.method)) {
-      return json(ctx, 403, { ok: false, error: 'LICENSE_EXPIRED', message: status.message || '授权已过期，当前为只读模式' });
+      return json(ctx, 403, {
+        ok: false,
+        error: 'LICENSE_EXPIRED',
+        message: status.message || '授权已过期，当前为只读模式'
+      });
     }
 
     // 公司名称设置页（仅激活后可用）
@@ -322,9 +373,15 @@ function module_() {
       return json(ctx, 200, { ok: true });
     }
 
-    if (!root) return json(ctx, 500, { ok: false, error: 'CONFIG_ERROR', message: '缺少 QAXQJT_WEB_ROOT' });
-    if (isApi) return next();
-    if (await serveStatic(ctx, root)) return;
+    if (!root) {
+      return json(ctx, 500, { ok: false, error: 'CONFIG_ERROR', message: '缺少 QAXQJT_WEB_ROOT' });
+    }
+    if (isApi) {
+      return next();
+    }
+    if (await serveStatic(ctx, root)) {
+      return;
+    }
     return next();
   };
 }

@@ -78,13 +78,27 @@ async function orderPurgeBlocker(orderId) {
     prisma.finInvoicesV1.count({ where: { orderId } }),
     prisma.finDebtsV1.count({ where: { orderId } })
   ]);
-  if (pay > 0) return 'has_payment_records';
-  if (refund > 0) return 'has_refund_records';
-  if (sched > 0) return 'has_schedules';
-  if (roster > 0) return 'has_roster';
-  if (ledger > 0) return 'has_fin_ledger';
-  if (invoice > 0) return 'has_invoices';
-  if (debt > 0) return 'has_debts';
+  if (pay > 0) {
+    return 'has_payment_records';
+  }
+  if (refund > 0) {
+    return 'has_refund_records';
+  }
+  if (sched > 0) {
+    return 'has_schedules';
+  }
+  if (roster > 0) {
+    return 'has_roster';
+  }
+  if (ledger > 0) {
+    return 'has_fin_ledger';
+  }
+  if (invoice > 0) {
+    return 'has_invoices';
+  }
+  if (debt > 0) {
+    return 'has_debts';
+  }
   return null;
 }
 
@@ -99,21 +113,55 @@ async function sweep(opts = {}) {
     return { enabled: false, appointmentsDeleted: 0, ordersDeleted: 0, ordersSkipped: 0, dryRun };
   }
 
-  const stat = { enabled: true, appointmentsDeleted: 0, ordersDeleted: 0, ordersSkipped: 0, dryRun, skippedReasons: [] };
+  const stat = {
+    enabled: true,
+    appointmentsDeleted: 0,
+    ordersDeleted: 0,
+    ordersSkipped: 0,
+    dryRun,
+    skippedReasons: []
+  };
 
   // ---- 预约 ----
   const appts = await prisma.appointment.findMany({
     where: { status: { in: APPT_VOID }, purgeAfter: { not: null, lte: now } },
-    select: { id: true, appointmentNo: true, customerName: true, phone: true, status: true, ticketCount: true, scheduleId: true, archivedAt: true }
+    select: {
+      id: true,
+      appointmentNo: true,
+      customerName: true,
+      phone: true,
+      status: true,
+      ticketCount: true,
+      scheduleId: true,
+      archivedAt: true
+    }
   });
   for (const a of appts) {
     const linkedOrders = await prisma.order.count({ where: { appointmentId: a.id } });
-    if (linkedOrders > 0) { stat.skippedReasons.push({ kind: 'appointment', no: a.appointmentNo, reason: 'has_linked_orders' }); continue; }
-    if (dryRun) { stat.appointmentsDeleted += 1; continue; }
+    if (linkedOrders > 0) {
+      stat.skippedReasons.push({ kind: 'appointment', no: a.appointmentNo, reason: 'has_linked_orders' });
+      continue;
+    }
+    if (dryRun) {
+      stat.appointmentsDeleted += 1;
+      continue;
+    }
     await writeSystemAudit({
-      module: 'appointment', action: 'RETENTION_PURGE', targetType: 'appointment', targetId: a.appointmentNo,
-      detail: { id: a.id, appointmentNo: a.appointmentNo, customerName: a.customerName, phone: a.phone, status: a.status,
-        ticketCount: a.ticketCount, scheduleId: a.scheduleId, archivedAt: a.archivedAt, purgeAfter: now }
+      module: 'appointment',
+      action: 'RETENTION_PURGE',
+      targetType: 'appointment',
+      targetId: a.appointmentNo,
+      detail: {
+        id: a.id,
+        appointmentNo: a.appointmentNo,
+        customerName: a.customerName,
+        phone: a.phone,
+        status: a.status,
+        ticketCount: a.ticketCount,
+        scheduleId: a.scheduleId,
+        archivedAt: a.archivedAt,
+        purgeAfter: now
+      }
     });
     await prisma.$transaction([
       prisma.appointmentPlay.deleteMany({ where: { appointmentId: a.id } }),
@@ -126,7 +174,16 @@ async function sweep(opts = {}) {
   // ---- 订单 ----
   const orders = await prisma.order.findMany({
     where: { status: { in: ORDER_VOID }, purgeAfter: { not: null, lte: now } },
-    select: { id: true, orderNo: true, status: true, totalAmount: true, paidAmount: true, customerName: true, phone: true, archivedAt: true }
+    select: {
+      id: true,
+      orderNo: true,
+      status: true,
+      totalAmount: true,
+      paidAmount: true,
+      customerName: true,
+      phone: true,
+      archivedAt: true
+    }
   });
   for (const o of orders) {
     if (Number(o.paidAmount || 0) > 0) {
@@ -140,11 +197,26 @@ async function sweep(opts = {}) {
       stat.skippedReasons.push({ kind: 'order', no: o.orderNo, reason: blocker });
       continue;
     }
-    if (dryRun) { stat.ordersDeleted += 1; continue; }
+    if (dryRun) {
+      stat.ordersDeleted += 1;
+      continue;
+    }
     await writeSystemAudit({
-      module: 'order', action: 'RETENTION_PURGE', targetType: 'order', targetId: o.orderNo,
-      detail: { id: o.id, orderNo: o.orderNo, status: o.status, totalAmount: String(o.totalAmount), paidAmount: String(o.paidAmount),
-        customerName: o.customerName, phone: o.phone, archivedAt: o.archivedAt, purgeAfter: now }
+      module: 'order',
+      action: 'RETENTION_PURGE',
+      targetType: 'order',
+      targetId: o.orderNo,
+      detail: {
+        id: o.id,
+        orderNo: o.orderNo,
+        status: o.status,
+        totalAmount: String(o.totalAmount),
+        paidAmount: String(o.paidAmount),
+        customerName: o.customerName,
+        phone: o.phone,
+        archivedAt: o.archivedAt,
+        purgeAfter: now
+      }
     });
     await prisma.$transaction([
       prisma.orderItem.deleteMany({ where: { orderId: o.id } }),
@@ -163,7 +235,9 @@ let timer = null;
 let running = false;
 
 async function tick() {
-  if (running) return;
+  if (running) {
+    return;
+  }
   running = true;
   try {
     await sweep();
@@ -174,21 +248,30 @@ async function tick() {
     const minutes = runtimeConfig.getNum('RETENTION_SCAN_INTERVAL_MIN');
     const ms = Math.max(1, minutes === null || minutes === undefined ? 60 : minutes) * 60 * 1000;
     timer = setTimeout(tick, ms);
-    if (timer.unref) timer.unref();
+    if (timer.unref) {
+      timer.unref();
+    }
   }
 }
 
 function startWorker() {
-  if (timer) return;
+  if (timer) {
+    return;
+  }
   const minutes = runtimeConfig.getNum('RETENTION_SCAN_INTERVAL_MIN');
   const ms = Math.max(1, minutes === null || minutes === undefined ? 60 : minutes) * 60 * 1000;
   timer = setTimeout(tick, ms);
-  if (timer.unref) timer.unref();
+  if (timer.unref) {
+    timer.unref();
+  }
   logger.info({ intervalMin: ms / 60000 }, '归档清理任务已启动');
 }
 
 function stopWorker() {
-  if (timer) { clearTimeout(timer); timer = null; }
+  if (timer) {
+    clearTimeout(timer);
+    timer = null;
+  }
 }
 
 module.exports = { retentionMs, archiveAppointment, archiveOrder, sweep, startWorker, stopWorker, orderPurgeBlocker };

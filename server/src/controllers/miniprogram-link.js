@@ -29,14 +29,18 @@ async function postJson(url, body) {
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(body)
   });
-  if (!res.ok) throw new Error('http ' + res.status);
+  if (!res.ok) {
+    throw new Error('http ' + res.status);
+  }
   return res.json();
 }
 
 async function generate() {
   const appid = String(runtimeConfig.get('WXPAY_APPID') || '').trim();
   const secret = String(runtimeConfig.get('WXPAY_APP_SECRET') || '').trim();
-  if (!appid || !secret) throw new Error('miniprogram appid/secret not configured');
+  if (!appid || !secret) {
+    throw new Error('miniprogram appid/secret not configured');
+  }
 
   const token = await postJson('https://api.weixin.qq.com/cgi-bin/stable_token', {
     grant_type: 'client_credential',
@@ -44,7 +48,9 @@ async function generate() {
     secret,
     force_refresh: false
   });
-  if (!token.access_token) throw new Error('stable_token failed: ' + token.errcode + ' ' + token.errmsg);
+  if (!token.access_token) {
+    throw new Error('stable_token failed: ' + token.errcode + ' ' + token.errmsg);
+  }
 
   const link = await postJson(
     'https://api.weixin.qq.com/wxa/generate_urllink?access_token=' + encodeURIComponent(token.access_token),
@@ -56,7 +62,9 @@ async function generate() {
       env_version: 'release'
     }
   );
-  if (!link.url_link) throw new Error('generate_urllink failed: ' + link.errcode + ' ' + link.errmsg);
+  if (!link.url_link) {
+    throw new Error('generate_urllink failed: ' + link.errcode + ' ' + link.errmsg);
+  }
 
   return {
     url: link.url_link,

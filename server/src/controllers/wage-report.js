@@ -43,8 +43,13 @@ const dailyWage = async ctx => {
     prisma.performersDbV1.findMany({
       where: { status: { not: 'deleted' } },
       select: {
-        id: true, staffNo: true, name: true, rankGrade: true,
-        primaryRole: true, employmentType: true, dailyRate: true
+        id: true,
+        staffNo: true,
+        name: true,
+        rankGrade: true,
+        primaryRole: true,
+        employmentType: true,
+        dailyRate: true
       }
     }),
     prisma.wageRulesV1.findMany({
@@ -53,20 +58,27 @@ const dailyWage = async ctx => {
     })
   ]);
   const ruleMap = {};
-  ruleRows.forEach(r => { ruleMap[r.rankGrade] = Number(r.baseDailyStandard) || 0; });
+  ruleRows.forEach(r => {
+    ruleMap[r.rankGrade] = Number(r.baseDailyStandard) || 0;
+  });
 
   let staff = performers;
-  if (empTypeF) staff = staff.filter(p => (p.employmentType || '') === empTypeF);
-  if (rankF) staff = staff.filter(p => (p.rankGrade || '') === rankF);
+  if (empTypeF) {
+    staff = staff.filter(p => (p.employmentType || '') === empTypeF);
+  }
+  if (rankF) {
+    staff = staff.filter(p => (p.rankGrade || '') === rankF);
+  }
   if (kw) {
-    staff = staff.filter(p =>
-      (p.name || '').indexOf(kw) >= 0 ||
-      (p.staffNo || '').indexOf(kw) >= 0 ||
-      (p.primaryRole || '').indexOf(kw) >= 0
+    staff = staff.filter(
+      p =>
+        (p.name || '').indexOf(kw) >= 0 || (p.staffNo || '').indexOf(kw) >= 0 || (p.primaryRole || '').indexOf(kw) >= 0
     );
   }
   const staffMap = {};
-  staff.forEach(p => { staffMap[p.id] = p; });
+  staff.forEach(p => {
+    staffMap[p.id] = p;
+  });
 
   // 2) 当月考勤明细（实时现算，不读批次快照）
   const attRows = await prisma.attendanceV1.findMany({
@@ -82,13 +94,21 @@ const dailyWage = async ctx => {
   const perPerson = {};
   for (const r of attRows) {
     const p = staffMap[r.staffId];
-    if (!p) continue;
-    const rate = (p.dailyRate != null && Number(p.dailyRate) > 0)
-      ? Number(p.dailyRate)
-      : (ruleMap[p.rankGrade] || 0);
+    if (!p) {
+      continue;
+    }
+    const rate = p.dailyRate != null && Number(p.dailyRate) > 0 ? Number(p.dailyRate) : ruleMap[p.rankGrade] || 0;
     const m = perPerson[p.id] || {
-      p, rate, workDays: 0, late: 0, lateOver: 0, absent: 0, leave: 0,
-      accident1: 0, accident2: 0, accident3: 0,
+      p,
+      rate,
+      workDays: 0,
+      late: 0,
+      lateOver: 0,
+      absent: 0,
+      leave: 0,
+      accident1: 0,
+      accident2: 0,
+      accident3: 0,
       byDate: {}
     };
     const t = r.attendanceType;
@@ -108,14 +128,25 @@ const dailyWage = async ctx => {
         m.workDays -= w;
         m.workDays = round2(m.workDays);
       }
-    } else if (t === 'absent') m.absent += 1;
-    else if (t === 'late') m.late += 1;
-    else if (t === 'late_over') { m.lateOver += 1; m.late += 1; } // 与 wages.js 一致：同时计入迟到次数
-    else if (LEAVE_TYPES.indexOf(t) >= 0) m.leave += 1;
-    else if (t === 'stage_in' || t === 'stage_out') { /* 装台/卸台日：不计薪资、不计迟到、不计奖励 */ }
-    else if (t === 'accident_l1') m.accident1 += 1;
-    else if (t === 'accident_l2') m.accident2 += 1;
-    else if (t === 'accident_l3') m.accident3 += 1;
+    } else if (t === 'absent') {
+      m.absent += 1;
+    } else if (t === 'late') {
+      m.late += 1;
+    } else if (t === 'late_over') {
+      m.lateOver += 1;
+      m.late += 1;
+    } // 与 wages.js 一致：同时计入迟到次数
+    else if (LEAVE_TYPES.indexOf(t) >= 0) {
+      m.leave += 1;
+    } else if (t === 'stage_in' || t === 'stage_out') {
+      /* 装台/卸台日：不计薪资、不计迟到、不计奖励 */
+    } else if (t === 'accident_l1') {
+      m.accident1 += 1;
+    } else if (t === 'accident_l2') {
+      m.accident2 += 1;
+    } else if (t === 'accident_l3') {
+      m.accident3 += 1;
+    }
     perPerson[p.id] = m;
   }
 
@@ -129,22 +160,40 @@ const dailyWage = async ctx => {
     const gross = round2(m.rate * effDays);
     const penalty = computeAttendancePenalty(
       {
-        workDays: effDays, nightShows: 0, absent: m.absent, leave: m.leave,
-        late: m.late, lateOver: m.lateOver,
-        accident1: m.accident1, accident2: m.accident2, accident3: m.accident3,
+        workDays: effDays,
+        nightShows: 0,
+        absent: m.absent,
+        leave: m.leave,
+        late: m.late,
+        lateOver: m.lateOver,
+        accident1: m.accident1,
+        accident2: m.accident2,
+        accident3: m.accident3,
         lateFinePunch: ps ? ps.lateFine : 0,
         lateMinutes: ps ? ps.lateMinutes : 0,
         lateShows: ps ? ps.lateShows : 0
       },
-      m.rate, null, punchP
+      m.rate,
+      null,
+      punchP
     );
     const deduction = round2(Math.min(penalty.total, gross));
     const net = round2(gross - deduction);
     return {
-      p: m.p, rate: m.rate, workDays: effDays, gross,
-      late: m.late, lateOver: m.lateOver, absent: m.absent, leave: m.leave,
-      invalidShows, lateMinutes: ps ? ps.lateMinutes : 0,
-      penalty, deduction, net, byDate: m.byDate
+      p: m.p,
+      rate: m.rate,
+      workDays: effDays,
+      gross,
+      late: m.late,
+      lateOver: m.lateOver,
+      absent: m.absent,
+      leave: m.leave,
+      invalidShows,
+      lateMinutes: ps ? ps.lateMinutes : 0,
+      penalty,
+      deduction,
+      net,
+      byDate: m.byDate
     };
   });
 
@@ -184,9 +233,7 @@ const dailyWage = async ctx => {
       .sort((a, b) => b.net - a.net || b.gross - a.gross);
   } else if (groupBy === 'empType' || groupBy === 'rank') {
     const bucket = {};
-    const keyOf = groupBy === 'empType'
-      ? x => (x.p.employmentType || '未填')
-      : x => (x.p.rankGrade || '未定');
+    const keyOf = groupBy === 'empType' ? x => x.p.employmentType || '未填' : x => x.p.rankGrade || '未定';
     persons.forEach(x => {
       const k = keyOf(x);
       const b = bucket[k] || { key: k, headcount: 0, workDays: 0, gross: 0, deduction: 0, net: 0 };
@@ -217,7 +264,9 @@ const dailyWage = async ctx => {
       Object.keys(x.byDate).forEach(dk => {
         const d = x.byDate[dk];
         const b = dayMap[dk] || { date: dk, headcountSet: {}, workDays: 0, gross: 0 };
-        Object.keys(d.headcountSet).forEach(id => { b.headcountSet[id] = 1; });
+        Object.keys(d.headcountSet).forEach(id => {
+          b.headcountSet[id] = 1;
+        });
         b.workDays += d.workDays;
         b.gross += d.gross;
         dayMap[dk] = b;
@@ -266,13 +315,24 @@ const wageMonthly = async ctx => {
     where: { wageMonth: { startsWith: year + '-' }, status: { in: ['confirmed', 'posted'] } },
     orderBy: { wageMonth: 'asc' },
     select: {
-      id: true, batchNo: true, wageMonth: true, status: true, postedToLedger: true,
-      totalPerformers: true, totalNetPay: true,
+      id: true,
+      batchNo: true,
+      wageMonth: true,
+      status: true,
+      postedToLedger: true,
+      totalPerformers: true,
+      totalNetPay: true,
       items: {
         select: {
-          performerId: true, performerName: true, staffNo: true, rankGrade: true,
-          grossPay: true, totalDeduction: true, netPay: true,
-          reviewStatus: true, payslipPublished: true
+          performerId: true,
+          performerName: true,
+          staffNo: true,
+          rankGrade: true,
+          grossPay: true,
+          totalDeduction: true,
+          netPay: true,
+          reviewStatus: true,
+          payslipPublished: true
         }
       }
     }
@@ -282,7 +342,16 @@ const wageMonthly = async ctx => {
   const monthMap = {};
   for (let m = 1; m <= 12; m++) {
     const mm = (m < 10 ? '0' : '') + m;
-    monthMap[year + '-' + mm] = { month: year + '-' + mm, batches: [], headcountSet: {}, gross: 0, deduction: 0, net: 0, itemCount: 0, publishedCount: 0 };
+    monthMap[year + '-' + mm] = {
+      month: year + '-' + mm,
+      batches: [],
+      headcountSet: {},
+      gross: 0,
+      deduction: 0,
+      net: 0,
+      itemCount: 0,
+      publishedCount: 0
+    };
   }
   // 2) 按人年度聚合（跨月明细）
   const personMap = {};
@@ -298,15 +367,28 @@ const wageMonthly = async ctx => {
         mb.deduction += num(it.totalDeduction);
         mb.net += num(it.netPay);
         mb.itemCount += 1;
-        if (it.payslipPublished) mb.publishedCount += 1;
+        if (it.payslipPublished) {
+          mb.publishedCount += 1;
+        }
 
         const pk = it.performerId || k;
         const pp = personMap[pk] || {
-          performerId: it.performerId || null, staffNo: it.staffNo || '', name: it.performerName,
-          rankGrade: it.rankGrade || '', monthNets: {}, activeMonths: 0, gross: 0, deduction: 0, net: 0
+          performerId: it.performerId || null,
+          staffNo: it.staffNo || '',
+          name: it.performerName,
+          rankGrade: it.rankGrade || '',
+          monthNets: {},
+          activeMonths: 0,
+          gross: 0,
+          deduction: 0,
+          net: 0
         };
-        if (!pp.monthNets[b.wageMonth]) { pp.monthNets[b.wageMonth] = num(it.netPay); pp.activeMonths += 1; }
-        else pp.monthNets[b.wageMonth] += num(it.netPay); // 同月多批次兜底合并
+        if (!pp.monthNets[b.wageMonth]) {
+          pp.monthNets[b.wageMonth] = num(it.netPay);
+          pp.activeMonths += 1;
+        } else {
+          pp.monthNets[b.wageMonth] += num(it.netPay);
+        } // 同月多批次兜底合并
         pp.gross += num(it.grossPay);
         pp.deduction += num(it.totalDeduction);
         pp.net += num(it.netPay);
@@ -315,30 +397,40 @@ const wageMonthly = async ctx => {
     }
   });
 
-  const months = Object.keys(monthMap).sort().map(k => {
-    const mb = monthMap[k];
-    const posted = mb.batches.some(x => x.status === 'posted');
-    return {
-      month: mb.month,
-      batchCount: mb.batches.length,
-      posted,
-      headcount: Object.keys(mb.headcountSet).length,
-      itemCount: mb.itemCount,
-      publishedCount: mb.publishedCount,
-      gross: round2(mb.gross),
-      deduction: round2(mb.deduction),
-      net: round2(mb.net)
-    };
-  });
+  const months = Object.keys(monthMap)
+    .sort()
+    .map(k => {
+      const mb = monthMap[k];
+      const posted = mb.batches.some(x => x.status === 'posted');
+      return {
+        month: mb.month,
+        batchCount: mb.batches.length,
+        posted,
+        headcount: Object.keys(mb.headcountSet).length,
+        itemCount: mb.itemCount,
+        publishedCount: mb.publishedCount,
+        gross: round2(mb.gross),
+        deduction: round2(mb.deduction),
+        net: round2(mb.net)
+      };
+    });
 
-  const persons = Object.keys(personMap).map(k => {
-    const pp = personMap[k];
-    return {
-      performerId: pp.performerId, staffNo: pp.staffNo, name: pp.name, rankGrade: pp.rankGrade,
-      activeMonths: pp.activeMonths, gross: round2(pp.gross), deduction: round2(pp.deduction), net: round2(pp.net),
-      monthNets: pp.monthNets
-    };
-  }).sort((a, b) => b.net - a.net);
+  const persons = Object.keys(personMap)
+    .map(k => {
+      const pp = personMap[k];
+      return {
+        performerId: pp.performerId,
+        staffNo: pp.staffNo,
+        name: pp.name,
+        rankGrade: pp.rankGrade,
+        activeMonths: pp.activeMonths,
+        gross: round2(pp.gross),
+        deduction: round2(pp.deduction),
+        net: round2(pp.net),
+        monthNets: pp.monthNets
+      };
+    })
+    .sort((a, b) => b.net - a.net);
 
   const totals = {
     gross: round2(months.reduce((s, m) => s + m.gross, 0)),
@@ -350,7 +442,11 @@ const wageMonthly = async ctx => {
   };
 
   return success(ctx, {
-    year, generatedAt: new Date().toISOString(), months, persons, totals,
+    year,
+    generatedAt: new Date().toISOString(),
+    months,
+    persons,
+    totals,
     count: batches.length,
     note: '批次口径：仅含已确认/已过账批次的工资条快照；与工资条、CSV 导出、凭证过账同源'
   });
@@ -368,14 +464,25 @@ const bankTransfer = async ctx => {
     include: {
       items: {
         select: {
-          performerId: true, performerName: true, staffNo: true, rankGrade: true,
-          netPay: true, reviewStatus: true, payslipPublished: true
+          performerId: true,
+          performerName: true,
+          staffNo: true,
+          rankGrade: true,
+          netPay: true,
+          reviewStatus: true,
+          payslipPublished: true
         }
       }
     }
   });
   if (!batches.length) {
-    return success(ctx, { month, batch: null, rows: [], totals: { count: 0, totalNet: 0, missingBank: 0 }, note: '该月份暂无已确认/已过账批次' });
+    return success(ctx, {
+      month,
+      batch: null,
+      rows: [],
+      totals: { count: 0, totalNet: 0, missingBank: 0 },
+      note: '该月份暂无已确认/已过账批次'
+    });
   }
   const batch = batches[0];
 
@@ -383,42 +490,59 @@ const bankTransfer = async ctx => {
   const perfIds = batch.items.map(it => it.performerId).filter(Boolean);
   const staffNos = batch.items.map(it => it.staffNo).filter(Boolean);
   const [perfById, perfByNo] = await Promise.all([
-    perfIds.length ? prisma.performersDbV1.findMany({
-      where: { id: { in: perfIds }, status: { not: 'deleted' } },
-      select: { id: true, staffNo: true, name: true, idCardNo: true, bankName: true, bankAccount: true }
-    }) : Promise.resolve([]),
-    staffNos.length ? prisma.performersDbV1.findMany({
-      where: { staffNo: { in: staffNos }, status: { not: 'deleted' } },
-      select: { id: true, staffNo: true, name: true, idCardNo: true, bankName: true, bankAccount: true }
-    }) : Promise.resolve([])
+    perfIds.length
+      ? prisma.performersDbV1.findMany({
+          where: { id: { in: perfIds }, status: { not: 'deleted' } },
+          select: { id: true, staffNo: true, name: true, idCardNo: true, bankName: true, bankAccount: true }
+        })
+      : Promise.resolve([]),
+    staffNos.length
+      ? prisma.performersDbV1.findMany({
+          where: { staffNo: { in: staffNos }, status: { not: 'deleted' } },
+          select: { id: true, staffNo: true, name: true, idCardNo: true, bankName: true, bankAccount: true }
+        })
+      : Promise.resolve([])
   ]);
   const pMap = {};
-  perfById.forEach(p => { pMap['ID:' + p.id] = p; });
-  perfByNo.forEach(p => { if (!pMap['SN:' + p.staffNo]) pMap['SN:' + p.staffNo] = p; });
+  perfById.forEach(p => {
+    pMap['ID:' + p.id] = p;
+  });
+  perfByNo.forEach(p => {
+    if (!pMap['SN:' + p.staffNo]) {
+      pMap['SN:' + p.staffNo] = p;
+    }
+  });
 
-  const rows = batch.items.map(it => {
-    const perf = (it.performerId && pMap['ID:' + it.performerId]) || (it.staffNo && pMap['SN:' + it.staffNo]) || null;
-    const bankAccount = perf ? (perf.bankAccount || '') : '';
-    const bankName = perf ? (perf.bankName || '') : '';
-    return {
-      performerId: it.performerId || null,
-      staffNo: it.staffNo || '',
-      name: it.performerName,
-      rankGrade: it.rankGrade || '',
-      bankName,
-      bankAccount,
-      idCardNo: perf ? (perf.idCardNo || '') : '',
-      netPay: round2(num(it.netPay)),
-      hasBank: !!(bankAccount && bankName),
-      reviewStatus: it.reviewStatus,
-      payslipPublished: !!it.payslipPublished
-    };
-  }).sort((a, b) => (a.staffNo < b.staffNo ? -1 : 1));
+  const rows = batch.items
+    .map(it => {
+      const perf = (it.performerId && pMap['ID:' + it.performerId]) || (it.staffNo && pMap['SN:' + it.staffNo]) || null;
+      const bankAccount = perf ? perf.bankAccount || '' : '';
+      const bankName = perf ? perf.bankName || '' : '';
+      return {
+        performerId: it.performerId || null,
+        staffNo: it.staffNo || '',
+        name: it.performerName,
+        rankGrade: it.rankGrade || '',
+        bankName,
+        bankAccount,
+        idCardNo: perf ? perf.idCardNo || '' : '',
+        netPay: round2(num(it.netPay)),
+        hasBank: !!(bankAccount && bankName),
+        reviewStatus: it.reviewStatus,
+        payslipPublished: !!it.payslipPublished
+      };
+    })
+    .sort((a, b) => (a.staffNo < b.staffNo ? -1 : 1));
 
   const missing = rows.filter(r => !r.hasBank);
   return success(ctx, {
     month,
-    batch: { batchNo: batch.batchNo, status: batch.status, postedToLedger: batch.postedToLedger, postedAt: batch.postedAt },
+    batch: {
+      batchNo: batch.batchNo,
+      status: batch.status,
+      postedToLedger: batch.postedToLedger,
+      postedAt: batch.postedAt
+    },
     generatedAt: new Date().toISOString(),
     rows,
     totals: {

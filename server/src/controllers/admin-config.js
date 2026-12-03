@@ -22,7 +22,9 @@ async function schema(ctx) {
 async function save(ctx) {
   const body = ctx.request.body || {};
   const items = Array.isArray(body.items) ? body.items : [];
-  if (!items.length) throw new BusinessError('VALIDATION_ERROR', '没有需要保存的配置项');
+  if (!items.length) {
+    throw new BusinessError('VALIDATION_ERROR', '没有需要保存的配置项');
+  }
 
   const user = ctx.state.user || {};
   const operator = user.username || user.sub || 'unknown';
@@ -34,7 +36,10 @@ async function save(ctx) {
       module: 'config',
       action: 'CONFIG_UPDATE',
       targetType: 'runtime_config',
-      targetId: changes.map(c => c.key).join(',').slice(0, 200),
+      targetId: changes
+        .map(c => c.key)
+        .join(',')
+        .slice(0, 200),
       detail: { count: changes.length, changes }
     });
   }
@@ -54,24 +59,30 @@ async function logs(ctx) {
     prisma.auditLog.count({ where }),
     prisma.auditLog.findMany({ where, orderBy: { actionTs: 'desc' }, skip, take })
   ]);
-  pagedSuccess(ctx, rows.map(row => {
-    let changes = [];
-    try {
-      const detail = row.detailJson ? JSON.parse(row.detailJson) : null;
-      changes = (detail && Array.isArray(detail.changes)) ? detail.changes : [];
-    } catch (_) {
-      changes = [];
-    }
-    return {
-      id: row.id,
-      username: row.username || '',
-      ipAddress: row.ipAddress || '',
-      userAgent: row.userAgent || '',
-      actionTs: row.actionTs,
-      count: changes.length,
-      changes
-    };
-  }), total, page, pageSize);
+  pagedSuccess(
+    ctx,
+    rows.map(row => {
+      let changes = [];
+      try {
+        const detail = row.detailJson ? JSON.parse(row.detailJson) : null;
+        changes = detail && Array.isArray(detail.changes) ? detail.changes : [];
+      } catch (_) {
+        changes = [];
+      }
+      return {
+        id: row.id,
+        username: row.username || '',
+        ipAddress: row.ipAddress || '',
+        userAgent: row.userAgent || '',
+        actionTs: row.actionTs,
+        count: changes.length,
+        changes
+      };
+    }),
+    total,
+    page,
+    pageSize
+  );
 }
 
 module.exports = { schema, save, logs };

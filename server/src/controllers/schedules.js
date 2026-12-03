@@ -23,7 +23,9 @@ const realtime = require('../services/realtime');
 // ========== 纯函数（可单测）==========
 
 function _dateStr(d) {
-  if (!d) return '';
+  if (!d) {
+    return '';
+  }
   const dt = new Date(d);
   const y = dt.getFullYear();
   const m = String(dt.getMonth() + 1).padStart(2, '0');
@@ -32,7 +34,9 @@ function _dateStr(d) {
 }
 
 function _weekStr(d) {
-  if (!d) return '';
+  if (!d) {
+    return '';
+  }
   const weeks = ['星期日', '星期一', '星期二', '星期三', '星期四', '星期五', '星期六'];
   return weeks[new Date(d).getDay()];
 }
@@ -50,14 +54,18 @@ function _statusText(s) {
 }
 
 function _parseTypeFromRemark(remark) {
-  if (!remark) return '';
+  if (!remark) {
+    return '';
+  }
   const m = String(remark).match(/^类型[:：]?(.*)$/m);
   return m ? m[1].trim() : '';
 }
 
 /** 把 DB 行转为前端 API 字段（snake_case 兼容） */
 function toApi(row) {
-  if (!row) return null;
+  if (!row) {
+    return null;
+  }
   return {
     id: row.id,
     scheduleNo: row.scheduleNo,
@@ -80,9 +88,7 @@ function toApi(row) {
     // 线上可预约票池：capacity=null 表示不限制，booked 为已占名额
     ticketCapacity: row.ticketCapacity ?? null,
     ticketBooked: row.ticketBooked || 0,
-    ticketRemaining: row.ticketCapacity == null
-      ? null
-      : Math.max(row.ticketCapacity - (row.ticketBooked || 0), 0),
+    ticketRemaining: row.ticketCapacity == null ? null : Math.max(row.ticketCapacity - (row.ticketBooked || 0), 0),
     weatherForecast: row.weatherForecast || '',
     actualAttendance: row.actualAttendance || 0,
     feeAmount: row.feeAmount ? Number(row.feeAmount) : 0,
@@ -100,7 +106,9 @@ function toApi(row) {
 
 /** 日历视图精简投影（月历/周视图用，减少传输） */
 function toCalendarItem(row) {
-  if (!row) return null;
+  if (!row) {
+    return null;
+  }
   return {
     id: row.id,
     scheduleNo: row.scheduleNo || '',
@@ -166,9 +174,15 @@ function buildListWhere(query) {
       { venueDistrict: { contains: kw } }
     ];
   }
-  if (query.status) where.status = query.status;
-  if (query.playId) where.playId = query.playId;
-  if (query.orderId) where.orderId = query.orderId;
+  if (query.status) {
+    where.status = query.status;
+  }
+  if (query.playId) {
+    where.playId = query.playId;
+  }
+  if (query.orderId) {
+    where.orderId = query.orderId;
+  }
 
   // 年月筛选（前端 schedule.html 传 year + month）
   if (query.year || query.month) {
@@ -183,8 +197,12 @@ function buildListWhere(query) {
   // 日期范围筛选
   if (query.dateFrom || query.dateTo) {
     where.scheduleDateStart = where.scheduleDateStart || {};
-    if (query.dateFrom) where.scheduleDateStart.gte = new Date(query.dateFrom);
-    if (query.dateTo) where.scheduleDateStart.lte = new Date(query.dateTo + 'T23:59:59');
+    if (query.dateFrom) {
+      where.scheduleDateStart.gte = new Date(query.dateFrom);
+    }
+    if (query.dateTo) {
+      where.scheduleDateStart.lte = new Date(query.dateTo + 'T23:59:59');
+    }
   }
   return where;
 }
@@ -210,12 +228,14 @@ const list = async ctx => {
 // ========== 日历视图（月历/周视图专用，轻量）==========
 const calendar = async ctx => {
   const y = parseInt(ctx.query.year, 10) || new Date().getFullYear();
-  const m = parseInt(ctx.query.month, 10) || (new Date().getMonth() + 1);
+  const m = parseInt(ctx.query.month, 10) || new Date().getMonth() + 1;
   const start = new Date(y, m - 1, 1);
   const end = new Date(y, m, 0, 23, 59, 59);
 
   const where = { scheduleDateStart: { gte: start, lte: end } };
-  if (ctx.query.status) where.status = ctx.query.status;
+  if (ctx.query.status) {
+    where.status = ctx.query.status;
+  }
 
   const rows = await prisma.scheduleV2.findMany({
     where,
@@ -258,15 +278,21 @@ const conflicts = async ctx => {
 // ========== 详情 ==========
 const detail = async ctx => {
   const row = await prisma.scheduleV2.findUnique({ where: { id: ctx.params.id } });
-  if (!row) throw new BusinessError('NOT_FOUND', '排期不存在');
+  if (!row) {
+    throw new BusinessError('NOT_FOUND', '排期不存在');
+  }
   return success(ctx, toApi(row));
 };
 
 // ========== 新建 ==========
 const create = async ctx => {
   const b = ctx.request.body || {};
-  if (!b.date) throw new BusinessError('VALIDATION_ERROR', '排期日期 date 必填');
-  if (!b.orderId) throw new BusinessError('VALIDATION_ERROR', '关联订单 orderId 必填（可使用「散客订单」占位 ID）');
+  if (!b.date) {
+    throw new BusinessError('VALIDATION_ERROR', '排期日期 date 必填');
+  }
+  if (!b.orderId) {
+    throw new BusinessError('VALIDATION_ERROR', '关联订单 orderId 必填（可使用「散客订单」占位 ID）');
+  }
 
   // 同日冲突预检
   if (b.conflictCheck) {
@@ -284,15 +310,19 @@ const create = async ctx => {
   }
 
   const id = idByCtx('sched', 12, nanoid);
-  const scheduleNo = b.scheduleNo || ('SCH-' + Date.now().toString(36).toUpperCase());
+  const scheduleNo = b.scheduleNo || 'SCH-' + Date.now().toString(36).toUpperCase();
 
   const dateStart = new Date(b.date + 'T' + (b.time || '19:30') + ':00');
   const dateEnd = b.dateEnd ? new Date(b.dateEnd + 'T23:59:59') : new Date(dateStart);
   dateEnd.setHours(dateEnd.getHours() + 3);
 
   const remarkParts = [];
-  if (b.type) remarkParts.push('类型:' + b.type);
-  if (b.remark) remarkParts.push(b.remark);
+  if (b.type) {
+    remarkParts.push('类型:' + b.type);
+  }
+  if (b.remark) {
+    remarkParts.push(b.remark);
+  }
   const remarkStr = remarkParts.join('\n');
 
   const venueParts = (b.venue || '').split(' · ');
@@ -314,9 +344,7 @@ const create = async ctx => {
     venueDistrict: venueDistrict || null,
     venueAddress: venueAddress || null,
     audienceSize: b.audienceSize ? parseInt(b.audienceSize, 10) : null,
-    ticketCapacity: b.ticketCapacity !== undefined && b.ticketCapacity !== ''
-      ? parseInt(b.ticketCapacity, 10)
-      : null,
+    ticketCapacity: b.ticketCapacity !== undefined && b.ticketCapacity !== '' ? parseInt(b.ticketCapacity, 10) : null,
     feeAmount: b.feeAmount ? parseFloat(b.feeAmount) : null,
     castSheetId: b.castSheetId || null,
     remark: remarkStr || null,
@@ -348,35 +376,58 @@ const update = async ctx => {
   const b = ctx.request.body || {};
 
   const exists = await prisma.scheduleV2.findUnique({ where: { id } });
-  if (!exists) throw new BusinessError('NOT_FOUND', '排期不存在');
+  if (!exists) {
+    throw new BusinessError('NOT_FOUND', '排期不存在');
+  }
 
   const data = {};
-  if (b.status) data.status = b.status;
-  if (b.title || b.plays || b.playTitle) data.playTitle = b.title || b.plays || b.playTitle;
+  if (b.status) {
+    data.status = b.status;
+  }
+  if (b.title || b.plays || b.playTitle) {
+    data.playTitle = b.title || b.plays || b.playTitle;
+  }
   if (b.date) {
     data.scheduleDateStart = new Date(b.date + 'T' + (b.time || exists.performanceTime || '19:30') + ':00');
   }
-  if (b.dateEnd) data.scheduleDateEnd = new Date(b.dateEnd + 'T23:59:59');
-  if (b.time) data.performanceTime = b.time;
+  if (b.dateEnd) {
+    data.scheduleDateEnd = new Date(b.dateEnd + 'T23:59:59');
+  }
+  if (b.time) {
+    data.performanceTime = b.time;
+  }
   if (b.venue) {
     const venueParts = String(b.venue).split(' · ');
     data.venueDistrict = venueParts[0] || data.venueDistrict;
     data.venueAddress = venueParts[1] || venueParts[0] || data.venueAddress;
   }
-  if (b.venueDistrict) data.venueDistrict = b.venueDistrict;
-  if (b.venueAddress) data.venueAddress = b.venueAddress;
-  if (b.audienceSize !== undefined) data.audienceSize = parseInt(b.audienceSize, 10) || null;
-  if (b.ticketCapacity !== undefined) {
-    data.ticketCapacity = b.ticketCapacity === '' || b.ticketCapacity === null
-      ? null
-      : (parseInt(b.ticketCapacity, 10) || 0);
+  if (b.venueDistrict) {
+    data.venueDistrict = b.venueDistrict;
   }
-  if (b.actualAttendance !== undefined) data.actualAttendance = parseInt(b.actualAttendance, 10) || null;
-  if (b.feeAmount !== undefined) data.feeAmount = parseFloat(b.feeAmount) || null;
+  if (b.venueAddress) {
+    data.venueAddress = b.venueAddress;
+  }
+  if (b.audienceSize !== undefined) {
+    data.audienceSize = parseInt(b.audienceSize, 10) || null;
+  }
+  if (b.ticketCapacity !== undefined) {
+    data.ticketCapacity =
+      b.ticketCapacity === '' || b.ticketCapacity === null ? null : parseInt(b.ticketCapacity, 10) || 0;
+  }
+  if (b.actualAttendance !== undefined) {
+    data.actualAttendance = parseInt(b.actualAttendance, 10) || null;
+  }
+  if (b.feeAmount !== undefined) {
+    data.feeAmount = parseFloat(b.feeAmount) || null;
+  }
   if (b.remark !== undefined || b.type !== undefined) {
     const remarkParts = [];
-    if (b.type) remarkParts.push('类型:' + b.type);
-    if (b.remark) remarkParts.push(b.remark);
+    if (b.type) {
+      remarkParts.push('类型:' + b.type);
+    }
+    if (b.remark) {
+      remarkParts.push(b.remark);
+    }
     data.remark = remarkParts.join('\n') || null;
   }
   if (b.completedDate) {
@@ -408,7 +459,9 @@ const update = async ctx => {
 const remove = async ctx => {
   const id = ctx.params.id;
   const exists = await prisma.scheduleV2.findUnique({ where: { id } });
-  if (!exists) throw new BusinessError('NOT_FOUND', '排期不存在');
+  if (!exists) {
+    throw new BusinessError('NOT_FOUND', '排期不存在');
+  }
 
   // FIX(DEF-挂单删除500)：排期被阵容单(CastSheetsV1.scheduleId)与场馆记录(ScheduleVenue.scheduleId)
   // 必填外键引用，直接 delete 触发约束冲突 500；而阵容单软删后行仍占位、外键依旧阻断，
@@ -452,7 +505,7 @@ const remove = async ctx => {
 // ========== 月度统计（改用 groupBy 聚合）==========
 const stats = async ctx => {
   const y = parseInt(ctx.query.year, 10) || new Date().getFullYear();
-  const m = parseInt(ctx.query.month, 10) || (new Date().getMonth() + 1);
+  const m = parseInt(ctx.query.month, 10) || new Date().getMonth() + 1;
   const start = new Date(y, m - 1, 1);
   const end = new Date(y, m, 0, 23, 59, 59);
   const range = { scheduleDateStart: { gte: start, lte: end } };
@@ -487,7 +540,9 @@ const stats = async ctx => {
   };
 
   statusGroups.forEach(g => {
-    if (result[g.status] !== undefined) result[g.status] = g._count.id;
+    if (result[g.status] !== undefined) {
+      result[g.status] = g._count.id;
+    }
   });
   result.totalFee = Math.round(result.totalFee * 100) / 100;
 

@@ -6,7 +6,9 @@
 
 // BigInt JSON 序列化修复（Prisma 的 ts 字段是 BigInt，JSON.stringify 默认不支持）
 if (!BigInt.prototype.toJSON) {
-  BigInt.prototype.toJSON = function () { return Number(this); };
+  BigInt.prototype.toJSON = function () {
+    return Number(this);
+  };
 }
 
 const Koa = require('koa');

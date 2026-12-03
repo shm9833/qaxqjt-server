@@ -42,8 +42,12 @@ const listItems = async ctx => {
   if (kw) {
     where.OR = [{ name: { contains: kw } }, { sku: { contains: kw } }, { specModel: { contains: kw } }];
   }
-  if (ctx.query.category) where.category = ctx.query.category;
-  if (ctx.query.status) where.status = ctx.query.status;
+  if (ctx.query.category) {
+    where.category = ctx.query.category;
+  }
+  if (ctx.query.status) {
+    where.status = ctx.query.status;
+  }
   const [rows, total] = await Promise.all([
     prisma.inventoryItem.findMany({
       where,
@@ -58,7 +62,9 @@ const listItems = async ctx => {
 
 const createItem = async ctx => {
   const b = ctx.request.body;
-  if (!b.name) throw new BusinessError('VALIDATION_ERROR', 'name 必填');
+  if (!b.name) {
+    throw new BusinessError('VALIDATION_ERROR', 'name 必填');
+  }
   const row = await prisma.inventoryItem.create({
     data: {
       id: b.id || idByCtx('invItem', 12, nanoid),
@@ -88,7 +94,9 @@ const createItem = async ctx => {
 const detailItem = async ctx => {
   const id = ctx.params.id;
   const item = await prisma.inventoryItem.findUnique({ where: { id } });
-  if (!item) throw new BusinessError('NOT_FOUND', '物品不存在');
+  if (!item) {
+    throw new BusinessError('NOT_FOUND', '物品不存在');
+  }
   const records = await prisma.inventoryRecord.findMany({
     where: { itemId: id },
     orderBy: { opDate: 'desc' },
@@ -101,19 +109,29 @@ const updateItem = async ctx => {
   const id = ctx.params.id;
   const b = ctx.request.body;
   const old = await prisma.inventoryItem.findUnique({ where: { id } });
-  if (!old) throw new BusinessError('NOT_FOUND', '物品不存在');
+  if (!old) {
+    throw new BusinessError('NOT_FOUND', '物品不存在');
+  }
 
   const patch = {};
-  ['sku', 'name', 'category', 'specModel', 'unit', 'location', 'status', 'borrower', 'imageUrl', 'remark'].forEach(k => {
-    if (b[k] !== undefined) patch[k] = b[k];
-  });
+  ['sku', 'name', 'category', 'specModel', 'unit', 'location', 'status', 'borrower', 'imageUrl', 'remark'].forEach(
+    k => {
+      if (b[k] !== undefined) {
+        patch[k] = b[k];
+      }
+    }
+  );
   // quantity 不允许无痕直改：仅 safetyStock/unitPrice 可直接更新；
   // 库存数量差异必须走下方"调整台账"流程（adjustReason + in/out 记录）
   ['safetyStock', 'unitPrice'].forEach(k => {
-    if (b[k] != null) patch[k] = Number(b[k]);
+    if (b[k] != null) {
+      patch[k] = Number(b[k]);
+    }
   });
   ['expectedReturnDate', 'lastCheckDate'].forEach(k => {
-    if (b[k]) patch[k] = new Date(b[k]);
+    if (b[k]) {
+      patch[k] = new Date(b[k]);
+    }
   });
 
   let adjustRecord = null;
@@ -131,44 +149,50 @@ const updateItem = async ctx => {
           '修改库存数量必须填写调整原因(adjustReason)，系统将自动登记出入库台账'
         );
       }
-      if (reason.length > 200) throw new BusinessError('VALIDATION_ERROR', '调整原因最长 200 字');
+      if (reason.length > 200) {
+        throw new BusinessError('VALIDATION_ERROR', '调整原因最长 200 字');
+      }
       const opType = delta > 0 ? 'in' : 'out';
       const qty = Math.abs(delta);
       const now = new Date();
       const operator = ctx.state.user?.realName || ctx.state.user?.sub || 'system';
       // 与 createRecord 同一把写互斥 + 条件原子扣减，杜绝绕过台账/并发穿负
-      const recId = await withInventoryWrite(() => prisma.$transaction(async tx => {
-        const itemData = { updatedBy: ctx.state.user?.sub || 'system', updatedAt: now, ts: BigInt(nowMs()) };
-        if (delta > 0) {
-          const u = await tx.inventoryItem.updateMany({
-            where: { id },
-            data: { quantity: { increment: qty }, ...itemData, ...patch }
-          });
-          if (u.count === 0) throw new BusinessError('NOT_FOUND', '物品不存在');
-        } else {
-          const u = await tx.inventoryItem.updateMany({
-            where: { id, quantity: { gte: qty } },
-            data: { quantity: { decrement: qty }, ...itemData, ...patch }
-          });
-          if (u.count === 0) {
-            const cur = await tx.inventoryItem.findUnique({ where: { id }, select: { quantity: true } });
-            throw new BusinessError('CONFLICT', `库存不足：当前 ${cur ? cur.quantity : 0}，本次调整出库 ${qty}`);
+      const recId = await withInventoryWrite(() =>
+        prisma.$transaction(async tx => {
+          const itemData = { updatedBy: ctx.state.user?.sub || 'system', updatedAt: now, ts: BigInt(nowMs()) };
+          if (delta > 0) {
+            const u = await tx.inventoryItem.updateMany({
+              where: { id },
+              data: { quantity: { increment: qty }, ...itemData, ...patch }
+            });
+            if (u.count === 0) {
+              throw new BusinessError('NOT_FOUND', '物品不存在');
+            }
+          } else {
+            const u = await tx.inventoryItem.updateMany({
+              where: { id, quantity: { gte: qty } },
+              data: { quantity: { decrement: qty }, ...itemData, ...patch }
+            });
+            if (u.count === 0) {
+              const cur = await tx.inventoryItem.findUnique({ where: { id }, select: { quantity: true } });
+              throw new BusinessError('CONFLICT', `库存不足：当前 ${cur ? cur.quantity : 0}，本次调整出库 ${qty}`);
+            }
           }
-        }
-        const rec = await tx.inventoryRecord.create({
-          data: {
-            id: idByCtx('invRecord', 12, nanoid),
-            itemId: id,
-            opType,
-            opDate: now,
-            quantity: qty,
-            operator,
-            remark: '库存调整：' + reason,
-            ts: BigInt(nowMs())
-          }
-        });
-        return rec.id;
-      }));
+          const rec = await tx.inventoryRecord.create({
+            data: {
+              id: idByCtx('invRecord', 12, nanoid),
+              itemId: id,
+              opType,
+              opDate: now,
+              quantity: qty,
+              operator,
+              remark: '库存调整：' + reason,
+              ts: BigInt(nowMs())
+            }
+          });
+          return rec.id;
+        })
+      );
       adjustRecord = { id: recId, opType, quantity: qty, from: Number(old.quantity), to: targetQty, reason };
     }
   }
@@ -194,7 +218,9 @@ const updateItem = async ctx => {
 const removeItem = async ctx => {
   const id = ctx.params.id;
   const old = await prisma.inventoryItem.findUnique({ where: { id } });
-  if (!old) throw new BusinessError('NOT_FOUND', '物品不存在');
+  if (!old) {
+    throw new BusinessError('NOT_FOUND', '物品不存在');
+  }
   await prisma.inventoryRecord.deleteMany({ where: { itemId: id } });
   await prisma.inventoryItem.delete({ where: { id } });
   await audit({ ctx, module: 'inventory', action: 'INV_ITEM_DELETE', targetId: id, detail: { name: old.name } });
@@ -204,9 +230,15 @@ const removeItem = async ctx => {
 const listRecords = async ctx => {
   const { skip, take, page, pageSize } = parsePage(ctx.query);
   const where = {};
-  if (ctx.query.itemId) where.itemId = ctx.query.itemId;
-  if (ctx.query.opType) where.opType = ctx.query.opType;
-  if (ctx.query.fromDate) where.opDate = { gte: new Date(ctx.query.fromDate) };
+  if (ctx.query.itemId) {
+    where.itemId = ctx.query.itemId;
+  }
+  if (ctx.query.opType) {
+    where.opType = ctx.query.opType;
+  }
+  if (ctx.query.fromDate) {
+    where.opDate = { gte: new Date(ctx.query.fromDate) };
+  }
   if (ctx.query.toDate) {
     where.opDate = { ...(where.opDate || {}), lte: new Date(ctx.query.toDate) };
   }
@@ -252,74 +284,80 @@ const createRecord = async ctx => {
     throw new BusinessError('VALIDATION_ERROR', `opType 仅允许：${OP_TYPES.join('/')}`);
   }
   const qty = Number(b.quantity);
-  if (!(qty > 0)) throw new BusinessError('VALIDATION_ERROR', 'quantity 必须大于 0');
+  if (!(qty > 0)) {
+    throw new BusinessError('VALIDATION_ERROR', 'quantity 必须大于 0');
+  }
 
   // 仅做存在性与名称等快照读取；库存是否足够一律以事务内条件更新为准
   const item = await prisma.inventoryItem.findUnique({ where: { id: b.itemId } });
-  if (!item) throw new BusinessError('NOT_FOUND', '物品不存在');
+  if (!item) {
+    throw new BusinessError('NOT_FOUND', '物品不存在');
+  }
 
   const isIncrease = b.opType === 'in' || b.opType === 'return';
   const now = new Date();
 
-  const record = await withInventoryWrite(() => prisma.$transaction(async tx => {
-    const itemData = {
-      updatedBy: ctx.state.user?.sub || 'system',
-      updatedAt: now,
-      ts: BigInt(nowMs())
-    };
-    // 借用/归还联动借用状态
-    if (b.opType === 'borrow') {
-      itemData.status = 'borrowed';
-      itemData.borrower = b.borrower || item.borrower || null;
-      itemData.expectedReturnDate = b.expectedReturnDate
-        ? new Date(b.expectedReturnDate)
-        : item.expectedReturnDate;
-    }
-    if (b.opType === 'return') {
-      itemData.status = 'in_stock';
-      itemData.borrower = null;
-      itemData.expectedReturnDate = null;
-    }
-
-    let updated;
-    if (isIncrease) {
-      updated = await tx.inventoryItem.updateMany({
-        where: { id: b.itemId },
-        data: { quantity: { increment: qty }, ...itemData }
-      });
-      if (updated.count === 0) throw new BusinessError('NOT_FOUND', '物品不存在');
-    } else {
-      // 原子条件扣减：库存充足才会命中，SQLite 写事务串行化保证并发下只有一笔能扣到最后一件
-      updated = await tx.inventoryItem.updateMany({
-        where: { id: b.itemId, quantity: { gte: qty } },
-        data: { quantity: { decrement: qty }, ...itemData }
-      });
-      if (updated.count === 0) {
-        const cur = await tx.inventoryItem.findUnique({
-          where: { id: b.itemId },
-          select: { quantity: true }
-        });
-        throw new BusinessError(
-          'CONFLICT',
-          `库存不足：当前 ${cur ? cur.quantity : 0}，本次${OP_LABEL[b.opType] || b.opType} ${qty}`
-        );
-      }
-    }
-
-    return tx.inventoryRecord.create({
-      data: {
-        id: idByCtx('invRecord', 12, nanoid),
-        itemId: b.itemId,
-        opType: b.opType,
-        opDate: b.opDate ? new Date(b.opDate) : now,
-        quantity: qty,
-        relatedScheduleId: b.relatedScheduleId || null,
-        operator: b.operator || ctx.state.user?.realName || ctx.state.user?.sub || 'system',
-        remark: b.remark || b.usage || null,
+  const record = await withInventoryWrite(() =>
+    prisma.$transaction(async tx => {
+      const itemData = {
+        updatedBy: ctx.state.user?.sub || 'system',
+        updatedAt: now,
         ts: BigInt(nowMs())
+      };
+      // 借用/归还联动借用状态
+      if (b.opType === 'borrow') {
+        itemData.status = 'borrowed';
+        itemData.borrower = b.borrower || item.borrower || null;
+        itemData.expectedReturnDate = b.expectedReturnDate ? new Date(b.expectedReturnDate) : item.expectedReturnDate;
       }
-    });
-  }));
+      if (b.opType === 'return') {
+        itemData.status = 'in_stock';
+        itemData.borrower = null;
+        itemData.expectedReturnDate = null;
+      }
+
+      let updated;
+      if (isIncrease) {
+        updated = await tx.inventoryItem.updateMany({
+          where: { id: b.itemId },
+          data: { quantity: { increment: qty }, ...itemData }
+        });
+        if (updated.count === 0) {
+          throw new BusinessError('NOT_FOUND', '物品不存在');
+        }
+      } else {
+        // 原子条件扣减：库存充足才会命中，SQLite 写事务串行化保证并发下只有一笔能扣到最后一件
+        updated = await tx.inventoryItem.updateMany({
+          where: { id: b.itemId, quantity: { gte: qty } },
+          data: { quantity: { decrement: qty }, ...itemData }
+        });
+        if (updated.count === 0) {
+          const cur = await tx.inventoryItem.findUnique({
+            where: { id: b.itemId },
+            select: { quantity: true }
+          });
+          throw new BusinessError(
+            'CONFLICT',
+            `库存不足：当前 ${cur ? cur.quantity : 0}，本次${OP_LABEL[b.opType] || b.opType} ${qty}`
+          );
+        }
+      }
+
+      return tx.inventoryRecord.create({
+        data: {
+          id: idByCtx('invRecord', 12, nanoid),
+          itemId: b.itemId,
+          opType: b.opType,
+          opDate: b.opDate ? new Date(b.opDate) : now,
+          quantity: qty,
+          relatedScheduleId: b.relatedScheduleId || null,
+          operator: b.operator || ctx.state.user?.realName || ctx.state.user?.sub || 'system',
+          remark: b.remark || b.usage || null,
+          ts: BigInt(nowMs())
+        }
+      });
+    })
+  );
 
   await audit({
     ctx,

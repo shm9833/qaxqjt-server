@@ -25,18 +25,32 @@ const KINDS = ['vacation', 'pause'];
 const KIND_TEXT = { vacation: '全团休假', pause: '暂停打卡' };
 
 // 东八区 YYYY-MM-DD
-function cnYMD(ms) { return new Date(ms + 8 * 3600e3).toISOString().substring(0, 10); }
+function cnYMD(ms) {
+  return new Date(ms + 8 * 3600e3).toISOString().substring(0, 10);
+}
 // 'YYYY-MM-DD' → 该日 UTC 零点毫秒（与 attendanceV1.attendanceDate 口径一致）
-function ymdToMs(ymd) { return Date.parse(ymd + 'T00:00:00.000Z'); }
+function ymdToMs(ymd) {
+  return Date.parse(ymd + 'T00:00:00.000Z');
+}
 const _YMD_RE = /^\d{4}-\d{2}-\d{2}$/;
 
 function sanitizeRange(r) {
-  if (!r || typeof r !== 'object') return null;
-  if (KINDS.indexOf(r.kind) < 0) return null;
-  if (typeof r.start !== 'string' || !_YMD_RE.test(r.start) || !isFinite(ymdToMs(r.start))) return null;
-  const end = (r.end === null || r.end === undefined || r.end === '') ? null : String(r.end);
-  if (end !== null && (!_YMD_RE.test(end) || !isFinite(ymdToMs(end)))) return null;
-  if (end !== null && ymdToMs(end) < ymdToMs(r.start)) return null;
+  if (!r || typeof r !== 'object') {
+    return null;
+  }
+  if (KINDS.indexOf(r.kind) < 0) {
+    return null;
+  }
+  if (typeof r.start !== 'string' || !_YMD_RE.test(r.start) || !isFinite(ymdToMs(r.start))) {
+    return null;
+  }
+  const end = r.end === null || r.end === undefined || r.end === '' ? null : String(r.end);
+  if (end !== null && (!_YMD_RE.test(end) || !isFinite(ymdToMs(end)))) {
+    return null;
+  }
+  if (end !== null && ymdToMs(end) < ymdToMs(r.start)) {
+    return null;
+  }
   return {
     kind: r.kind,
     start: r.start,
@@ -91,7 +105,13 @@ async function _write(state, username) {
 async function getState() {
   const s = await _read();
   const current = s.ranges.find(r => r.end === null) || null;
-  return { mode: current ? current.kind : 'open', current, ranges: s.ranges, updatedBy: s.updatedBy, updatedAt: s.updatedAt };
+  return {
+    mode: current ? current.kind : 'open',
+    current,
+    ranges: s.ranges,
+    updatedBy: s.updatedBy,
+    updatedAt: s.updatedAt
+  };
 }
 
 // 开始休假/暂停（已有进行中区间时拒绝）
@@ -124,7 +144,9 @@ async function closeCurrent(username) {
     throw new BusinessError('CONFLICT', '当前没有进行中的休假/暂停');
   }
   cur.end = cnYMD(Date.now() - 24 * 3600e3);
-  if (ymdToMs(cur.end) < ymdToMs(cur.start)) cur.end = cur.start; // 当天开始当天恢复：区间即为当天
+  if (ymdToMs(cur.end) < ymdToMs(cur.start)) {
+    cur.end = cur.start;
+  } // 当天开始当天恢复：区间即为当天
   await _write(s, username);
   return cur;
 }
@@ -132,11 +154,15 @@ async function closeCurrent(username) {
 // 工资核算用：某日是否落在任一休假/暂停区间内（入参：UTC 零点毫秒 或 'YYYY-MM-DD'）
 function isDateExcludedIn(state, msOrYmd) {
   const ms = typeof msOrYmd === 'string' ? ymdToMs(msOrYmd) : Number(msOrYmd);
-  if (!isFinite(ms)) return false;
+  if (!isFinite(ms)) {
+    return false;
+  }
   for (const r of (state && state.ranges) || []) {
     const a = ymdToMs(r.start);
     const b = r.end === null ? Infinity : ymdToMs(r.end);
-    if (ms >= a && ms <= b) return true;
+    if (ms >= a && ms <= b) {
+      return true;
+    }
   }
   return false;
 }

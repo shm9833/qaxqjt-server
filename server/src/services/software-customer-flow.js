@@ -13,7 +13,13 @@
 const { env } = require('../config');
 const prisma = require('../utils/prisma');
 const logger = require('../utils/logger');
-const { parseMail, fetchUnreadMessages, formatMachineCode, configuredAccounts, mailboxAccounts } = require('./software-mailbox');
+const {
+  parseMail,
+  fetchUnreadMessages,
+  formatMachineCode,
+  configuredAccounts,
+  mailboxAccounts
+} = require('./software-mailbox');
 
 const MAILBOX = env.SOFTWARE_MAILBOX || 'qaxqjt@163.com';
 
@@ -72,9 +78,13 @@ function tsOf(date) {
 }
 
 function daysBetween(from) {
-  if (!from) return 0;
+  if (!from) {
+    return 0;
+  }
   const start = new Date(from).getTime();
-  if (!Number.isFinite(start)) return 0;
+  if (!Number.isFinite(start)) {
+    return 0;
+  }
   return Math.floor((Date.now() - start) / 86400000);
 }
 
@@ -122,7 +132,9 @@ async function writeFlowLog(entry, client) {
  * @returns {{code:string,node:string,level:string,title:string,message:string,action:string,ageDays:number}|null}
  */
 function reminderOf(customer) {
-  if (!customer || customer.status === 'archived' || customer.status === 'deleted') return null;
+  if (!customer || customer.status === 'archived' || customer.status === 'deleted') {
+    return null;
+  }
 
   const base = { ageDays: daysBetween(customer.createdAt || customer.updatedAt) };
 
@@ -146,9 +158,10 @@ function reminderOf(customer) {
       node: 'machine_code_received',
       level: age >= 2 ? LEVEL.WARN : LEVEL.INFO,
       title: age >= 2 ? '机器码超时未收到' : '等待机器码',
-      message: age >= 2
-        ? `客户录入已 ${age} 天仍未收到机器码邮件，请提醒客户向 ${MAILBOX} 发送机器码。`
-        : `请通知客户将机器码发送至 ${MAILBOX}，系统将自动解析并关联。`,
+      message:
+        age >= 2
+          ? `客户录入已 ${age} 天仍未收到机器码邮件，请提醒客户向 ${MAILBOX} 发送机器码。`
+          : `请通知客户将机器码发送至 ${MAILBOX}，系统将自动解析并关联。`,
       action: '联系客户发送机器码'
     };
   }
@@ -218,13 +231,17 @@ function reminderOf(customer) {
 
 /** 金额转字符串（Prisma Decimal / number / string） */
 function amountText(value) {
-  if (value === null || value === undefined) return null;
+  if (value === null || value === undefined) {
+    return null;
+  }
   return value.toString();
 }
 
 /** 客户对外输出（补充提醒、机器码展示格式） */
 function presentCustomer(customer) {
-  if (!customer) return null;
+  if (!customer) {
+    return null;
+  }
   return {
     ...customer,
     orderAmount: amountText(customer.orderAmount),
@@ -250,27 +267,34 @@ async function matchCustomer(mail, client) {
     const byNo = await db.softwareCustomerV1.findFirst({
       where: { customerNo: mail.customerNo, status: 'active' }
     });
-    if (byNo) return { customer: byNo, rule: 'customer_no' };
+    if (byNo) {
+      return { customer: byNo, rule: 'customer_no' };
+    }
   }
 
   if (mail.fromAddress) {
     const byMail = await db.softwareCustomerV1.findFirst({
       where: { email: mail.fromAddress, status: 'active' }
     });
-    if (byMail) return { customer: byMail, rule: 'email' };
+    if (byMail) {
+      return { customer: byMail, rule: 'email' };
+    }
   }
 
   const phones = String(mail.bodyText || '').match(/1[3-9]\d{9}/g) || [];
   for (const phone of [...new Set(phones)]) {
-    // eslint-disable-next-line no-await-in-loop
     const byPhone = await db.softwareCustomerV1.findFirst({ where: { phone, status: 'active' } });
-    if (byPhone) return { customer: byPhone, rule: 'phone' };
+    if (byPhone) {
+      return { customer: byPhone, rule: 'phone' };
+    }
   }
 
   const text = `${mail.subject || ''}\n${mail.bodyText || ''}`;
   const named = await db.softwareCustomerV1.findMany({ where: { status: 'active' }, take: 200 });
   const hits = named.filter(c => c.customerName && text.includes(c.customerName));
-  if (hits.length === 1) return { customer: hits[0], rule: 'customer_name' };
+  if (hits.length === 1) {
+    return { customer: hits[0], rule: 'customer_name' };
+  }
 
   return { customer: null, rule: null };
 }
@@ -507,7 +531,6 @@ async function pollMailboxOnce({ limit = 20, operator = 'system', account = null
   const messages = await fetchUnreadMessages({ limit, account: target });
   const results = [];
   for (const item of messages) {
-    // eslint-disable-next-line no-await-in-loop
     results.push(
       await ingestMail({ raw: item.raw, source: 'imap', operator, mailbox: item.mailbox || target.mailbox }, client)
     );
@@ -532,7 +555,6 @@ async function pollAllMailboxes({ limit = 20, operator = 'system' } = {}, client
   const runs = [];
   for (const account of accounts) {
     try {
-      // eslint-disable-next-line no-await-in-loop
       const result = await pollMailboxOnce({ limit, operator, account }, client);
       runs.push({ ok: true, ...result });
     } catch (err) {
@@ -559,15 +581,23 @@ let pollRunning = false;
 
 /** 启动后台轮询（仅 SOFTWARE_MAIL_POLL_ENABLED=true 时生效，覆盖全部已配置邮箱） */
 function startMailPoller() {
-  if (!env.SOFTWARE_MAIL_POLL_ENABLED) return null;
-  if (pollTimer) return pollTimer;
+  if (!env.SOFTWARE_MAIL_POLL_ENABLED) {
+    return null;
+  }
+  if (pollTimer) {
+    return pollTimer;
+  }
   const interval = Number(env.SOFTWARE_MAIL_POLL_INTERVAL_MS) || 300000;
   const run = async () => {
-    if (pollRunning) return; // 上一轮未结束则跳过，避免多邮箱串行时堆叠
+    if (pollRunning) {
+      return;
+    } // 上一轮未结束则跳过，避免多邮箱串行时堆叠
     pollRunning = true;
     try {
       const result = await pollAllMailboxes({ limit: 20 });
-      if (result.total.fetched) logger.info(result.total, '软件客户机器码邮件轮询完成');
+      if (result.total.fetched) {
+        logger.info(result.total, '软件客户机器码邮件轮询完成');
+      }
       if (result.total.failedAccounts) {
         logger.warn({ accounts: result.accounts.filter(a => !a.ok) }, '部分邮箱轮询失败');
       }
@@ -578,12 +608,11 @@ function startMailPoller() {
     }
   };
   pollTimer = setInterval(run, interval);
-  if (typeof pollTimer.unref === 'function') pollTimer.unref();
+  if (typeof pollTimer.unref === 'function') {
+    pollTimer.unref();
+  }
   run();
-  logger.info(
-    { accounts: configuredAccounts().map(a => a.mailbox), interval },
-    '软件客户机器码邮件轮询已启动'
-  );
+  logger.info({ accounts: configuredAccounts().map(a => a.mailbox), interval }, '软件客户机器码邮件轮询已启动');
   return pollTimer;
 }
 

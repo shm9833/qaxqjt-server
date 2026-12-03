@@ -1,6 +1,6 @@
 # 凭证作废 & backfill 自动化验证报告
 
-> 运行批次 `20261126142609` · 2026-11-26T14:26:09.125Z · 耗时 8.2s · 临时库 `file:C:/Users/hp/AppData/Local/Temp/qaxqjt-verify-20261126142609.db`（已销毁）
+> 运行批次 `20261203084316` · 2026-12-03T08:43:16.338Z · 耗时 5.8s · 临时库 `file:C:/Users/hp/AppData/Local/Temp/qaxqjt-verify-20261203084316.db`（已销毁）
 
 ## 一、结果汇总
 
@@ -20,9 +20,9 @@
 | 1 | B1.1 diff>0 触发补差（synced=1） | true | true | ✅ | r={"synced":1,"target":1000,"net":0,"diff":1000} |
 | 2 | B1.2 收款流水已落库 | true | true | ✅ |  |
 | 3 | B1.3 台账凭证已落库 | true | true | ✅ |  |
-| 4 | B1.4 payNo 格式 PAY+12位时间戳+6位 | true | true | ✅ | PAY2026112622265PQXHY |
-| 5 | B1.5 voucherNo 格式 LSR+12位时间戳+4位 | true | true | ✅ | LSR202611262226I0PC |
-| 6 | B1.6 流水↔凭证 voucherNo 一致 | LSR202611262226I0PC | LSR202611262226I0PC | ✅ |  |
+| 4 | B1.4 payNo 格式 PAY+12位时间戳+6位 | true | true | ✅ | PAY202612031643I4KPLU |
+| 5 | B1.5 voucherNo 格式 LSR+12位时间戳+4位 | true | true | ✅ | LSR202612031643RXZL |
+| 6 | B1.6 流水↔凭证 voucherNo 一致 | LSR202612031643RXZL | LSR202612031643RXZL | ✅ |  |
 | 7 | B1.7 payType=in | in | in | ✅ |  |
 | 8 | B1.8 流水金额=diff | 1000 | 1000 | ✅ |  |
 | 9 | B1.9 流水 status=confirmed | confirmed | confirmed | ✅ |  |
@@ -30,7 +30,7 @@
 | 11 | B1.11 payerName=客户名 | 验证客户1 | 验证客户1 | ✅ |  |
 | 12 | B1.12 凭证 voucherType=receipt | receipt | receipt | ✅ |  |
 | 13 | B1.13 凭证 category=演出收入 | 演出收入 | 演出收入 | ✅ |  |
-| 14 | B1.14 summary 精确格式 | 订单收款（VERIFY-20261126142609-1） - 验证客户1 | 订单收款（VERIFY-20261126142609-1） - 验证客户1 | ✅ |  |
+| 14 | B1.14 summary 精确格式 | 订单收款（VERIFY-20261203084316-1） - 验证客户1 | 订单收款（VERIFY-20261203084316-1） - 验证客户1 | ✅ |  |
 | 15 | B1.15 creditAmount=diff（收入=贷） | 1000 | 1000 | ✅ |  |
 | 16 | B1.16 debitAmount=0 | 0 | 0 | ✅ |  |
 | 17 | B1.17 cashFlowType=in | in | in | ✅ |  |
@@ -40,10 +40,10 @@
 | 21 | B1.21 orderId 关联正确 | ordvfy00000001 | ordvfy00000001 | ✅ |  |
 | 22 | B1.22 makerAccountId=actor | verify_maker | verify_maker | ✅ |  |
 | 23 | B1.23 <10000 免双复核 | false | false | ✅ |  |
-| 24 | B1.24 remark 含收款流水号 | true | true | ✅ | 由订单收款自动生成，收款流水号 PAY2026112622265PQXHY |
-| 25 | B1.25 voucherDate≈now（±2min） | true | true | ✅ | 2026-11-26T14:26:17.100Z |
-| 26 | B1.26 ts BigInt 毫秒窗（±2min） | true | true | ✅ | 1795703177105 |
-| 27 | B1.27 voucherNo 时间戳=UTC+8(voucherDate) | 202611262226 | 202611262226 | ✅ |  |
+| 24 | B1.24 remark 含收款流水号 | true | true | ✅ | 由订单收款自动生成，收款流水号 PAY202612031643I4KPLU |
+| 25 | B1.25 voucherDate≈now（±2min） | true | true | ✅ | 2026-12-03T08:43:21.860Z |
+| 26 | B1.26 ts BigInt 毫秒窗（±2min） | true | true | ✅ | 1796287401864 |
+| 27 | B1.27 voucherNo 时间戳=UTC+8(voucherDate) | 202612031643 | 202612031643 | ✅ |  |
 | 28 | B1.28 payDate≈voucherDate（±5s） | true | true | ✅ |  |
 | 29 | B1.29 madeAt 已记录 | true | true | ✅ |  |
 | 30 | B2.1 重跑零操作（synced=0, diff=0） | true | true | ✅ | {"synced":0,"diff":0} |
@@ -118,7 +118,7 @@
 | 89 | W7.5 voidedAt 已记录 | true | true | ✅ |  |
 | 90 | W8 已作废凭证不允许修改 | CONFLICT | CONFLICT | ✅ |  |
 | 91 | W9 已作废凭证不可删除（审计痕迹保留） | CONFLICT | CONFLICT | ✅ |  |
-| 92 | W10 summary 查询排除 status=void | true | true | ✅ | {"voucherDate":{"gte":"2026-10-31T16:00:00.000Z"},"status":{"not":"void"}} |
+| 92 | W10 summary 查询排除 status=void | true | true | ✅ | {"voucherDate":{"gte":"2026-11-30T16:00:00.000Z"},"status":{"not":"void"}} |
 | 93 | W11 通用 PATCH status=void 仍被状态机白名单拒绝 | VALIDATION_ERROR | VALIDATION_ERROR | ✅ |  |
 | 94 | W12.1 真实库 void status 持久化 | void | void | ✅ |  |
 | 95 | W12.2 真实库 voidReason/voidedBy 持久化 | 真实库验证\|verify | 真实库验证\|verify | ✅ |  |

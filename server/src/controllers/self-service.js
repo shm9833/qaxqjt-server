@@ -47,8 +47,12 @@ function _loginFailClear(ip) {
 
 // 统一鉴权：未登录 401，非员工角色 403
 const requirePerformer = user => {
-  if (!user) throw new BusinessError('UNAUTHORIZED', '请先登录');
-  if (user.role !== 'performer') throw new BusinessError('FORBIDDEN', '仅限员工自助使用');
+  if (!user) {
+    throw new BusinessError('UNAUTHORIZED', '请先登录');
+  }
+  if (user.role !== 'performer') {
+    throw new BusinessError('FORBIDDEN', '仅限员工自助使用');
+  }
   return user;
 };
 
@@ -103,7 +107,10 @@ const login = async ctx => {
         throw new BusinessError('UNAUTHORIZED', '账号已停用，请联系管理员');
       }
     }
-    throw new BusinessError('UNAUTHORIZED', '身份信息不匹配、账号未启用或审核未通过，请前往入职登记页核对已有信息或相似信息，确认补充正确后提交审核');
+    throw new BusinessError(
+      'UNAUTHORIZED',
+      '身份信息不匹配、账号未启用或审核未通过，请前往入职登记页核对已有信息或相似信息，确认补充正确后提交审核'
+    );
   }
 
   _loginFailClear(ctx.ip);
@@ -147,7 +154,9 @@ const profile = async ctx => {
   const perf = await prisma.performersDbV1.findUnique({
     where: { id: ctx.state.user.sub }
   });
-  if (!perf) throw new BusinessError('NOT_FOUND', '员工信息不存在');
+  if (!perf) {
+    throw new BusinessError('NOT_FOUND', '员工信息不存在');
+  }
 
   return success(ctx, {
     id: perf.id,
@@ -177,19 +186,28 @@ const punch = async ctx => {
   // v20261013 演出操作时限：演出正式开始后开放，结束后24小时自动关闭（连场自动续接）
   const w = await perfWindow.computeWindow();
   if (!w.opsOpen) {
-    throw new BusinessError('FORBIDDEN', `当前不在演出开放时段内，打卡通道已关闭（演出正式开始后开放，结束后${w.params.closeHoursAfter}小时自动关闭）` + (w.nextOpenDate ? '；下次开放：' + w.nextOpenDate + ' 起' : ''));
+    throw new BusinessError(
+      'FORBIDDEN',
+      `当前不在演出开放时段内，打卡通道已关闭（演出正式开始后开放，结束后${w.params.closeHoursAfter}小时自动关闭）` +
+        (w.nextOpenDate ? '；下次开放：' + w.nextOpenDate + ' 起' : '')
+    );
   }
   const { punchType, gpsLatitude, gpsLongitude, gpsAddress } = ctx.request.body;
   if (!punchType || !['in', 'out'].includes(punchType)) {
     throw new BusinessError('VALIDATION_ERROR', '打卡类型必填（in=上班/out=下班）');
   }
   // GPS 定位必填（用户要求打卡必须带定位）
-  if (gpsLatitude == null || gpsLongitude == null
-      || isNaN(Number(gpsLatitude)) || isNaN(Number(gpsLongitude))
-      || Number(gpsLatitude) === 0 && Number(gpsLongitude) === 0) {
+  if (
+    gpsLatitude == null ||
+    gpsLongitude == null ||
+    isNaN(Number(gpsLatitude)) ||
+    isNaN(Number(gpsLongitude)) ||
+    (Number(gpsLatitude) === 0 && Number(gpsLongitude) === 0)
+  ) {
     throw new BusinessError('VALIDATION_ERROR', '打卡需要 GPS 定位，请在浏览器提示中允许获取位置');
   }
-  const lat = Number(gpsLatitude), lng = Number(gpsLongitude);
+  const lat = Number(gpsLatitude),
+    lng = Number(gpsLongitude);
   if (lat < -90 || lat > 90 || lng < -180 || lng > 180) {
     throw new BusinessError('VALIDATION_ERROR', 'GPS 坐标不合法');
   }
@@ -214,7 +232,9 @@ const punch = async ctx => {
   const P = await punchParams.getPunchParams();
   let status = 'normal';
   let sessionType = '';
-  let lateMinutes = 0, lateFine = 0, showInvalid = false;
+  let lateMinutes = 0,
+    lateFine = 0,
+    showInvalid = false;
   let autoRemark = null;
 
   // 装台/卸台日判定：当日考勤已录 stage_in/stage_out → 不计迟到不计罚款不计薪
@@ -237,7 +257,9 @@ const punch = async ctx => {
         autoRemark = `深夜打卡（北京时间 ${Math.floor(mins / 60)}:${String(mins % 60).padStart(2, '0')} ≥ ${P.nightReviewFrom}）待人工复核，暂不计迟到不计罚款`;
       } else {
         const r = punchParams.computeLateResult(mins, sessionType, P);
-        lateMinutes = r.lateMinutes; lateFine = r.fine; showInvalid = r.invalid;
+        lateMinutes = r.lateMinutes;
+        lateFine = r.fine;
+        showInvalid = r.invalid;
         status = r.status;
         const sText = sessionType === 'night' ? '晚场' : '日场';
         if (r.status === 'late') {
@@ -285,7 +307,9 @@ const punch = async ctx => {
 // 打卡记录行补全：按打卡时间推场次/迟到分钟/罚款（v20261012 新规口径，与打卡时计算一致）
 const _enrichPunchRow = (r, P) => {
   let sessionType = '';
-  let lateMinutes = 0, lateFine = 0, showInvalid = r.status === 'late_invalid';
+  let lateMinutes = 0,
+    lateFine = 0,
+    showInvalid = r.status === 'late_invalid';
   if (r.status === 'pending_review') {
     sessionType = punchParams.sessionForMinutes(punchParams.cnMinutesFromUtcDate(r.punchTime), P);
   } else if (r.status === 'late' || r.status === 'late_invalid' || r.status === 'normal') {
@@ -304,7 +328,18 @@ const _enrichPunchRow = (r, P) => {
     punchType: r.punchType,
     punchTime: r.punchTime.toISOString(),
     status: r.status,
-    statusText: r.status === 'pending_review' ? '待复核' : (r.status === 'late_invalid' ? '本场失效' : (r.status === 'late' ? '迟到' : (r.status === 'early' ? '早退' : (r.status === 'voided' ? '已作废' : '正常')))),
+    statusText:
+      r.status === 'pending_review'
+        ? '待复核'
+        : r.status === 'late_invalid'
+          ? '本场失效'
+          : r.status === 'late'
+            ? '迟到'
+            : r.status === 'early'
+              ? '早退'
+              : r.status === 'voided'
+                ? '已作废'
+                : '正常',
     sessionType,
     lateMinutes,
     lateFine,
@@ -335,7 +370,13 @@ const punchList = async ctx => {
     prisma.employeePunchV1.count({ where })
   ]);
 
-  return pagedSuccess(ctx, rows.map(r => _enrichPunchRow(r, P)), total, page, pageSize);
+  return pagedSuccess(
+    ctx,
+    rows.map(r => _enrichPunchRow(r, P)),
+    total,
+    page,
+    pageSize
+  );
 };
 
 // ========== 3b. 本人考勤记录（装台/卸台/事故分级等管理侧登记，员工可查看） ==========
@@ -344,18 +385,26 @@ const attListSelf = async ctx => {
   const { page, pageSize, skip, take } = parsePage(ctx.query);
   const month = (ctx.query.month || '').trim(); // YYYY-MM
   const where = { staffId: user.sub };
-  if (month && /^\d{4}-\d{2}$/.test(month)) where.attendanceMonth = month;
+  if (month && /^\d{4}-\d{2}$/.test(month)) {
+    where.attendanceMonth = month;
+  }
   const [rows, total] = await Promise.all([
     prisma.attendanceV1.findMany({ where, orderBy: [{ attendanceDate: 'desc' }], skip, take }),
     prisma.attendanceV1.count({ where })
   ]);
-  return pagedSuccess(ctx, rows.map(r => ({
-    id: r.id,
-    date: r.attendanceDate ? new Date(r.attendanceDate).toISOString().slice(0, 10) : '',
-    type: r.attendanceType || '',
-    typeText: punchParams.ATT_TYPE_TEXT[r.attendanceType] || r.attendanceType || '',
-    remark: r.remark || ''
-  })), total, page, pageSize);
+  return pagedSuccess(
+    ctx,
+    rows.map(r => ({
+      id: r.id,
+      date: r.attendanceDate ? new Date(r.attendanceDate).toISOString().slice(0, 10) : '',
+      type: r.attendanceType || '',
+      typeText: punchParams.ATT_TYPE_TEXT[r.attendanceType] || r.attendanceType || '',
+      remark: r.remark || ''
+    })),
+    total,
+    page,
+    pageSize
+  );
 };
 
 // ========== 4. 工资条查询（仅返回已发布的工资条） ==========
@@ -380,9 +429,7 @@ const wageList = async ctx => {
   }
 
   const [items, total] = await Promise.all([
-    prisma.wageItemsV1.findMany({ where, orderBy: { createdAt: 'desc' }, skip, take,
-      include: { batch: true }
-    }),
+    prisma.wageItemsV1.findMany({ where, orderBy: { createdAt: 'desc' }, skip, take, include: { batch: true } }),
     prisma.wageItemsV1.count({ where })
   ]);
 
@@ -439,10 +486,16 @@ const wageConfirm = async ctx => {
   // v20261013 演出操作时限：与打卡同一窗口（演出开始后开放，结束后24小时关闭）
   const w = await perfWindow.computeWindow();
   if (!w.opsOpen) {
-    throw new BusinessError('FORBIDDEN', `当前不在演出开放时段内，确认通道已关闭（演出正式开始后开放，结束后${w.params.closeHoursAfter}小时自动关闭）` + (w.nextOpenDate ? '；下次开放：' + w.nextOpenDate + ' 起' : ''));
+    throw new BusinessError(
+      'FORBIDDEN',
+      `当前不在演出开放时段内，确认通道已关闭（演出正式开始后开放，结束后${w.params.closeHoursAfter}小时自动关闭）` +
+        (w.nextOpenDate ? '；下次开放：' + w.nextOpenDate + ' 起' : '')
+    );
   }
   const { wageItemId, confirmType, confirmStatus, signature, remark } = ctx.request.body;
-  if (!wageItemId) throw new BusinessError('VALIDATION_ERROR', 'wageItemId 必填');
+  if (!wageItemId) {
+    throw new BusinessError('VALIDATION_ERROR', 'wageItemId 必填');
+  }
   if (!confirmType || !['receipt', 'check'].includes(confirmType)) {
     throw new BusinessError('VALIDATION_ERROR', 'confirmType 必填（receipt=工资确认/check=兑账核对）');
   }
@@ -463,7 +516,9 @@ const wageConfirm = async ctx => {
   const item = await prisma.wageItemsV1.findFirst({
     where: { id: wageItemId, performerId: user.sub, payslipPublished: true }
   });
-  if (!item) throw new BusinessError('NOT_FOUND', '工资条不存在、未发布或无权限');
+  if (!item) {
+    throw new BusinessError('NOT_FOUND', '工资条不存在、未发布或无权限');
+  }
 
   // upsert 确认记录
   const data = {
@@ -526,18 +581,48 @@ const todayPunchStatus = async ctx => {
     hasIn: punches.some(p => p.punchType === 'in'),
     hasOut: punches.some(p => p.punchType === 'out'),
     params: {
-      dayWindowStart: P.dayWindowStart, dayWindowEnd: P.dayWindowEnd, dayBaseline: P.dayBaseline,
-      nightWindowStart: P.nightWindowStart, nightWindowEnd: P.nightWindowEnd, nightBaseline: P.nightBaseline,
-      lateFinePerMin: P.lateFinePerMin, lateFineCap: P.lateFineCap, lateInvalidMinutes: P.lateInvalidMinutes,
-      rewardEnabled: P.rewardEnabled, stageDayNoPay: P.stageDayNoPay,
-      accidentLevel1Fine: P.accidentLevel1Fine, accidentLevel2Fine: P.accidentLevel2Fine,
-      accidentLevel3Fine: P.accidentLevel3Fine, proxyPunchLevel: P.proxyPunchLevel
+      dayWindowStart: P.dayWindowStart,
+      dayWindowEnd: P.dayWindowEnd,
+      dayBaseline: P.dayBaseline,
+      nightWindowStart: P.nightWindowStart,
+      nightWindowEnd: P.nightWindowEnd,
+      nightBaseline: P.nightBaseline,
+      lateFinePerMin: P.lateFinePerMin,
+      lateFineCap: P.lateFineCap,
+      lateInvalidMinutes: P.lateInvalidMinutes,
+      rewardEnabled: P.rewardEnabled,
+      stageDayNoPay: P.stageDayNoPay,
+      accidentLevel1Fine: P.accidentLevel1Fine,
+      accidentLevel2Fine: P.accidentLevel2Fine,
+      accidentLevel3Fine: P.accidentLevel3Fine,
+      proxyPunchLevel: P.proxyPunchLevel
     },
-    punches: punches.map(p => Object.assign(
-      { type: p.punchType, time: p.punchTime.toISOString() },
-      (({ status, sessionType, lateMinutes, lateFine, showInvalid, gpsLatitude, gpsLongitude, gpsAddress, remark }) =>
-        ({ status, sessionType, lateMinutes, lateFine, showInvalid, gpsLatitude, gpsLongitude, gpsAddress, remark }))(_enrichPunchRow(p, P))
-    ))
+    punches: punches.map(p =>
+      Object.assign(
+        { type: p.punchType, time: p.punchTime.toISOString() },
+        (({
+          status,
+          sessionType,
+          lateMinutes,
+          lateFine,
+          showInvalid,
+          gpsLatitude,
+          gpsLongitude,
+          gpsAddress,
+          remark
+        }) => ({
+          status,
+          sessionType,
+          lateMinutes,
+          lateFine,
+          showInvalid,
+          gpsLatitude,
+          gpsLongitude,
+          gpsAddress,
+          remark
+        }))(_enrichPunchRow(p, P))
+      )
+    )
   });
 };
 
@@ -552,7 +637,10 @@ const _leaveApiRow = r => ({
   totalDays: r.totalDays ? Number(r.totalDays) : 0,
   reason: r.reason || '',
   approveStatus: r.approveStatus || 'pending',
-  statusText: ({ pending: '待审批', approved: '已通过', rejected: '已驳回', cancelled: '已撤回' })[r.approveStatus] || r.approveStatus || '',
+  statusText:
+    { pending: '待审批', approved: '已通过', rejected: '已驳回', cancelled: '已撤回' }[r.approveStatus] ||
+    r.approveStatus ||
+    '',
   rejectReason: r.rejectReason || '',
   createdAt: r.createdAt ? new Date(r.createdAt).toISOString().slice(0, 10) : ''
 });
@@ -585,17 +673,29 @@ const leaveCreateSelf = async ctx => {
   // v20261017g：员工端建单响应补齐状态文案，与列表/编辑/撤回响应保持一致
   const d = ctx.body && ctx.body.data;
   if (d) {
-    d.statusText = ({ pending: '待审批', approved: '已通过', rejected: '已驳回', cancelled: '已撤回' })[d.approveStatus] || d.approveStatus || '待审批';
+    d.statusText =
+      { pending: '待审批', approved: '已通过', rejected: '已驳回', cancelled: '已撤回' }[d.approveStatus] ||
+      d.approveStatus ||
+      '待审批';
   }
   return;
 };
 // v20261017f：取本人请假单并校验"待审批+本人所有"，供编辑/撤回复用
 const _loadOwnPendingLeave = async (user, id) => {
   const row = await prisma.leaveApplication.findUnique({ where: { id } });
-  if (!row) throw new BusinessError('NOT_FOUND', '请假申请不存在');
-  if (row.staffId !== user.sub) throw new BusinessError('FORBIDDEN', '只能操作本人的请假申请');
+  if (!row) {
+    throw new BusinessError('NOT_FOUND', '请假申请不存在');
+  }
+  if (row.staffId !== user.sub) {
+    throw new BusinessError('FORBIDDEN', '只能操作本人的请假申请');
+  }
   if (row.approveStatus !== 'pending') {
-    throw new BusinessError('VALIDATION_ERROR', '仅待审批的请假单可以操作，当前状态：' + (({ pending: '待审批', approved: '已通过', rejected: '已驳回', cancelled: '已撤回' })[row.approveStatus] || row.approveStatus));
+    throw new BusinessError(
+      'VALIDATION_ERROR',
+      '仅待审批的请假单可以操作，当前状态：' +
+        ({ pending: '待审批', approved: '已通过', rejected: '已驳回', cancelled: '已撤回' }[row.approveStatus] ||
+          row.approveStatus)
+    );
   }
   return row;
 };
@@ -606,11 +706,15 @@ const leaveUpdateSelf = async ctx => {
   const body = ctx.request.body || {};
   const leaveType = body.leaveType;
   const reason = (body.reason || '').trim();
-  if (!leaveType) throw new BusinessError('VALIDATION_ERROR', 'leaveType 必填');
-  if (!reason) throw new BusinessError('VALIDATION_ERROR', 'reason 必填');
+  if (!leaveType) {
+    throw new BusinessError('VALIDATION_ERROR', 'leaveType 必填');
+  }
+  if (!reason) {
+    throw new BusinessError('VALIDATION_ERROR', 'reason 必填');
+  }
   const dateFromStr = body.dateFrom || new Date(row.dateFrom).toISOString().slice(0, 10);
   const month = String(dateFromStr).substring(0, 7);
-  const thisDays = body.totalDays ? Number(body.totalDays) : (Number(row.totalDays) || 1);
+  const thisDays = body.totalDays ? Number(body.totalDays) : Number(row.totalDays) || 1;
   if (leaveType === 'PL') {
     const y = Number(month.substring(0, 4));
     const m = Number(month.substring(5, 7));
@@ -629,7 +733,10 @@ const leaveUpdateSelf = async ctx => {
     const usedTimes = others.length + 1;
     const usedDays = others.reduce((s, r) => s + (Number(r.totalDays) || 0), 0) + thisDays;
     if (usedTimes > 2 || usedDays > 2) {
-      throw new BusinessError('VALIDATION_ERROR', `${month} 事假已达上限（每月不超过2次且累计不超过2天，修改后为${usedTimes}次/${Math.round(usedDays * 100) / 100}天）`);
+      throw new BusinessError(
+        'VALIDATION_ERROR',
+        `${month} 事假已达上限（每月不超过2次且累计不超过2天，修改后为${usedTimes}次/${Math.round(usedDays * 100) / 100}天）`
+      );
     }
   }
   const updated = await prisma.leaveApplication.update({
@@ -668,7 +775,9 @@ const crypto = require('crypto');
 const wageAgreement = async ctx => {
   const user = requirePerformer(ctx.state.user);
   const perf = await prisma.performersDbV1.findUnique({ where: { id: user.sub } });
-  if (!perf) throw new BusinessError('NOT_FOUND', '员工信息不存在');
+  if (!perf) {
+    throw new BusinessError('NOT_FOUND', '员工信息不存在');
+  }
   if (perf.status !== 'active' || perf.reviewStatus !== 'approved') {
     throw new BusinessError('FORBIDDEN', '仅已入职（在职且审核通过）人员可查看商议凭证');
   }
@@ -683,20 +792,27 @@ const wageAgreement = async ctx => {
     select: { dailyRate: true, createdAt: true }
   });
   const idc = perf.idCardNo || '';
-  const certNo = 'TZXY-' + crypto.createHash('md5').update('wage-agreement:' + perf.id).digest('hex').slice(0, 10).toUpperCase();
+  const certNo =
+    'TZXY-' +
+    crypto
+      .createHash('md5')
+      .update('wage-agreement:' + perf.id)
+      .digest('hex')
+      .slice(0, 10)
+      .toUpperCase();
   return success(ctx, {
     certNo,
     company: '秦安县秦剧团文化演出有限公司',
     title: '演职人员天工资标准商议凭证',
     name: perf.name,
     staffNo: perf.staffNo || '',
-    idCardMasked: idc.length >= 10 ? idc.slice(0, 6) + '********' + idc.slice(-4) : (idc ? '****' : ''),
+    idCardMasked: idc.length >= 10 ? idc.slice(0, 6) + '********' + idc.slice(-4) : idc ? '****' : '',
     rankGrade: perf.rankGrade || '',
     primaryRole: perf.primaryRole || '',
     employmentType: perf.employmentType || '',
     hireDate: perf.hireDate ? perf.hireDate.toISOString().slice(0, 10) : '',
     dailyRate,
-    agreedSalary: perf.agreedSalary || ('协议天工资 ' + dailyRate + ' 元/天'),
+    agreedSalary: perf.agreedSalary || '协议天工资 ' + dailyRate + ' 元/天',
     transportType: perf.transportType || '',
     effectiveDate: perf.updatedAt ? perf.updatedAt.toISOString().slice(0, 10) : '',
     issueDate: new Date(Date.now() + 8 * 3600 * 1000).toISOString().slice(0, 10),

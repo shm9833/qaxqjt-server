@@ -37,38 +37,77 @@ const CODE = 'ABCDEFGHJKMNPQRSTVWXYZ0123456789';
 const CODE_GROUPED = 'ABCD-EFGH-JKMN-PQRS-TVWX-YZ01-2345-6789';
 
 let captured = {};
-let _customer = null;      // softwareCustomerV1.findUnique 返回值
-let _listRows = [];        // findMany / count 返回值
+let _customer = null; // softwareCustomerV1.findUnique 返回值
+let _listRows = []; // findMany / count 返回值
 let _findFirstImpl = async () => null;
-let _mcExisting = null;    // softwareMachineCodeV1.findFirst 返回值
-let _mailExisting = null;  // softwareMailMessageV1.findUnique 返回值
+let _mcExisting = null; // softwareMachineCodeV1.findFirst 返回值
+let _mailExisting = null; // softwareMailMessageV1.findUnique 返回值
 
 const stubPrisma = {
   softwareCustomerV1: {
-    findMany: async args => { captured.findMany = args; return _listRows; },
-    count: async args => { captured.count = args; return _listRows.length; },
-    findFirst: async args => { captured.findFirst = args; return _findFirstImpl(args); },
-    findUnique: async args => { captured.findUnique = args; return _customer; },
-    create: async args => { captured.create = args; return { ...args.data }; },
+    findMany: async args => {
+      captured.findMany = args;
+      return _listRows;
+    },
+    count: async args => {
+      captured.count = args;
+      return _listRows.length;
+    },
+    findFirst: async args => {
+      captured.findFirst = args;
+      return _findFirstImpl(args);
+    },
+    findUnique: async args => {
+      captured.findUnique = args;
+      return _customer;
+    },
+    create: async args => {
+      captured.create = args;
+      return { ...args.data };
+    },
     update: async args => {
       captured.update = args;
       return { ...(_customer || {}), ...args.data, id: args.where.id };
     }
   },
   softwareMachineCodeV1: {
-    findFirst: async args => { captured.mcFindFirst = args; return _mcExisting; },
-    create: async args => { captured.mcCreate = args; return { ...args.data }; },
-    update: async args => { captured.mcUpdate = args; return { ...args.data, id: args.where.id }; }
+    findFirst: async args => {
+      captured.mcFindFirst = args;
+      return _mcExisting;
+    },
+    create: async args => {
+      captured.mcCreate = args;
+      return { ...args.data };
+    },
+    update: async args => {
+      captured.mcUpdate = args;
+      return { ...args.data, id: args.where.id };
+    }
   },
   softwareMailMessageV1: {
-    findUnique: async args => { captured.mailFindUnique = args; return _mailExisting; },
-    create: async args => { captured.mailCreate = args; return { ...args.data }; },
-    update: async args => { captured.mailUpdate = args; return { ...args.data, id: args.where.id }; },
-    findMany: async args => { captured.mailFindMany = args; return []; },
+    findUnique: async args => {
+      captured.mailFindUnique = args;
+      return _mailExisting;
+    },
+    create: async args => {
+      captured.mailCreate = args;
+      return { ...args.data };
+    },
+    update: async args => {
+      captured.mailUpdate = args;
+      return { ...args.data, id: args.where.id };
+    },
+    findMany: async args => {
+      captured.mailFindMany = args;
+      return [];
+    },
     count: async () => 0
   },
   softwareCustomerFlowLogV1: {
-    create: async args => { captured.flowLog = args; return { ...args.data }; },
+    create: async args => {
+      captured.flowLog = args;
+      return { ...args.data };
+    },
     findMany: async () => []
   }
 };
@@ -80,7 +119,11 @@ require.cache[auditId] = {
   id: auditId,
   filename: auditId,
   loaded: true,
-  exports: { audit: async entry => { auditCalls.push(entry); } }
+  exports: {
+    audit: async entry => {
+      auditCalls.push(entry);
+    }
+  }
 };
 
 const app = require('../src/app');
@@ -260,10 +303,13 @@ test('POST 成功返回 201 + 5 个必填字段落库 + 自动编号', async () 
 
 test('POST 成功后编号的 .0001 序号来自已有客户递增', async () => {
   reset();
-  _findFirstImpl = async () => ({ customerNo: 'SW-202611-0007' });
+  // 编号前缀按当前自然月生成，避免跨月后用例硬编码过期
+  const now = new Date();
+  const ym = `${now.getFullYear()}${String(now.getMonth() + 1).padStart(2, '0')}`;
+  _findFirstImpl = async () => ({ customerNo: `SW-${ym}-0007` });
   const res = await request(handler).post('/v1/software-customers').set(auth('ops')).send(createBody());
   assert.strictEqual(res.status, 201);
-  assert.strictEqual(captured.create.data.customerNo, 'SW-202611-0008');
+  assert.strictEqual(captured.create.data.customerNo, `SW-${ym}-0008`);
 });
 
 /* ==================== 列表 / 详情 / 编辑 ==================== */
@@ -293,7 +339,9 @@ test('GET 列表 keyword 覆盖回单号/流水号/付款单位', async () => {
   const or = captured.findMany.where.OR;
   assert.ok(Array.isArray(or));
   const keys = or.map(item => Object.keys(item)[0]);
-  ['receiptNo', 'serialNo', 'payerUnit', 'machineCode', 'customerNo'].forEach(k => assert.ok(keys.includes(k), `缺少 ${k}`));
+  ['receiptNo', 'serialNo', 'payerUnit', 'machineCode', 'customerNo'].forEach(k =>
+    assert.ok(keys.includes(k), `缺少 ${k}`)
+  );
 });
 
 test('GET 详情不存在返回 404', async () => {
@@ -389,7 +437,9 @@ test('POST 机器码已归属其他客户返回 409', async () => {
   reset();
   _customer = customerFixture();
   _findFirstImpl = async args =>
-    args.where && args.where.machineCode ? { id: 'swc_other', customerName: '其他客户', customerNo: 'SW-202611-0009' } : null;
+    args.where && args.where.machineCode
+      ? { id: 'swc_other', customerName: '其他客户', customerNo: 'SW-202611-0009' }
+      : null;
   const res = await request(handler)
     .post('/v1/software-customers/swc_001/machine-code')
     .set(auth('ops'))
@@ -492,7 +542,13 @@ test('POST machine-code/poll 未配置 IMAP 授权码返回 422', async () => {
 
 test('POST payment submit 缺少必填收款信息返回 400', async () => {
   reset();
-  _customer = customerFixture({ receiptAccount: null, receiptQrUrl: null, payerUnit: null, receiptNo: null, serialNo: null });
+  _customer = customerFixture({
+    receiptAccount: null,
+    receiptQrUrl: null,
+    payerUnit: null,
+    receiptNo: null,
+    serialNo: null
+  });
   const res = await request(handler)
     .post('/v1/software-customers/swc_001/payment')
     .set(auth('ops'))
@@ -640,7 +696,14 @@ test('GET flow-nodes 返回 6 个流程节点与邮箱配置', async () => {
   assert.strictEqual(res.body.data.nodes.length, 6);
   assert.deepStrictEqual(
     res.body.data.nodes.map(n => n.node),
-    ['customer_created', 'machine_code_received', 'machine_code_linked', 'payment_submitted', 'payment_confirmed', 'delivered']
+    [
+      'customer_created',
+      'machine_code_received',
+      'machine_code_linked',
+      'payment_submitted',
+      'payment_confirmed',
+      'delivered'
+    ]
   );
   assert.strictEqual(res.body.data.mailbox.address, 'qaxqjt@163.com');
   assert.strictEqual(res.body.data.mailbox.configured, false);
@@ -673,7 +736,9 @@ test('GET export 输出带 BOM 的 CSV 且含 5 个必填字段列', async () =>
 
 test('GET machine-code/inbox 返回分页邮件列表', async () => {
   reset();
-  const res = await request(handler).get('/v1/software-customers/machine-code/inbox?parseStatus=linked').set(auth('ops'));
+  const res = await request(handler)
+    .get('/v1/software-customers/machine-code/inbox?parseStatus=linked')
+    .set(auth('ops'));
   assert.strictEqual(res.status, 200);
   assert.strictEqual(res.body.meta.page, 1);
   assert.strictEqual(captured.mailFindMany.where.parseStatus, 'linked');

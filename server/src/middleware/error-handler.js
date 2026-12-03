@@ -104,7 +104,13 @@ const errorHandler = () => async (ctx, next) => {
   } catch (err) {
     // koa-jwt 401
     if (err.status === 401 || err.name === 'UnauthorizedError') {
-      return fail(ctx, ERROR_MAP.UNAUTHORIZED.code, err.message || '未登录或 token 已失效', isDev ? err.stack : undefined, 401);
+      return fail(
+        ctx,
+        ERROR_MAP.UNAUTHORIZED.code,
+        err.message || '未登录或 token 已失效',
+        isDev ? err.stack : undefined,
+        401
+      );
     }
     // Joi 校验
     if (err && err.isJoi === true && err.name === 'ValidationError') {
@@ -115,13 +121,25 @@ const errorHandler = () => async (ctx, next) => {
     if (err && err.code && String(err.code).startsWith('P')) {
       if (err.code === 'P2002') {
         const target = (err.meta && err.meta.target) || 'unique';
-        return fail(ctx, ERROR_MAP.CONFLICT.code, `唯一约束冲突：${Array.isArray(target) ? target.join(',') : target}`, isDev ? err.message : undefined, 409);
+        return fail(
+          ctx,
+          ERROR_MAP.CONFLICT.code,
+          `唯一约束冲突：${Array.isArray(target) ? target.join(',') : target}`,
+          isDev ? err.message : undefined,
+          409
+        );
       }
       if (err.code === 'P2025') {
         return fail(ctx, ERROR_MAP.NOT_FOUND.code, '记录不存在或已删除', isDev ? err.message : undefined, 404);
       }
       if (err.code === 'P2003') {
-        return fail(ctx, ERROR_MAP.UNPROCESSABLE.code, '外键关联不存在（parent 未创建）', isDev ? err.message : undefined, 422);
+        return fail(
+          ctx,
+          ERROR_MAP.UNPROCESSABLE.code,
+          '外键关联不存在（parent 未创建）',
+          isDev ? err.message : undefined,
+          422
+        );
       }
     }
     // 业务显式抛出

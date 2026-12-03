@@ -45,9 +45,14 @@ function newCodeNo() {
 /* 厂商签名私钥配置状态（供页面提示） */
 function vendorKeyState() {
   const envPath = process.env.QAXQJT_VENDOR_KEY;
-  if (envPath && fs.existsSync(envPath)) return { keyConfigured: true, source: 'env' };
+  if (envPath && fs.existsSync(envPath)) {
+    return { keyConfigured: true, source: 'env' };
+  }
   const base = path.join(__dirname, '..', '..', 'vendor-lib', 'license-tool', 'keys');
-  if (fs.existsSync(path.join(base, 'vendor-private.pem')) || fs.existsSync(path.join(base, 'vendor-private.pem.enc'))) {
+  if (
+    fs.existsSync(path.join(base, 'vendor-private.pem')) ||
+    fs.existsSync(path.join(base, 'vendor-private.pem.enc'))
+  ) {
     return { keyConfigured: true, source: 'default' };
   }
   return { keyConfigured: false, source: 'none' };
@@ -100,9 +105,11 @@ function buildSendMessage(r) {
 async function generateCodeNo() {
   for (let i = 0; i < 10; i++) {
     const no = newCodeNo();
-    // eslint-disable-next-line no-await-in-loop
+
     const hit = await prisma.softwareLicenseCodeV1.findUnique({ where: { codeNo: no } });
-    if (!hit) return no;
+    if (!hit) {
+      return no;
+    }
   }
   throw new Error('注册码编号生成冲突，请重试');
 }
@@ -122,7 +129,9 @@ async function resolveLicenseCustomerId(input) {
 
 async function mustGet(id) {
   const row = await prisma.softwareLicenseCodeV1.findUnique({ where: { id } });
-  if (!row) throw new BusinessError('NOT_FOUND', '注册码记录不存在');
+  if (!row) {
+    throw new BusinessError('NOT_FOUND', '注册码记录不存在');
+  }
   return row;
 }
 
@@ -131,7 +140,7 @@ const licenseCodesController = {
   WRITE_ROLES,
 
   // 配置状态（厂商私钥是否就绪、档位与渠道选项）
-  config: async (ctx) => {
+  config: async ctx => {
     success(ctx, {
       ...vendorKeyState(),
       supplierPhone: SUPPLIER_PHONE,
@@ -141,13 +150,15 @@ const licenseCodesController = {
   },
 
   // 生成注册码
-  create: async (ctx) => {
+  create: async ctx => {
     const user = ctx.state.user;
     const body = ctx.request.body || {};
     let customer = null;
     if (body.customerId) {
       customer = await prisma.softwareCustomerV1.findUnique({ where: { id: String(body.customerId) } });
-      if (!customer) throw new BusinessError('NOT_FOUND', '关联的软件客户不存在');
+      if (!customer) {
+        throw new BusinessError('NOT_FOUND', '关联的软件客户不存在');
+      }
     }
     const machineCode = issueCore.normalizeMachineCode(body.machineCode || (customer && customer.machineCode) || '');
     const edition = Number(body.edition);
@@ -155,11 +166,15 @@ const licenseCodesController = {
       throw new BusinessError('VALIDATION_ERROR', '授权档位必须是 1(基础版)/2(标准版)/3(旗舰版)');
     }
     const days = body.days === undefined || body.days === null || body.days === '' ? 0 : Number(body.days);
-    if (!Number.isInteger(days) || days < 0) throw new BusinessError('VALIDATION_ERROR', '有效天数必须为不小于 0 的整数（0 表示永久）');
+    if (!Number.isInteger(days) || days < 0) {
+      throw new BusinessError('VALIDATION_ERROR', '有效天数必须为不小于 0 的整数（0 表示永久）');
+    }
     let expiryDay = 0;
     if (body.expiryDate) {
       const ms = Date.parse(`${String(body.expiryDate).trim()}T00:00:00Z`);
-      if (!Number.isFinite(ms)) throw new BusinessError('VALIDATION_ERROR', '到期日期格式不正确，应为 YYYY-MM-DD');
+      if (!Number.isFinite(ms)) {
+        throw new BusinessError('VALIDATION_ERROR', '到期日期格式不正确，应为 YYYY-MM-DD');
+      }
       expiryDay = Math.floor(ms / 86400000);
     }
     const customerName = String(body.customerName || (customer && customer.customerName) || '').trim();
@@ -178,9 +193,14 @@ const licenseCodesController = {
       });
     } catch (e) {
       if (e.code === 'VENDOR_KEY_MISSING') {
-        throw new BusinessError('UNPROCESSABLE', '未配置厂商签名私钥：请设置环境变量 QAXQJT_VENDOR_KEY 指向私钥文件（加密私钥同时配置 QAXQJT_VENDOR_PASSPHRASE）后重启服务');
+        throw new BusinessError(
+          'UNPROCESSABLE',
+          '未配置厂商签名私钥：请设置环境变量 QAXQJT_VENDOR_KEY 指向私钥文件（加密私钥同时配置 QAXQJT_VENDOR_PASSPHRASE）后重启服务'
+        );
       }
-      if (e.code === 'VENDOR_KEY_INVALID') throw new BusinessError('UNPROCESSABLE', `厂商签名私钥不可用：${e.message}`);
+      if (e.code === 'VENDOR_KEY_INVALID') {
+        throw new BusinessError('UNPROCESSABLE', `厂商签名私钥不可用：${e.message}`);
+      }
       throw new BusinessError('VALIDATION_ERROR', e.message);
     }
 
@@ -207,12 +227,25 @@ const licenseCodesController = {
       }
     });
     await audit({
-      ctx, module: 'license-codes', action: 'create', targetType: 'licenseCode', targetId: row.id,
-      detail: { codeNo: row.codeNo, customerName: row.customerName, edition: row.editionName, days: row.days, expiryDate: row.expiryDate }
+      ctx,
+      module: 'license-codes',
+      action: 'create',
+      targetType: 'licenseCode',
+      targetId: row.id,
+      detail: {
+        codeNo: row.codeNo,
+        customerName: row.customerName,
+        edition: row.editionName,
+        days: row.days,
+        expiryDate: row.expiryDate
+      }
     });
     if (customer) {
       await writeFlowLog({
-        customerId: customer.id, customerNo: customer.customerNo, node: 'payment_confirmed', status: 'done',
+        customerId: customer.id,
+        customerNo: customer.customerNo,
+        node: 'payment_confirmed',
+        status: 'done',
         operator: user.username,
         message: `已生成注册码 ${row.codeNo}（${row.editionName}，${row.days > 0 ? `${row.days}天` : '永久'}）`,
         detailJson: JSON.stringify({ codeNo: row.codeNo, edition: row.edition, expiryDate: row.expiryDate })
@@ -222,22 +255,33 @@ const licenseCodesController = {
   },
 
   // 列表：生成时间 / 状态 / 关联用户 / 档位 / 关键字筛选 + 分页
-  list: async (ctx) => {
+  list: async ctx => {
     const { page, pageSize, skip, take } = parsePage(ctx.query);
     const q = ctx.query || {};
     const where = {};
-    if (q.status && STATUS_TEXT[q.status]) where.status = q.status;
-    if (q.edition && codec.VALID_EDITIONS.includes(Number(q.edition))) where.edition = Number(q.edition);
-    if (q.customerId) where.customerId = String(q.customerId);
+    if (q.status && STATUS_TEXT[q.status]) {
+      where.status = q.status;
+    }
+    if (q.edition && codec.VALID_EDITIONS.includes(Number(q.edition))) {
+      where.edition = Number(q.edition);
+    }
+    if (q.customerId) {
+      where.customerId = String(q.customerId);
+    }
     if (q.dateFrom || q.dateTo) {
       where.createdAt = {};
-      if (q.dateFrom) where.createdAt.gte = new Date(`${q.dateFrom}T00:00:00.000Z`);
-      if (q.dateTo) where.createdAt.lte = new Date(`${q.dateTo}T23:59:59.999Z`);
+      if (q.dateFrom) {
+        where.createdAt.gte = new Date(`${q.dateFrom}T00:00:00.000Z`);
+      }
+      if (q.dateTo) {
+        where.createdAt.lte = new Date(`${q.dateTo}T23:59:59.999Z`);
+      }
     }
     const keyword = String(q.keyword || '').trim();
     if (keyword) {
-      where.OR = ['codeNo', 'code', 'customerName', 'customerNo', 'machineCode', 'remark']
-        .map(f => ({ [f]: { contains: keyword } }));
+      where.OR = ['codeNo', 'code', 'customerName', 'customerNo', 'machineCode', 'remark'].map(f => ({
+        [f]: { contains: keyword }
+      }));
     }
     const [total, rows] = await Promise.all([
       prisma.softwareLicenseCodeV1.count({ where }),
@@ -246,23 +290,32 @@ const licenseCodesController = {
     pagedSuccess(ctx, rows.map(rowView), total, page, pageSize);
   },
 
-  detail: async (ctx) => {
+  detail: async ctx => {
     success(ctx, rowView(await mustGet(ctx.params.id)));
   },
 
   // 发放：组成文案并登记渠道/时间；实际唤起（mailto/QQ/复制）由前端完成
-  send: async (ctx) => {
+  send: async ctx => {
     const user = ctx.state.user;
     const body = ctx.request.body || {};
     const channel = String(body.channel || '').trim();
-    if (!SEND_CHANNELS.includes(channel)) throw new BusinessError('VALIDATION_ERROR', '无效的发放渠道');
+    if (!SEND_CHANNELS.includes(channel)) {
+      throw new BusinessError('VALIDATION_ERROR', '无效的发放渠道');
+    }
     const row = await mustGet(ctx.params.id);
-    if (row.status === STATUS.VOID) throw new BusinessError('UNPROCESSABLE', '该注册码已作废，不能发放');
-    if (row.status === STATUS.ACTIVATED) throw new BusinessError('UNPROCESSABLE', '该注册码已激活，无需再次发放');
+    if (row.status === STATUS.VOID) {
+      throw new BusinessError('UNPROCESSABLE', '该注册码已作废，不能发放');
+    }
+    if (row.status === STATUS.ACTIVATED) {
+      throw new BusinessError('UNPROCESSABLE', '该注册码已激活，无需再次发放');
+    }
 
     let target = String(body.target || '').trim();
     if (!target && channel === 'email' && row.customerId) {
-      const cust = await prisma.softwareCustomerV1.findUnique({ where: { id: row.customerId }, select: { email: true } });
+      const cust = await prisma.softwareCustomerV1.findUnique({
+        where: { id: row.customerId },
+        select: { email: true }
+      });
       target = (cust && cust.email) || '';
     }
     const message = buildSendMessage(row);
@@ -271,12 +324,19 @@ const licenseCodesController = {
       data: { status: STATUS.SENT, sentChannel: channel, sentAt: new Date() }
     });
     await audit({
-      ctx, module: 'license-codes', action: 'send', targetType: 'licenseCode', targetId: row.id,
+      ctx,
+      module: 'license-codes',
+      action: 'send',
+      targetType: 'licenseCode',
+      targetId: row.id,
       detail: { codeNo: row.codeNo, channel, target: target || undefined }
     });
     if (row.customerId) {
       await writeFlowLog({
-        customerId: row.customerId, customerNo: row.customerNo, node: 'delivered', status: 'done',
+        customerId: row.customerId,
+        customerNo: row.customerNo,
+        node: 'delivered',
+        status: 'done',
         operator: user.username,
         message: `注册码 ${row.codeNo} 已通过${CHANNEL_TEXT[channel]}渠道发放`,
         detailJson: JSON.stringify({ codeNo: row.codeNo, channel, target: target || undefined })
@@ -286,43 +346,63 @@ const licenseCodesController = {
       row: rowView(updated),
       message,
       // 前端唤起素材
-      mailto: channel === 'email' && target
-        ? `mailto:${encodeURIComponent(target)}?subject=${encodeURIComponent(`软件授权注册码（${row.editionName}）`)}&body=${encodeURIComponent(message)}`
-        : '',
-      qqLink: channel === 'qq' && target ? `https://wpa.qq.com/msgrd?v=3&uin=${encodeURIComponent(target)}&site=qq&menu=yes` : ''
+      mailto:
+        channel === 'email' && target
+          ? `mailto:${encodeURIComponent(target)}?subject=${encodeURIComponent(`软件授权注册码（${row.editionName}）`)}&body=${encodeURIComponent(message)}`
+          : '',
+      qqLink:
+        channel === 'qq' && target
+          ? `https://wpa.qq.com/msgrd?v=3&uin=${encodeURIComponent(target)}&site=qq&menu=yes`
+          : ''
     });
   },
 
   // 登记已激活（客户完成激活后由管理员回登，保证台账与实际一致）
-  markActivated: async (ctx) => {
+  markActivated: async ctx => {
     const user = ctx.state.user;
     const row = await mustGet(ctx.params.id);
-    if (row.status === STATUS.VOID) throw new BusinessError('UNPROCESSABLE', '该注册码已作废');
-    if (row.status === STATUS.ACTIVATED) throw new BusinessError('UNPROCESSABLE', '该注册码已是已激活状态');
+    if (row.status === STATUS.VOID) {
+      throw new BusinessError('UNPROCESSABLE', '该注册码已作废');
+    }
+    if (row.status === STATUS.ACTIVATED) {
+      throw new BusinessError('UNPROCESSABLE', '该注册码已是已激活状态');
+    }
     const updated = await prisma.softwareLicenseCodeV1.update({
       where: { id: row.id },
       data: { status: STATUS.ACTIVATED, activatedAt: new Date() }
     });
     await audit({
-      ctx, module: 'license-codes', action: 'mark_activated', targetType: 'licenseCode', targetId: row.id,
+      ctx,
+      module: 'license-codes',
+      action: 'mark_activated',
+      targetType: 'licenseCode',
+      targetId: row.id,
       detail: { codeNo: row.codeNo, operator: user.username }
     });
     success(ctx, rowView(updated));
   },
 
   // 作废（已激活的不允许作废）
-  void: async (ctx) => {
+  void: async ctx => {
     const user = ctx.state.user;
     const reason = String((ctx.request.body || {}).reason || '').trim();
     const row = await mustGet(ctx.params.id);
-    if (row.status === STATUS.VOID) throw new BusinessError('UNPROCESSABLE', '该注册码已是作废状态');
-    if (row.status === STATUS.ACTIVATED) throw new BusinessError('UNPROCESSABLE', '该注册码已激活，不能作废；如确需停用请联系技术支撑');
+    if (row.status === STATUS.VOID) {
+      throw new BusinessError('UNPROCESSABLE', '该注册码已是作废状态');
+    }
+    if (row.status === STATUS.ACTIVATED) {
+      throw new BusinessError('UNPROCESSABLE', '该注册码已激活，不能作废；如确需停用请联系技术支撑');
+    }
     const updated = await prisma.softwareLicenseCodeV1.update({
       where: { id: row.id },
       data: { status: STATUS.VOID, voidAt: new Date(), voidReason: reason || '管理员作废' }
     });
     await audit({
-      ctx, module: 'license-codes', action: 'void', targetType: 'licenseCode', targetId: row.id,
+      ctx,
+      module: 'license-codes',
+      action: 'void',
+      targetType: 'licenseCode',
+      targetId: row.id,
       detail: { codeNo: row.codeNo, reason: reason || '管理员作废', operator: user.username }
     });
     success(ctx, rowView(updated));

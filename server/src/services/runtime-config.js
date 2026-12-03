@@ -21,15 +21,23 @@ const cache = new Map();
 
 function fallbackOf(item) {
   const fromEnv = env[item.key];
-  if (fromEnv !== undefined && fromEnv !== null && String(fromEnv) !== '') return fromEnv;
-  if (item.fallback !== undefined) return item.fallback;
+  if (fromEnv !== undefined && fromEnv !== null && String(fromEnv) !== '') {
+    return fromEnv;
+  }
+  if (item.fallback !== undefined) {
+    return item.fallback;
+  }
   return '';
 }
 
 function coerce(item, raw) {
   if (raw === undefined || raw === null || raw === '') {
-    if (item.type === 'boolean') return false;
-    if (item.type === 'number' || item.type === 'money') return null;
+    if (item.type === 'boolean') {
+      return false;
+    }
+    if (item.type === 'number' || item.type === 'money') {
+      return null;
+    }
     return '';
   }
   switch (item.type) {
@@ -48,7 +56,9 @@ function coerce(item, raw) {
 /** 读取配置（secret 返回明文，仅限服务端内部使用） */
 function get(key) {
   const item = registry.getItem(key);
-  if (!item) return env[key];
+  if (!item) {
+    return env[key];
+  }
   const raw = cache.has(key) ? cache.get(key) : fallbackOf(item);
   return coerce(item, raw);
 }
@@ -78,7 +88,9 @@ async function reload() {
   cache.clear();
   for (const row of rows) {
     const item = registry.getItem(row.key);
-    if (!item) continue;
+    if (!item) {
+      continue;
+    }
     let value = row.value === null || row.value === undefined ? '' : String(row.value);
     if (item.secret && value !== '') {
       try {
@@ -131,13 +143,17 @@ function toStored(item, input) {
       if (text && !/^https?:\/\//i.test(text)) {
         throw new BusinessError('VALIDATION_ERROR', `${item.label}必须以 http:// 或 https:// 开头`);
       }
-      if (text.length > 500) throw new BusinessError('VALIDATION_ERROR', `${item.label}长度超限`);
+      if (text.length > 500) {
+        throw new BusinessError('VALIDATION_ERROR', `${item.label}长度超限`);
+      }
       return text;
     }
     default: {
       const text = String(raw);
       const limit = item.type === 'textarea' ? 20000 : 2000;
-      if (text.length > limit) throw new BusinessError('VALIDATION_ERROR', `${item.label}长度超限`);
+      if (text.length > limit) {
+        throw new BusinessError('VALIDATION_ERROR', `${item.label}长度超限`);
+      }
       if (item.required && !text.trim()) {
         throw new BusinessError('VALIDATION_ERROR', `${item.label}不能为空`);
       }
@@ -152,7 +168,9 @@ function storedForItem(item, plain) {
 
 function displayValue(item, value) {
   if (item.type === 'money') {
-    if (value === null || value === undefined || value === '') return '';
+    if (value === null || value === undefined || value === '') {
+      return '';
+    }
     return (Number(value) / 100).toFixed(2);
   }
   return value === null || value === undefined ? '' : value;
@@ -200,14 +218,18 @@ async function saveBatch(list, actor) {
   const changes = [];
   for (const entry of list) {
     const item = registry.getItem(entry && entry.key);
-    if (!item) throw new BusinessError('VALIDATION_ERROR', `未知配置项：${entry && entry.key}`);
+    if (!item) {
+      throw new BusinessError('VALIDATION_ERROR', `未知配置项：${entry && entry.key}`);
+    }
 
     const before = get(item.key);
     let plain;
     if (item.secret) {
       const clearing = entry.clear === true;
       const incoming = entry.value === undefined || entry.value === null ? '' : String(entry.value);
-      if (!clearing && incoming === '') continue; // 留空 = 不修改
+      if (!clearing && incoming === '') {
+        continue;
+      } // 留空 = 不修改
       plain = clearing ? '' : incoming;
     } else {
       plain = toStored(item, entry.value);

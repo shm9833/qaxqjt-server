@@ -18,32 +18,47 @@ const prisma = require('../utils/prisma');
 const SETTING_KEY = 'punch_params';
 
 const DEFAULT_PUNCH_PARAMS = {
-  dayWindowStart: '13:30',      // 日场打卡窗口开始
-  dayWindowEnd: '14:00',        // 日场打卡窗口结束
-  dayBaseline: '13:30',         // 日场迟到基准
-  nightWindowStart: '19:30',    // 晚场打卡窗口开始
-  nightWindowEnd: '20:00',      // 晚场打卡窗口结束
-  nightBaseline: '19:30',       // 晚场迟到基准
-  lateFinePerMin: 1,            // 迟到罚款 元/分钟
-  lateFineCap: 30,              // 单场迟到罚款上限 元
-  lateInvalidMinutes: 30,       // 迟到满该分钟数本场失效
-  rewardEnabled: false,         // 奖励开关（false=不发任何奖励）
-  accidentLevel1Fine: 10,       // 事故一级 元/天
-  accidentLevel2Fine: 30,       // 事故二级 元/天
-  accidentLevel3Fine: 50,       // 事故三级 元/天
-  proxyPunchLevel: 3,           // 代打卡查实按的事故级别（默认三级）
-  stageDayNoPay: true,          // 装台/卸台日不计薪不计迟到不计奖励
-  nightReviewFrom: '21:00'      // v20261030d 深夜打卡复核阈值：上班卡（北京时间）≥此值不自动判迟到，转人工复核
+  dayWindowStart: '13:30', // 日场打卡窗口开始
+  dayWindowEnd: '14:00', // 日场打卡窗口结束
+  dayBaseline: '13:30', // 日场迟到基准
+  nightWindowStart: '19:30', // 晚场打卡窗口开始
+  nightWindowEnd: '20:00', // 晚场打卡窗口结束
+  nightBaseline: '19:30', // 晚场迟到基准
+  lateFinePerMin: 1, // 迟到罚款 元/分钟
+  lateFineCap: 30, // 单场迟到罚款上限 元
+  lateInvalidMinutes: 30, // 迟到满该分钟数本场失效
+  rewardEnabled: false, // 奖励开关（false=不发任何奖励）
+  accidentLevel1Fine: 10, // 事故一级 元/天
+  accidentLevel2Fine: 30, // 事故二级 元/天
+  accidentLevel3Fine: 50, // 事故三级 元/天
+  proxyPunchLevel: 3, // 代打卡查实按的事故级别（默认三级）
+  stageDayNoPay: true, // 装台/卸台日不计薪不计迟到不计奖励
+  nightReviewFrom: '21:00' // v20261030d 深夜打卡复核阈值：上班卡（北京时间）≥此值不自动判迟到，转人工复核
 };
 
 // 考勤/打卡类型中文映射（shared：self-service 员工端展示与 attendance 管理端共用，避免两处漂移）
 const ATT_TYPE_TEXT = {
-  full: '全天班', night: '夜班', double: '双班', half: '半天班',
-  rest: '公休', SL: '病假', PL: '事假(限2次/2天)', BL: '丧假', ML: '婚假',
-  AL: '年假', absent: '旷工', rainout: '雨休', leave: '请假(其他)',
-  late: '迟到(30分钟内)', late_over: '迟到超30分钟',
-  early: '早退(30分钟内)', early_over: '早退超30分钟',
-  outing: '外出', study: '学习', business: '出差', injury: '工伤',
+  full: '全天班',
+  night: '夜班',
+  double: '双班',
+  half: '半天班',
+  rest: '公休',
+  SL: '病假',
+  PL: '事假(限2次/2天)',
+  BL: '丧假',
+  ML: '婚假',
+  AL: '年假',
+  absent: '旷工',
+  rainout: '雨休',
+  leave: '请假(其他)',
+  late: '迟到(30分钟内)',
+  late_over: '迟到超30分钟',
+  early: '早退(30分钟内)',
+  early_over: '早退超30分钟',
+  outing: '外出',
+  study: '学习',
+  business: '出差',
+  injury: '工伤',
   // v20261012 打卡新规类型
   stage_in: '装台日(不计薪不计迟到)',
   stage_out: '卸台日(不计薪不计迟到)',
@@ -56,8 +71,11 @@ const ATT_TYPE_TEXT = {
 const STAGE_TYPES = ['stage_in', 'stage_out'];
 
 const _HM_RE = /^([01]?\d|2[0-3]):([0-5]\d)$/;
-const _num = (v, dflt) => { const n = Number(v); return isFinite(n) && n >= 0 ? n : dflt; };
-const _hm = (v, dflt) => (typeof v === 'string' && _HM_RE.test(v.trim())) ? v.trim() : dflt;
+const _num = (v, dflt) => {
+  const n = Number(v);
+  return isFinite(n) && n >= 0 ? n : dflt;
+};
+const _hm = (v, dflt) => (typeof v === 'string' && _HM_RE.test(v.trim()) ? v.trim() : dflt);
 
 function sanitizeParams(raw) {
   const src = raw && typeof raw === 'object' && !Array.isArray(raw) ? raw : {};
@@ -75,7 +93,8 @@ function sanitizeParams(raw) {
   p.accidentLevel1Fine = _num(src.accidentLevel1Fine, p.accidentLevel1Fine);
   p.accidentLevel2Fine = _num(src.accidentLevel2Fine, p.accidentLevel2Fine);
   p.accidentLevel3Fine = _num(src.accidentLevel3Fine, p.accidentLevel3Fine);
-  p.proxyPunchLevel = [1, 2, 3].indexOf(Number(src.proxyPunchLevel)) >= 0 ? Number(src.proxyPunchLevel) : p.proxyPunchLevel;
+  p.proxyPunchLevel =
+    [1, 2, 3].indexOf(Number(src.proxyPunchLevel)) >= 0 ? Number(src.proxyPunchLevel) : p.proxyPunchLevel;
   p.stageDayNoPay = src.stageDayNoPay === undefined ? p.stageDayNoPay : !!src.stageDayNoPay;
   p.nightReviewFrom = _hm(src.nightReviewFrom, p.nightReviewFrom); // v20261030d 深夜复核阈值
   return p;
@@ -142,7 +161,7 @@ function computeLateResult(mins, session, P) {
     lateMinutes,
     invalid,
     fine,
-    status: invalid ? 'late_invalid' : (lateMinutes > 0 ? 'late' : 'normal')
+    status: invalid ? 'late_invalid' : lateMinutes > 0 ? 'late' : 'normal'
   };
 }
 

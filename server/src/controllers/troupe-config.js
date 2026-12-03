@@ -31,7 +31,9 @@ const KEY_TEMPLATES = 'troupe.templates.v1';
 
 async function _readJson(key) {
   const row = await prisma.setting.findUnique({ where: { key } });
-  if (!row || !row.value) return { value: null, updatedAt: null };
+  if (!row || !row.value) {
+    return { value: null, updatedAt: null };
+  }
   try {
     return { value: JSON.parse(row.value), updatedAt: row.updatedAt ? new Date(row.updatedAt).toISOString() : null };
   } catch (e) {
@@ -76,9 +78,19 @@ const getAll = async ctx => {
 const putGrades = async ctx => {
   const b = ctx.request.body || {};
   const chk = validateGrades(b.grades);
-  if (!chk.ok) throw new BusinessError('VALIDATION_ERROR', '工资等级校验失败：' + chk.errors.join('；'));
+  if (!chk.ok) {
+    throw new BusinessError('VALIDATION_ERROR', '工资等级校验失败：' + chk.errors.join('；'));
+  }
   const username = ctx.state.user ? ctx.state.user.username : null;
-  await _writeJson(KEY_GRADES, chk.value, LIMITS.gradesJson, username, 'TROUPE_GRADES_SAVE', { keys: Object.keys(chk.value) }, ctx);
+  await _writeJson(
+    KEY_GRADES,
+    chk.value,
+    LIMITS.gradesJson,
+    username,
+    'TROUPE_GRADES_SAVE',
+    { keys: Object.keys(chk.value) },
+    ctx
+  );
   return success(ctx, { wageGrades: chk.value });
 };
 
@@ -86,9 +98,19 @@ const putGrades = async ctx => {
 const putTemplates = async ctx => {
   const b = ctx.request.body || {};
   const list = sanitizeTemplates(b.templates);
-  if (!list) throw new BusinessError('VALIDATION_ERROR', 'templates 必须是数组');
+  if (!list) {
+    throw new BusinessError('VALIDATION_ERROR', 'templates 必须是数组');
+  }
   const username = ctx.state.user ? ctx.state.user.username : null;
-  await _writeJson(KEY_TEMPLATES, list, LIMITS.templatesJson, username, 'TROUPE_TEMPLATES_SAVE', { count: list.length }, ctx);
+  await _writeJson(
+    KEY_TEMPLATES,
+    list,
+    LIMITS.templatesJson,
+    username,
+    'TROUPE_TEMPLATES_SAVE',
+    { count: list.length },
+    ctx
+  );
   return success(ctx, { templates: list, count: list.length });
 };
 

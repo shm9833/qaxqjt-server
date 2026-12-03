@@ -34,7 +34,9 @@ function loadPrivateKey() {
   const inline = runtimeConfig.getStr('WXPAY_PRIVATE_KEY');
   const keyPath = runtimeConfig.getStr('WXPAY_PRIVATE_KEY_PATH');
   const source = inline ? `inline:${inline}` : `file:${keyPath}`;
-  if (privateKeyCache && privateKeySource === source) return privateKeyCache;
+  if (privateKeyCache && privateKeySource === source) {
+    return privateKeyCache;
+  }
   privateKeySource = source;
   try {
     if (inline) {
@@ -56,18 +58,20 @@ function loadPrivateKey() {
 function isPayEnabled() {
   return Boolean(
     runtimeConfig.getBool('WXPAY_ENABLED') &&
-      runtimeConfig.getStr('WXPAY_MCHID') &&
-      runtimeConfig.getStr('WXPAY_APPID') &&
-      runtimeConfig.getStr('WXPAY_SERIAL_NO') &&
-      runtimeConfig.getStr('WXPAY_APIV3_KEY') &&
-      loadPrivateKey()
+    runtimeConfig.getStr('WXPAY_MCHID') &&
+    runtimeConfig.getStr('WXPAY_APPID') &&
+    runtimeConfig.getStr('WXPAY_SERIAL_NO') &&
+    runtimeConfig.getStr('WXPAY_APIV3_KEY') &&
+    loadPrivateKey()
   );
 }
 
 /** 构造请求头 Authorization */
 function buildAuthorization(method, urlPath, body) {
   const privateKey = loadPrivateKey();
-  if (!privateKey) throw new Error('WXPAY_PRIVATE_KEY_MISSING');
+  if (!privateKey) {
+    throw new Error('WXPAY_PRIVATE_KEY_MISSING');
+  }
   const timestamp = Math.floor(Date.now() / 1000);
   const nonceStr = crypto.randomBytes(16).toString('hex');
   const message = `${method}\n${urlPath}\n${timestamp}\n${nonceStr}\n${body}\n`;
@@ -80,7 +84,9 @@ function buildAuthorization(method, urlPath, body) {
 
 /** 统一请求：path 必须包含 query，body 为对象（GET 传 undefined） */
 async function request(method, urlPath, body) {
-  if (!isPayEnabled()) throw new Error('WXPAY_NOT_ENABLED');
+  if (!isPayEnabled()) {
+    throw new Error('WXPAY_NOT_ENABLED');
+  }
   const bodyText = body === undefined || body === null ? '' : JSON.stringify(body);
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
@@ -120,22 +126,30 @@ async function request(method, urlPath, body) {
 /** AES-256-GCM 解密（key = APIv3 密钥）；密文 base64 末 16 字节为 authTag */
 function decryptGcm(payload) {
   const key = Buffer.from(String(runtimeConfig.getStr('WXPAY_APIV3_KEY') || ''), 'utf8');
-  if (key.length !== 32) throw new Error('WXPAY_APIV3_KEY_LENGTH_INVALID');
+  if (key.length !== 32) {
+    throw new Error('WXPAY_APIV3_KEY_LENGTH_INVALID');
+  }
   const cipherBuf = Buffer.from(String(payload.ciphertext || ''), 'base64');
-  if (cipherBuf.length <= 16) throw new Error('WXPAY_CIPHERTEXT_INVALID');
+  if (cipherBuf.length <= 16) {
+    throw new Error('WXPAY_CIPHERTEXT_INVALID');
+  }
   const authTag = cipherBuf.subarray(cipherBuf.length - 16);
   const data = cipherBuf.subarray(0, cipherBuf.length - 16);
   const decipher = crypto.createDecipheriv('aes-256-gcm', key, Buffer.from(String(payload.nonce || ''), 'utf8'));
   decipher.setAuthTag(authTag);
   const aad = payload.associated_data || payload.associatedData;
-  if (aad) decipher.setAAD(Buffer.from(String(aad), 'utf8'));
+  if (aad) {
+    decipher.setAAD(Buffer.from(String(aad), 'utf8'));
+  }
   return Buffer.concat([decipher.update(data), decipher.final()]).toString('utf8');
 }
 
 /** 拉取并缓存微信支付平台证书（12 小时） */
 async function platformCertificates(force) {
   const now = Date.now();
-  if (!force && certCache.map.size && now - certCache.at < CERT_CACHE_MS) return certCache.map;
+  if (!force && certCache.map.size && now - certCache.at < CERT_CACHE_MS) {
+    return certCache.map;
+  }
   const data = await request('GET', '/v3/certificates', undefined);
   const map = new Map();
   (data && data.data ? data.data : []).forEach(item => {
@@ -146,7 +160,9 @@ async function platformCertificates(force) {
       logger.warn({ err: err.message, serial: item.serial_no }, '微信支付平台证书解密失败');
     }
   });
-  if (!map.size) throw new Error('WXPAY_CERT_DECRYPT_FAILED');
+  if (!map.size) {
+    throw new Error('WXPAY_CERT_DECRYPT_FAILED');
+  }
   certCache = { at: now, map };
   return map;
 }
@@ -163,19 +179,27 @@ async function verifyNotify(headers, rawBody) {
   const nonce = h['wechatpay-nonce'] || h['Wechatpay-Nonce'];
   const signature = h['wechatpay-signature'] || h['Wechatpay-Signature'];
   const serial = String(h['wechatpay-serial'] || h['Wechatpay-Serial'] || '');
-  if (!timestamp || !nonce || !signature || !serial) throw new Error('WXPAY_NOTIFY_HEADER_MISSING');
+  if (!timestamp || !nonce || !signature || !serial) {
+    throw new Error('WXPAY_NOTIFY_HEADER_MISSING');
+  }
 
   const body = Buffer.isBuffer(rawBody) ? rawBody.toString('utf8') : String(rawBody || '');
   let certs = await platformCertificates(false);
-  if (!certs.has(serial)) certs = await platformCertificates(true);
+  if (!certs.has(serial)) {
+    certs = await platformCertificates(true);
+  }
   const publicKey = certs.get(serial);
-  if (!publicKey) throw new Error(`WXPAY_PLATFORM_CERT_NOT_FOUND ${serial}`);
+  if (!publicKey) {
+    throw new Error(`WXPAY_PLATFORM_CERT_NOT_FOUND ${serial}`);
+  }
 
   const ok = crypto
     .createVerify('RSA-SHA256')
     .update(`${timestamp}\n${nonce}\n${body}\n`, 'utf8')
     .verify(publicKey, String(signature), 'base64');
-  if (!ok) throw new Error('WXPAY_NOTIFY_SIGNATURE_INVALID');
+  if (!ok) {
+    throw new Error('WXPAY_NOTIFY_SIGNATURE_INVALID');
+  }
   return true;
 }
 
@@ -192,7 +216,9 @@ function parseNotify(rawBody) {
   } catch (err) {
     throw new Error(`WXPAY_NOTIFY_BODY_INVALID ${err.message}`);
   }
-  if (!doc || !doc.resource) throw new Error('WXPAY_NOTIFY_RESOURCE_MISSING');
+  if (!doc || !doc.resource) {
+    throw new Error('WXPAY_NOTIFY_RESOURCE_MISSING');
+  }
   const plain = decryptGcm(doc.resource);
   const tx = JSON.parse(plain);
   return {
@@ -210,7 +236,9 @@ function parseNotify(rawBody) {
  */
 async function createNativeOrder(input) {
   const notifyUrl = String(input.notifyUrl || runtimeConfig.getStr('WXPAY_NOTIFY_URL') || '').trim();
-  if (!notifyUrl) throw new Error('WXPAY_NOTIFY_URL_MISSING');
+  if (!notifyUrl) {
+    throw new Error('WXPAY_NOTIFY_URL_MISSING');
+  }
   const data = await request('POST', '/v3/pay/transactions/native', {
     appid: runtimeConfig.getStr('WXPAY_APPID'),
     mchid: runtimeConfig.getStr('WXPAY_MCHID'),
@@ -251,8 +279,12 @@ async function closeOrder(outTradeNo) {
  */
 async function createJsapiOrder(input) {
   const notifyUrl = String(input.notifyUrl || runtimeConfig.getStr('WXPAY_NOTIFY_URL') || '').trim();
-  if (!notifyUrl) throw new Error('WXPAY_NOTIFY_URL_MISSING');
-  if (!input.openid) throw new Error('WXPAY_OPENID_MISSING');
+  if (!notifyUrl) {
+    throw new Error('WXPAY_NOTIFY_URL_MISSING');
+  }
+  if (!input.openid) {
+    throw new Error('WXPAY_OPENID_MISSING');
+  }
   const data = await request('POST', '/v3/pay/transactions/jsapi', {
     appid: runtimeConfig.getStr('WXPAY_APPID'),
     mchid: runtimeConfig.getStr('WXPAY_MCHID'),
@@ -264,14 +296,18 @@ async function createJsapiOrder(input) {
     amount: { total: Number(input.amountFen), currency: 'CNY' }
   });
   const prepayId = String((data && data.prepay_id) || '');
-  if (!prepayId) throw new Error('WXPAY_PREPAY_ID_MISSING');
+  if (!prepayId) {
+    throw new Error('WXPAY_PREPAY_ID_MISSING');
+  }
   return { prepayId };
 }
 
 /** 生成小程序 wx.requestPayment 参数（RSA 签名） */
 function buildMiniProgramPayParams(prepayId) {
   const privateKey = loadPrivateKey();
-  if (!privateKey) throw new Error('WXPAY_PRIVATE_KEY_MISSING');
+  if (!privateKey) {
+    throw new Error('WXPAY_PRIVATE_KEY_MISSING');
+  }
   const appId = runtimeConfig.getStr('WXPAY_APPID');
   const timeStamp = String(Math.floor(Date.now() / 1000));
   const nonceStr = crypto.randomBytes(16).toString('hex');
@@ -285,7 +321,9 @@ function buildMiniProgramPayParams(prepayId) {
 async function code2Session(code) {
   const appid = runtimeConfig.getStr('WXPAY_APPID');
   const secret = runtimeConfig.getStr('WXPAY_APP_SECRET');
-  if (!appid || !secret) throw new BusinessError('WXPAY_NOT_CONFIGURED', '微信登录未配置：缺少 AppID 或 AppSecret');
+  if (!appid || !secret) {
+    throw new BusinessError('WXPAY_NOT_CONFIGURED', '微信登录未配置：缺少 AppID 或 AppSecret');
+  }
   const url =
     'https://api.weixin.qq.com/sns/jscode2session?appid=' +
     encodeURIComponent(appid) +
@@ -298,11 +336,10 @@ async function code2Session(code) {
   const data = await res.json();
   if (!data || data.errcode || !data.openid) {
     const errmsg = (data && (data.errmsg || data.errcode)) || 'unknown';
-    throw new BusinessError(
-      'WX_LOGIN_FAILED',
-      `微信登录失败：${errmsg}`,
-      { errcode: data && data.errcode, errmsg: data && data.errmsg }
-    );
+    throw new BusinessError('WX_LOGIN_FAILED', `微信登录失败：${errmsg}`, {
+      errcode: data && data.errcode,
+      errmsg: data && data.errmsg
+    });
   }
   return {
     openid: String(data.openid),

@@ -42,7 +42,9 @@ const plainOrder = o => ({
   netAmount: Number(o.netAmount)
 });
 const parseJson = (text, fallback) => {
-  if (!text) return fallback;
+  if (!text) {
+    return fallback;
+  }
   try {
     return JSON.parse(text);
   } catch (_) {
@@ -55,13 +57,19 @@ const ORDER_TTL_MINUTES = 15;
 /** 线下收款订单保留时长（微信支付未开通时的兜底收款方式） */
 const MANUAL_PAY_TTL_MINUTES = Math.max(30, Number(env.TICKET_MANUAL_PAY_TTL_MINUTES) || 24 * 60);
 
-const qrSecret = () =>
-  String(env.TICKET_QR_SECRET || env.JWT_SECRET || 'qaxqjt-ticket-qr-2026');
+const qrSecret = () => String(env.TICKET_QR_SECRET || env.JWT_SECRET || 'qaxqjt-ticket-qr-2026');
 
 const stamp = () => {
   const d = new Date(Date.now() + 8 * 3600 * 1000);
   const p = n => String(n).padStart(2, '0');
-  return d.getUTCFullYear() + p(d.getUTCMonth() + 1) + p(d.getUTCDate()) + p(d.getUTCHours()) + p(d.getUTCMinutes()) + p(d.getUTCSeconds());
+  return (
+    d.getUTCFullYear() +
+    p(d.getUTCMonth() + 1) +
+    p(d.getUTCDate()) +
+    p(d.getUTCHours()) +
+    p(d.getUTCMinutes()) +
+    p(d.getUTCSeconds())
+  );
 };
 
 const newId = (prefix, size = 10) => idByCtx(prefix, size, nanoid);
@@ -75,10 +83,14 @@ const buildQrPayload = (ticketNo, sessionId, expireMs) =>
 
 const parseQrPayload = payload => {
   const parts = String(payload || '').split('.');
-  if (parts.length !== 5 || parts[0] !== 'QAXT1') throw new BusinessError('TICKET_QR_INVALID', '票码格式不正确');
+  if (parts.length !== 5 || parts[0] !== 'QAXT1') {
+    throw new BusinessError('TICKET_QR_INVALID', '票码格式不正确');
+  }
   const [, ticketNo, sessionId, expireMs, sign] = parts;
   const expect = signTicket(ticketNo, sessionId, Number(expireMs));
-  if (sign !== expect) throw new BusinessError('TICKET_QR_INVALID', '票码签名校验失败');
+  if (sign !== expect) {
+    throw new BusinessError('TICKET_QR_INVALID', '票码签名校验失败');
+  }
   if (Number(expireMs) && Date.now() > Number(expireMs)) {
     throw new BusinessError('TICKET_QR_EXPIRED', '票码已过期');
   }
@@ -87,23 +99,32 @@ const parseQrPayload = payload => {
 
 /** GB 11643-1999 身份证校验（公益性演出实名核验） */
 const isValidIdCard = id => {
-  const value = String(id || '').trim().toUpperCase();
-  if (!/^\d{17}[\dX]$/.test(value)) return false;
+  const value = String(id || '')
+    .trim()
+    .toUpperCase();
+  if (!/^\d{17}[\dX]$/.test(value)) {
+    return false;
+  }
   const weights = [7, 9, 10, 5, 8, 4, 2, 1, 6, 3, 7, 9, 10, 5, 8, 4, 2];
   const codes = ['1', '0', 'X', '9', '8', '7', '6', '5', '4', '3', '2'];
   let sum = 0;
-  for (let i = 0; i < 17; i += 1) sum += Number(value[i]) * weights[i];
+  for (let i = 0; i < 17; i += 1) {
+    sum += Number(value[i]) * weights[i];
+  }
   return codes[sum % 11] === value[17];
 };
 
-const hashIdCard = id => crypto.createHash('sha256').update(`qaxqjt:${String(id).trim().toUpperCase()}`).digest('hex');
+const hashIdCard = id =>
+  crypto
+    .createHash('sha256')
+    .update(`qaxqjt:${String(id).trim().toUpperCase()}`)
+    .digest('hex');
 const maskIdCard = id => {
   const v = String(id || '');
   return v.length >= 8 ? `${v.slice(0, 4)}**********${v.slice(-4)}` : v;
 };
 
-const seatLabelOf = (areaName, rowLabel, seatNo) =>
-  `${areaName || ''}${rowLabel}排${seatNo}号`;
+const seatLabelOf = (areaName, rowLabel, seatNo) => `${areaName || ''}${rowLabel}排${seatNo}号`;
 
 const seatKey = s => `${s.areaCode}|${s.rowLabel}|${s.seatNo}`;
 
@@ -114,7 +135,9 @@ async function releaseExpiredHolds(client = prisma) {
     where: { status: 'held', holdExpireAt: { lt: now }, orderId: null },
     select: { id: true, sessionId: true }
   });
-  if (!expired.length) return 0;
+  if (!expired.length) {
+    return 0;
+  }
   await client.ticketSeatV1.updateMany({
     where: { id: { in: expired.map(s => s.id) } },
     data: { status: 'available', holdToken: null, holdExpireAt: null, ts: BigInt(nowMs()) }
@@ -135,7 +158,9 @@ async function releaseExpiredHolds(client = prisma) {
 async function expirePendingOrders(sessionId) {
   const now = new Date();
   const where = { status: 'pending_payment', expireAt: { lt: now } };
-  if (sessionId) where.sessionId = sessionId;
+  if (sessionId) {
+    where.sessionId = sessionId;
+  }
   const rows = await prisma.ticketOrderV1.findMany({
     where,
     select: { id: true, orderNo: true, sessionId: true }
@@ -179,7 +204,9 @@ async function seatStats(sessionId, client = prisma) {
   rows.forEach(row => {
     const n = row._count._all;
     stats.total += n;
-    if (stats[row.status] !== undefined) stats[row.status] = n;
+    if (stats[row.status] !== undefined) {
+      stats[row.status] = n;
+    }
   });
   return stats;
 }
@@ -219,9 +246,7 @@ function buildSeatRows(layout, ticketTypes) {
 }
 
 const eventSummary = (event, sessions, typesBySession, venues) => {
-  const list = sessions
-    .filter(s => s.status === 'onsale')
-    .sort((a, b) => a.startAt - b.startAt);
+  const list = sessions.filter(s => s.status === 'onsale').sort((a, b) => a.startAt - b.startAt);
   const next = list[0] || null;
   const allTypes = list.flatMap(s => typesBySession.get(s.id) || []);
   const prices = allTypes.filter(t => t.saleStatus === 'onsale').map(t => Number(t.price));
@@ -248,14 +273,20 @@ const eventSummary = (event, sessions, typesBySession, venues) => {
 async function listPublicEvents({ type, keyword } = {}) {
   await expirePendingOrders().catch(() => {});
   const where = { status: 'published' };
-  if (type) where.type = type;
-  if (keyword) where.OR = [{ title: { contains: keyword } }, { subtitle: { contains: keyword } }];
+  if (type) {
+    where.type = type;
+  }
+  if (keyword) {
+    where.OR = [{ title: { contains: keyword } }, { subtitle: { contains: keyword } }];
+  }
   const events = await prisma.ticketEventV1.findMany({
     where,
     orderBy: { createdAt: 'desc' },
     take: 100
   });
-  if (!events.length) return [];
+  if (!events.length) {
+    return [];
+  }
   const sessions = await prisma.ticketSessionV1.findMany({
     where: { eventId: { in: events.map(e => e.id) } },
     orderBy: { startAt: 'asc' }
@@ -324,7 +355,9 @@ const sessionPublic = async (session, event, types, venue) => {
 async function getPublicEvent(eventId) {
   await expirePendingOrders().catch(() => {});
   const event = await prisma.ticketEventV1.findUnique({ where: { id: eventId } });
-  if (!event || event.status !== 'published') throw new BusinessError('TICKET_EVENT_NOT_FOUND', '演出不存在或未上架');
+  if (!event || event.status !== 'published') {
+    throw new BusinessError('TICKET_EVENT_NOT_FOUND', '演出不存在或未上架');
+  }
   const sessions = await prisma.ticketSessionV1.findMany({
     where: { eventId: event.id },
     orderBy: { startAt: 'asc' }
@@ -363,15 +396,15 @@ async function getPublicEvent(eventId) {
 async function getPublicSession(sessionId) {
   await expirePendingOrders().catch(() => {});
   const session = await prisma.ticketSessionV1.findUnique({ where: { id: sessionId } });
-  if (!session) throw new BusinessError('TICKET_SESSION_NOT_FOUND', '场次不存在');
+  if (!session) {
+    throw new BusinessError('TICKET_SESSION_NOT_FOUND', '场次不存在');
+  }
   const event = await prisma.ticketEventV1.findUnique({ where: { id: session.eventId } });
   const types = await prisma.ticketTypeV1.findMany({
     where: { sessionId },
     orderBy: { sortOrder: 'asc' }
   });
-  const venue = session.venueId
-    ? await prisma.ticketVenueV1.findUnique({ where: { id: session.venueId } })
-    : null;
+  const venue = session.venueId ? await prisma.ticketVenueV1.findUnique({ where: { id: session.venueId } }) : null;
   const data = await sessionPublic(session, event, types, venue);
   return { ...data, freeFlag: !!(event && event.freeFlag), identityRequired: !!(event && event.identityRequired) };
 }
@@ -382,7 +415,9 @@ async function getSeatMap(sessionId, clientVersion) {
   // 订单超时占座必须在本场次拉图时即时释放，否则深链直达选座页会看到「永久锁定」的死座
   await expirePendingOrders(sessionId).catch(() => {});
   const session = await prisma.ticketSessionV1.findUnique({ where: { id: sessionId } });
-  if (!session) throw new BusinessError('TICKET_SESSION_NOT_FOUND', '场次不存在');
+  if (!session) {
+    throw new BusinessError('TICKET_SESSION_NOT_FOUND', '场次不存在');
+  }
   const version = session.rowVersion;
   if (clientVersion != null && Number(clientVersion) === version) {
     return { changed: false, version, updatedAt: session.updatedAt };
@@ -414,8 +449,12 @@ async function getSeatMap(sessionId, clientVersion) {
 
 /** 锁定座位（事务 + 条件更新，防超卖） */
 async function holdSeats({ sessionId, seatIds }) {
-  if (!Array.isArray(seatIds) || !seatIds.length) throw new BusinessError('TICKET_SEAT_EMPTY', '请选择座位');
-  if (seatIds.length > 10) throw new BusinessError('TICKET_SEAT_LIMIT', '单次最多选择 10 个座位');
+  if (!Array.isArray(seatIds) || !seatIds.length) {
+    throw new BusinessError('TICKET_SEAT_EMPTY', '请选择座位');
+  }
+  if (seatIds.length > 10) {
+    throw new BusinessError('TICKET_SEAT_LIMIT', '单次最多选择 10 个座位');
+  }
   const holdToken = newId('thold', 16);
   const expiresAt = new Date(Date.now() + HOLD_MINUTES * 60 * 1000);
   const result = await txRun(async tx => {
@@ -425,11 +464,19 @@ async function holdSeats({ sessionId, seatIds }) {
       data: { status: 'available', holdToken: null, holdExpireAt: null, ts: BigInt(nowMs()) }
     });
     const session = await tx.ticketSessionV1.findUnique({ where: { id: sessionId } });
-    if (!session) throw new BusinessError('TICKET_SESSION_NOT_FOUND', '场次不存在');
-    if (session.status !== 'onsale') throw new BusinessError('TICKET_SESSION_CLOSED', '该场次已停止售票');
-    if (session.salesEndAt && session.salesEndAt < now) throw new BusinessError('TICKET_SALES_ENDED', '该场次已停止售票');
+    if (!session) {
+      throw new BusinessError('TICKET_SESSION_NOT_FOUND', '场次不存在');
+    }
+    if (session.status !== 'onsale') {
+      throw new BusinessError('TICKET_SESSION_CLOSED', '该场次已停止售票');
+    }
+    if (session.salesEndAt && session.salesEndAt < now) {
+      throw new BusinessError('TICKET_SALES_ENDED', '该场次已停止售票');
+    }
     const seats = await tx.ticketSeatV1.findMany({ where: { id: { in: seatIds }, sessionId } });
-    if (seats.length !== seatIds.length) throw new BusinessError('TICKET_SEAT_NOT_FOUND', '部分座位不存在');
+    if (seats.length !== seatIds.length) {
+      throw new BusinessError('TICKET_SEAT_NOT_FOUND', '部分座位不存在');
+    }
     const occupied = seats.filter(s => s.status !== 'available');
     if (occupied.length) {
       throw new BusinessError('TICKET_SEAT_TAKEN', '部分座位已被占座，请重新选择', {
@@ -454,7 +501,9 @@ async function holdSeats({ sessionId, seatIds }) {
         ts: BigInt(nowMs())
       }
     });
-    if (updated.count !== seatIds.length) throw new BusinessError('TICKET_SEAT_TAKEN', '部分座位刚被他人锁定，请重新选择');
+    if (updated.count !== seatIds.length) {
+      throw new BusinessError('TICKET_SEAT_TAKEN', '部分座位刚被他人锁定，请重新选择');
+    }
     const next = await tx.ticketSessionV1.update({
       where: { id: sessionId },
       data: { heldSeats: { increment: seatIds.length }, rowVersion: { increment: 1 }, ts: BigInt(nowMs()) }
@@ -474,7 +523,12 @@ async function holdSeats({ sessionId, seatIds }) {
 async function issueTickets(tx, order, seats, holderName, holderIdHash) {
   const tickets = [];
   for (const seat of seats) {
-    const ticketNo = 'E' + stamp() + nanoid(8).toUpperCase().replace(/[^0-9A-Z]/g, '0');
+    const ticketNo =
+      'E' +
+      stamp() +
+      nanoid(8)
+        .toUpperCase()
+        .replace(/[^0-9A-Z]/g, '0');
     const expireMs = new Date(order.expireAt).getTime() + 3 * 60 * 60 * 1000;
     const qrPayload = buildQrPayload(ticketNo, order.sessionId, expireMs);
     const ticket = await tx.ticketETicketV1.create({
@@ -502,14 +556,22 @@ async function issueTickets(tx, order, seats, holderName, holderIdHash) {
 /** 支付成功后：订单转已出票、座位转已售、票种销量、财务分录 + 台账凭证（同一事务） */
 async function settleOrder(tx, order, { transactionId, paymentMethod }) {
   const fresh = await tx.ticketOrderV1.findUnique({ where: { id: order.id } });
-  if (!fresh) throw new BusinessError('TICKET_ORDER_NOT_FOUND', '订单不存在');
-  if (['paid', 'issued', 'checked_in'].includes(fresh.status)) return { order: fresh, tickets: [], duplicated: true };
-  if (fresh.status !== 'pending_payment') throw new BusinessError('TICKET_ORDER_STATUS', '订单当前状态不可支付');
+  if (!fresh) {
+    throw new BusinessError('TICKET_ORDER_NOT_FOUND', '订单不存在');
+  }
+  if (['paid', 'issued', 'checked_in'].includes(fresh.status)) {
+    return { order: fresh, tickets: [], duplicated: true };
+  }
+  if (fresh.status !== 'pending_payment') {
+    throw new BusinessError('TICKET_ORDER_STATUS', '订单当前状态不可支付');
+  }
 
   const now = new Date();
   const event = await tx.ticketEventV1.findUnique({ where: { id: fresh.eventId } });
   const seats = await tx.ticketSeatV1.findMany({ where: { orderId: fresh.id } });
-  if (!seats.length) throw new BusinessError('TICKET_SEAT_NOT_FOUND', '订单座位已失效');
+  if (!seats.length) {
+    throw new BusinessError('TICKET_SEAT_NOT_FOUND', '订单座位已失效');
+  }
 
   const items = await tx.ticketOrderItemV1.findMany({ where: { orderId: fresh.id } });
   const paid = round2(Math.max(0, Number(fresh.payableAmount)));
@@ -561,7 +623,12 @@ async function settleOrder(tx, order, { transactionId, paymentMethod }) {
   const tickets = await issueTickets(tx, updated, seats, fresh.customerName, fresh.idCardHash);
 
   // 财务：分录 + 台账收入凭证（草稿态），与出票同事务
-  const voucherNo = 'LSR' + stamp() + nanoid(4).toUpperCase().replace(/[^0-9A-Z]/g, '0');
+  const voucherNo =
+    'LSR' +
+    stamp() +
+    nanoid(4)
+      .toUpperCase()
+      .replace(/[^0-9A-Z]/g, '0');
   const ledger = await tx.finLedgerV1.create({
     data: {
       id: idByCtx('ledger', 12, nanoid),
@@ -613,35 +680,40 @@ async function settleOrder(tx, order, { transactionId, paymentMethod }) {
 
 /** 创建订单（使用已锁定座位） */
 async function createOrder(input) {
-  const {
-    sessionId,
-    holdToken,
-    seatIds,
-    customerName,
-    phone,
-    idCard,
-    openid,
-    remark
-  } = input || {};
+  const { sessionId, holdToken, seatIds, customerName, phone, idCard, openid, remark } = input || {};
   const name = String(customerName || '').trim();
   const tel = String(phone || '').trim();
-  if (!name || name.length > 30) throw new BusinessError('TICKET_NAME_INVALID', '请填写取票人姓名');
-  if (!/^1[3-9]\d{9}$/.test(tel)) throw new BusinessError('TICKET_PHONE_INVALID', '请填写正确的手机号');
-  if (!Array.isArray(seatIds) || !seatIds.length) throw new BusinessError('TICKET_SEAT_EMPTY', '请先选择座位');
+  if (!name || name.length > 30) {
+    throw new BusinessError('TICKET_NAME_INVALID', '请填写取票人姓名');
+  }
+  if (!/^1[3-9]\d{9}$/.test(tel)) {
+    throw new BusinessError('TICKET_PHONE_INVALID', '请填写正确的手机号');
+  }
+  if (!Array.isArray(seatIds) || !seatIds.length) {
+    throw new BusinessError('TICKET_SEAT_EMPTY', '请先选择座位');
+  }
 
   await expirePendingOrders().catch(() => {});
   const result = await txRun(async tx => {
     const session = await tx.ticketSessionV1.findUnique({ where: { id: sessionId } });
-    if (!session) throw new BusinessError('TICKET_SESSION_NOT_FOUND', '场次不存在');
-    if (session.status !== 'onsale') throw new BusinessError('TICKET_SESSION_CLOSED', '该场次已停止售票');
+    if (!session) {
+      throw new BusinessError('TICKET_SESSION_NOT_FOUND', '场次不存在');
+    }
+    if (session.status !== 'onsale') {
+      throw new BusinessError('TICKET_SESSION_CLOSED', '该场次已停止售票');
+    }
     const event = await tx.ticketEventV1.findUnique({ where: { id: session.eventId } });
-    if (!event || event.status !== 'published') throw new BusinessError('TICKET_EVENT_NOT_FOUND', '演出未上架');
+    if (!event || event.status !== 'published') {
+      throw new BusinessError('TICKET_EVENT_NOT_FOUND', '演出未上架');
+    }
 
     const now = new Date();
     const seats = await tx.ticketSeatV1.findMany({
       where: { id: { in: seatIds }, sessionId, holdToken, status: 'held', holdExpireAt: { gt: now } }
     });
-    if (seats.length !== seatIds.length) throw new BusinessError('TICKET_HOLD_EXPIRED', '座位锁定已过期，请重新选座');
+    if (seats.length !== seatIds.length) {
+      throw new BusinessError('TICKET_HOLD_EXPIRED', '座位锁定已过期，请重新选座');
+    }
     if (event.identityRequired && !isValidIdCard(idCard)) {
       throw new BusinessError('TICKET_ID_REQUIRED', '公益性演出需实名预约，请填写有效的身份证号');
     }
@@ -655,7 +727,9 @@ async function createOrder(input) {
         },
         select: { orderNo: true }
       });
-      if (duplicated) throw new BusinessError('TICKET_ID_DUPLICATED', '该身份证已预约本场公益演出，每人限约一次');
+      if (duplicated) {
+        throw new BusinessError('TICKET_ID_DUPLICATED', '该身份证已预约本场公益演出，每人限约一次');
+      }
     }
 
     const typeIds = Array.from(new Set(seats.map(s => s.ticketTypeId).filter(Boolean)));
@@ -664,7 +738,9 @@ async function createOrder(input) {
     const groups = new Map();
     seats.forEach(seat => {
       const type = typeMap.get(seat.ticketTypeId);
-      if (!type) throw new BusinessError('TICKET_TYPE_INVALID', '座位未绑定有效票种');
+      if (!type) {
+        throw new BusinessError('TICKET_TYPE_INVALID', '座位未绑定有效票种');
+      }
       const list = groups.get(type.id) || [];
       list.push(seat);
       groups.set(type.id, list);
@@ -672,9 +748,14 @@ async function createOrder(input) {
     let total = 0;
     for (const [typeId, list] of groups) {
       const type = typeMap.get(typeId);
-      if (type.saleStatus !== 'onsale') throw new BusinessError('TICKET_TYPE_STOPPED', `票种「${type.name}」已停售`);
+      if (type.saleStatus !== 'onsale') {
+        throw new BusinessError('TICKET_TYPE_STOPPED', `票种「${type.name}」已停售`);
+      }
       if (list.length < type.minPerOrder || list.length > type.maxPerOrder) {
-        throw new BusinessError('TICKET_TYPE_LIMIT', `票种「${type.name}」限购 ${type.minPerOrder}-${type.maxPerOrder} 张`);
+        throw new BusinessError(
+          'TICKET_TYPE_LIMIT',
+          `票种「${type.name}」限购 ${type.minPerOrder}-${type.maxPerOrder} 张`
+        );
       }
       if (Number(type.sold) + list.length > Number(type.inventory)) {
         throw new BusinessError('TICKET_STOCK_NOT_ENOUGH', `票种「${type.name}」余票不足`);
@@ -687,7 +768,12 @@ async function createOrder(input) {
     // 票种销量与财务分录；若初始即写 issued，会被 settleOrder 的幂等分支当成“已出票”跳过全流程。
     const status = 'pending_payment';
     const expireAt = new Date(Date.now() + ORDER_TTL_MINUTES * 60 * 1000);
-    const orderNo = 'T' + stamp() + nanoid(6).toUpperCase().replace(/[^0-9A-Z]/g, '0');
+    const orderNo =
+      'T' +
+      stamp() +
+      nanoid(6)
+        .toUpperCase()
+        .replace(/[^0-9A-Z]/g, '0');
     const order = await tx.ticketOrderV1.create({
       data: {
         id: newId('tord', 12),
@@ -793,13 +879,19 @@ async function extendManualPaymentWindow(order) {
 /** 支付：微信 JSAPI 参数；未配置支付时按环境回退模拟支付/线下收款 */
 async function preparePayment(orderNo, openid) {
   const order = await prisma.ticketOrderV1.findUnique({ where: { orderNo } });
-  if (!order) throw new BusinessError('TICKET_ORDER_NOT_FOUND', '订单不存在');
+  if (!order) {
+    throw new BusinessError('TICKET_ORDER_NOT_FOUND', '订单不存在');
+  }
   if (['issued', 'paid', 'checked_in'].includes(order.status)) {
     throw new BusinessError('TICKET_ORDER_PAID', '订单已支付，请勿重复支付');
   }
-  if (order.status !== 'pending_payment') throw new BusinessError('TICKET_ORDER_STATUS', '订单当前状态不可支付');
+  if (order.status !== 'pending_payment') {
+    throw new BusinessError('TICKET_ORDER_STATUS', '订单当前状态不可支付');
+  }
   const amountFen = fen(order.payableAmount);
-  if (amountFen <= 0) throw new BusinessError('TICKET_ORDER_FREE', '免费订单无需支付');
+  if (amountFen <= 0) {
+    throw new BusinessError('TICKET_ORDER_FREE', '免费订单无需支付');
+  }
 
   const wxpay = require('./wechat-pay');
   const mockAllowed = env.NODE_ENV !== 'production' && (env.TICKET_PAY_MOCK || !wxpay.isPayEnabled());
@@ -836,7 +928,9 @@ async function preparePayment(orderNo, openid) {
 /** 支付成功落库（回调与模拟支付共用，天然幂等） */
 async function confirmPayment(orderNo, { transactionId, paymentMethod } = {}) {
   const order = await prisma.ticketOrderV1.findUnique({ where: { orderNo } });
-  if (!order) throw new BusinessError('TICKET_ORDER_NOT_FOUND', '订单不存在');
+  if (!order) {
+    throw new BusinessError('TICKET_ORDER_NOT_FOUND', '订单不存在');
+  }
   if (['issued', 'paid', 'checked_in'].includes(order.status)) {
     const tickets = await prisma.ticketETicketV1.findMany({ where: { orderId: order.id } });
     return { order, tickets, duplicated: true };
@@ -864,11 +958,15 @@ async function confirmPayment(orderNo, { transactionId, paymentMethod } = {}) {
  */
 async function listMyOrders(openid, phone) {
   const wxOpenid = String(openid || '').trim();
-  if (!wxOpenid) throw new BusinessError('TICKET_ORDER_FORBIDDEN', '请先微信登录后查看票券');
+  if (!wxOpenid) {
+    throw new BusinessError('TICKET_ORDER_FORBIDDEN', '请先微信登录后查看票券');
+  }
   const where = { openid: wxOpenid };
   const tel = String(phone || '').trim();
   if (tel) {
-    if (!/^1[3-9]\d{9}$/.test(tel)) throw new BusinessError('TICKET_PHONE_INVALID', '请填写正确的手机号');
+    if (!/^1[3-9]\d{9}$/.test(tel)) {
+      throw new BusinessError('TICKET_PHONE_INVALID', '请填写正确的手机号');
+    }
     where.phone = tel;
   }
   await expirePendingOrders().catch(() => {});
@@ -909,7 +1007,10 @@ async function listMyOrders(openid, phone) {
       endAt: session ? session.endAt : null,
       venueName: venue ? venue.name : '',
       venueAddress: venue ? [venue.district, venue.address].filter(Boolean).join('') : '',
-      seatLabels: list.map(t => t.seatLabel).filter(Boolean).join('、'),
+      seatLabels: list
+        .map(t => t.seatLabel)
+        .filter(Boolean)
+        .join('、'),
       quantity: list.length,
       payableAmount: Number(o.payableAmount),
       paidAmount: Number(o.paidAmount),
@@ -930,25 +1031,32 @@ async function listMyOrders(openid, phone) {
 /** 订单归属校验：优先微信身份（openid），兼容旧订单/网页端按手机号校验 */
 function assertOrderOwner(order, phone, openid) {
   const wxOpenid = String(openid || '').trim();
-  if (wxOpenid && order.openid && order.openid === wxOpenid) return;
+  if (wxOpenid && order.openid && order.openid === wxOpenid) {
+    return;
+  }
   const tel = String(phone || '').trim();
-  if (!wxOpenid && !tel) throw new BusinessError('TICKET_ORDER_FORBIDDEN', '请先微信登录或填写下单手机号后查看');
-  if (tel && tel === order.phone) return;
+  if (!wxOpenid && !tel) {
+    throw new BusinessError('TICKET_ORDER_FORBIDDEN', '请先微信登录或填写下单手机号后查看');
+  }
+  if (tel && tel === order.phone) {
+    return;
+  }
   throw new BusinessError('TICKET_ORDER_FORBIDDEN', '无权查看该订单');
 }
 
 async function getOrderDetail(orderNo, { phone, openid } = {}) {
   const order = await prisma.ticketOrderV1.findUnique({ where: { orderNo } });
-  if (!order) throw new BusinessError('TICKET_ORDER_NOT_FOUND', '订单不存在');
+  if (!order) {
+    throw new BusinessError('TICKET_ORDER_NOT_FOUND', '订单不存在');
+  }
   // 订单详情含姓名/手机号/座位，必须校验归属，避免仅凭订单号泄露个人信息
   assertOrderOwner(order, phone, openid);
   const items = await prisma.ticketOrderItemV1.findMany({ where: { orderId: order.id } });
   const tickets = await prisma.ticketETicketV1.findMany({ where: { orderId: order.id } });
   const event = await prisma.ticketEventV1.findUnique({ where: { id: order.eventId } });
   const session = await prisma.ticketSessionV1.findUnique({ where: { id: order.sessionId } });
-  const venue = session && session.venueId
-    ? await prisma.ticketVenueV1.findUnique({ where: { id: session.venueId } })
-    : null;
+  const venue =
+    session && session.venueId ? await prisma.ticketVenueV1.findUnique({ where: { id: session.venueId } }) : null;
   return {
     orderNo: order.orderNo,
     status: order.status,
@@ -967,10 +1075,15 @@ async function getOrderDetail(orderNo, { phone, openid } = {}) {
     paidAt: order.paidAt,
     paymentMethod: order.paymentMethod || null,
     createdAt: order.createdAt,
-    event: event ? { id: event.id, title: event.title, posterUrl: event.posterUrl, typeLabel: TYPE_LABEL[event.type] } : null,
+    event: event
+      ? { id: event.id, title: event.title, posterUrl: event.posterUrl, typeLabel: TYPE_LABEL[event.type] }
+      : null,
     session: session ? { id: session.id, startAt: session.startAt, endAt: session.endAt } : null,
     venue: venue
-      ? { name: venue.name, address: [venue.province, venue.city, venue.district, venue.address].filter(Boolean).join('') }
+      ? {
+          name: venue.name,
+          address: [venue.province, venue.city, venue.district, venue.address].filter(Boolean).join('')
+        }
       : null,
     items: items.map(i => ({
       ticketName: i.ticketName,
@@ -991,7 +1104,9 @@ async function getOrderDetail(orderNo, { phone, openid } = {}) {
 
 /** 释放待支付订单占用的座位并关闭订单（客户端取消与管理端取消共用） */
 async function cancelPendingOrder(order) {
-  if (order.status !== 'pending_payment') throw new BusinessError('TICKET_ORDER_STATUS', '仅待支付订单可取消');
+  if (order.status !== 'pending_payment') {
+    throw new BusinessError('TICKET_ORDER_STATUS', '仅待支付订单可取消');
+  }
   return txRun(async tx => {
     const seats = await tx.ticketSeatV1.findMany({ where: { orderId: order.id, status: 'held' } });
     if (seats.length) {
@@ -1014,7 +1129,9 @@ async function cancelPendingOrder(order) {
 
 async function cancelOrder(orderNo, { phone, openid } = {}) {
   const order = await prisma.ticketOrderV1.findUnique({ where: { orderNo } });
-  if (!order) throw new BusinessError('TICKET_ORDER_NOT_FOUND', '订单不存在');
+  if (!order) {
+    throw new BusinessError('TICKET_ORDER_NOT_FOUND', '订单不存在');
+  }
   assertOrderOwner(order, phone, openid);
   return cancelPendingOrder(order);
 }
@@ -1022,14 +1139,18 @@ async function cancelOrder(orderNo, { phone, openid } = {}) {
 /** 管理端取消订单（无需归属校验；仅待支付可取消） */
 async function cancelOrderByAdmin(orderNo) {
   const order = await prisma.ticketOrderV1.findUnique({ where: { orderNo } });
-  if (!order) throw new BusinessError('TICKET_ORDER_NOT_FOUND', '订单不存在');
+  if (!order) {
+    throw new BusinessError('TICKET_ORDER_NOT_FOUND', '订单不存在');
+  }
   return cancelPendingOrder(order);
 }
 
 /** 管理端确认线下收款：与微信回调共用 settleOrder，保证出票、座位、财务完全一致且幂等 */
 async function adminConfirmPayment(orderNo, { transactionId, operator } = {}) {
   const order = await prisma.ticketOrderV1.findUnique({ where: { orderNo } });
-  if (!order) throw new BusinessError('TICKET_ORDER_NOT_FOUND', '订单不存在');
+  if (!order) {
+    throw new BusinessError('TICKET_ORDER_NOT_FOUND', '订单不存在');
+  }
   if (['issued', 'paid', 'checked_in'].includes(order.status)) {
     const tickets = await prisma.ticketETicketV1.findMany({ where: { orderId: order.id } });
     return { order, tickets, duplicated: true };
@@ -1052,9 +1173,13 @@ async function checkIn(qrPayload, { operator, gate } = {}) {
    */
   const result = await txRun(async tx => {
     const ticket = await tx.ticketETicketV1.findUnique({ where: { ticketNo: parsed.ticketNo } });
-    if (!ticket) throw new BusinessError('TICKET_NOT_FOUND', '电子票不存在');
+    if (!ticket) {
+      throw new BusinessError('TICKET_NOT_FOUND', '电子票不存在');
+    }
     const session = await tx.ticketSessionV1.findUnique({ where: { id: ticket.sessionId } });
-    if (!session) throw new BusinessError('TICKET_SESSION_NOT_FOUND', '场次不存在');
+    if (!session) {
+      throw new BusinessError('TICKET_SESSION_NOT_FOUND', '场次不存在');
+    }
     const now = new Date();
     const checkInBase = {
       id: newId('tci', 12),
@@ -1069,12 +1194,18 @@ async function checkIn(qrPayload, { operator, gate } = {}) {
     };
     if (ticket.status === 'used') {
       await tx.ticketCheckInV1.create({
-        data: { ...checkInBase, result: 'duplicate', remark: `重复核销，首次核销时间 ${ticket.usedAt ? ticket.usedAt.toISOString() : '-'}` }
+        data: {
+          ...checkInBase,
+          result: 'duplicate',
+          remark: `重复核销，首次核销时间 ${ticket.usedAt ? ticket.usedAt.toISOString() : '-'}`
+        }
       });
       return { rejected: 'TICKET_ALREADY_USED', message: '该票已核销', detail: { usedAt: ticket.usedAt } };
     }
     if (ticket.status !== 'valid') {
-      await tx.ticketCheckInV1.create({ data: { ...checkInBase, result: 'invalid', remark: `票状态 ${ticket.status}` } });
+      await tx.ticketCheckInV1.create({
+        data: { ...checkInBase, result: 'invalid', remark: `票状态 ${ticket.status}` }
+      });
       return { rejected: 'TICKET_INVALID_STATUS', message: '该票当前状态不可核销' };
     }
     if (session.endAt && now > new Date(session.endAt.getTime() + 2 * 60 * 60 * 1000)) {
@@ -1087,7 +1218,9 @@ async function checkIn(qrPayload, { operator, gate } = {}) {
     await tx.ticketCheckInV1.create({ data: { ...checkInBase, result: 'success' } });
     return { ticket: updated, session, seatLabel: ticket.seatLabel };
   });
-  if (result.rejected) throw new BusinessError(result.rejected, result.message, result.detail);
+  if (result.rejected) {
+    throw new BusinessError(result.rejected, result.message, result.detail);
+  }
   return result;
 }
 
@@ -1112,7 +1245,9 @@ async function upsertVenue(input) {
     remark: input.remark || null,
     ts: BigInt(nowMs())
   };
-  if (!data.name || !data.address) throw new BusinessError('TICKET_VENUE_INVALID', '场馆名称与地址不能为空');
+  if (!data.name || !data.address) {
+    throw new BusinessError('TICKET_VENUE_INVALID', '场馆名称与地址不能为空');
+  }
   if (input.id) {
     return prisma.ticketVenueV1.update({ where: { id: input.id }, data });
   }
@@ -1121,7 +1256,9 @@ async function upsertVenue(input) {
 
 async function getVenueDetail(venueId) {
   const venue = await prisma.ticketVenueV1.findUnique({ where: { id: venueId } });
-  if (!venue) throw new BusinessError('TICKET_VENUE_NOT_FOUND', '场馆不存在');
+  if (!venue) {
+    throw new BusinessError('TICKET_VENUE_NOT_FOUND', '场馆不存在');
+  }
   return {
     id: venue.id,
     name: venue.name,
@@ -1143,7 +1280,9 @@ async function getVenueDetail(venueId) {
 /** 管理端：创建演出 */
 async function createEvent(input) {
   const type = input.type;
-  if (!TYPE_LABEL[type]) throw new BusinessError('TICKET_EVENT_TYPE', '演出类型仅支持庙会/商业/公益');
+  if (!TYPE_LABEL[type]) {
+    throw new BusinessError('TICKET_EVENT_TYPE', '演出类型仅支持庙会/商业/公益');
+  }
   const eventNo = input.eventNo || 'EV' + stamp() + nanoid(4).toUpperCase();
   return prisma.ticketEventV1.create({
     data: {
@@ -1176,29 +1315,45 @@ async function updateEventStatus(id, status) {
 /** 管理端：编辑演出基础信息（剧目名称、简介、主办方、费率、发布状态等） */
 async function updateEvent(id, input) {
   const current = await prisma.ticketEventV1.findUnique({ where: { id } });
-  if (!current) throw new BusinessError('TICKET_EVENT_NOT_FOUND', '演出不存在');
+  if (!current) {
+    throw new BusinessError('TICKET_EVENT_NOT_FOUND', '演出不存在');
+  }
   const data = { ts: BigInt(nowMs()) };
   if (input.type != null) {
-    if (!TYPE_LABEL[input.type]) throw new BusinessError('TICKET_EVENT_TYPE', '演出类型仅支持庙会/商业/公益');
+    if (!TYPE_LABEL[input.type]) {
+      throw new BusinessError('TICKET_EVENT_TYPE', '演出类型仅支持庙会/商业/公益');
+    }
     data.type = input.type;
   }
   if (input.title != null) {
     const title = String(input.title).trim();
-    if (!title) throw new BusinessError('TICKET_EVENT_TITLE', '演出名称不能为空');
+    if (!title) {
+      throw new BusinessError('TICKET_EVENT_TITLE', '演出名称不能为空');
+    }
     data.title = title;
   }
   ['subtitle', 'posterUrl', 'description', 'organizer', 'contactPhone'].forEach(k => {
-    if (input[k] != null) data[k] = String(input[k]).trim() || null;
+    if (input[k] != null) {
+      data[k] = String(input[k]).trim() || null;
+    }
   });
   const nextType = data.type || current.type;
-  if (input.freeFlag != null) data.freeFlag = nextType === 'public_welfare' ? true : !!input.freeFlag;
-  if (input.identityRequired != null) data.identityRequired = nextType === 'public_welfare' ? true : !!input.identityRequired;
+  if (input.freeFlag != null) {
+    data.freeFlag = nextType === 'public_welfare' ? true : !!input.freeFlag;
+  }
+  if (input.identityRequired != null) {
+    data.identityRequired = nextType === 'public_welfare' ? true : !!input.identityRequired;
+  }
   if (nextType === 'public_welfare') {
     data.freeFlag = true;
     data.identityRequired = true;
   }
-  if (input.feeRate != null) data.feeRate = Math.min(0.2, Math.max(0, Number(input.feeRate) || 0));
-  if (input.splitRate != null) data.splitRate = Math.min(1, Math.max(0, Number(input.splitRate) || 0));
+  if (input.feeRate != null) {
+    data.feeRate = Math.min(0.2, Math.max(0, Number(input.feeRate) || 0));
+  }
+  if (input.splitRate != null) {
+    data.splitRate = Math.min(1, Math.max(0, Number(input.splitRate) || 0));
+  }
   if (input.status != null) {
     if (!['draft', 'published', 'closed'].includes(input.status)) {
       throw new BusinessError('TICKET_EVENT_STATUS', '演出状态不合法');
@@ -1211,28 +1366,46 @@ async function updateEvent(id, input) {
 /** 管理端：编辑场次（时间、场馆、开售时间、状态、备注） */
 async function updateSession(id, input) {
   const current = await prisma.ticketSessionV1.findUnique({ where: { id } });
-  if (!current) throw new BusinessError('TICKET_SESSION_NOT_FOUND', '场次不存在');
+  if (!current) {
+    throw new BusinessError('TICKET_SESSION_NOT_FOUND', '场次不存在');
+  }
   const data = { rowVersion: { increment: 1 }, ts: BigInt(nowMs()) };
   const parseTime = (value, label) => {
     const d = new Date(value);
-    if (Number.isNaN(d.getTime())) throw new BusinessError('TICKET_SESSION_TIME', `${label}格式不正确`);
+    if (Number.isNaN(d.getTime())) {
+      throw new BusinessError('TICKET_SESSION_TIME', `${label}格式不正确`);
+    }
     return d;
   };
-  if (input.startAt != null) data.startAt = parseTime(input.startAt, '开始时间');
-  if (input.endAt != null) data.endAt = parseTime(input.endAt, '结束时间');
+  if (input.startAt != null) {
+    data.startAt = parseTime(input.startAt, '开始时间');
+  }
+  if (input.endAt != null) {
+    data.endAt = parseTime(input.endAt, '结束时间');
+  }
   const startAt = data.startAt || current.startAt;
   const endAt = data.endAt || current.endAt;
-  if (endAt <= startAt) throw new BusinessError('TICKET_SESSION_TIME', '结束时间必须晚于开始时间');
-  if (input.doorsOpenAt != null) data.doorsOpenAt = input.doorsOpenAt ? parseTime(input.doorsOpenAt, '开场时间') : null;
-  if (input.salesStartAt != null) data.salesStartAt = input.salesStartAt ? parseTime(input.salesStartAt, '开售时间') : null;
-  if (input.salesEndAt != null) data.salesEndAt = input.salesEndAt ? parseTime(input.salesEndAt, '停售时间') : null;
+  if (endAt <= startAt) {
+    throw new BusinessError('TICKET_SESSION_TIME', '结束时间必须晚于开始时间');
+  }
+  if (input.doorsOpenAt != null) {
+    data.doorsOpenAt = input.doorsOpenAt ? parseTime(input.doorsOpenAt, '开场时间') : null;
+  }
+  if (input.salesStartAt != null) {
+    data.salesStartAt = input.salesStartAt ? parseTime(input.salesStartAt, '开售时间') : null;
+  }
+  if (input.salesEndAt != null) {
+    data.salesEndAt = input.salesEndAt ? parseTime(input.salesEndAt, '停售时间') : null;
+  }
   if (data.salesStartAt && data.salesEndAt && data.salesEndAt <= data.salesStartAt) {
     throw new BusinessError('TICKET_SESSION_TIME', '停售时间必须晚于开售时间');
   }
   if (input.venueId !== undefined) {
     if (input.venueId) {
       const venue = await prisma.ticketVenueV1.findUnique({ where: { id: input.venueId } });
-      if (!venue) throw new BusinessError('TICKET_VENUE_NOT_FOUND', '场馆不存在');
+      if (!venue) {
+        throw new BusinessError('TICKET_VENUE_NOT_FOUND', '场馆不存在');
+      }
     }
     data.venueId = input.venueId || null;
   }
@@ -1242,7 +1415,9 @@ async function updateSession(id, input) {
     }
     data.status = input.status;
   }
-  if (input.remark !== undefined) data.remark = String(input.remark || '').trim() || null;
+  if (input.remark !== undefined) {
+    data.remark = String(input.remark || '').trim() || null;
+  }
   return prisma.ticketSessionV1.update({ where: { id }, data });
 }
 
@@ -1260,7 +1435,9 @@ async function updateSessionPricing(sessionId, payload = {}) {
   }
   return txRun(async tx => {
     const session = await tx.ticketSessionV1.findUnique({ where: { id: sessionId } });
-    if (!session) throw new BusinessError('TICKET_SESSION_NOT_FOUND', '场次不存在');
+    if (!session) {
+      throw new BusinessError('TICKET_SESSION_NOT_FOUND', '场次不存在');
+    }
     const existing = await tx.ticketTypeV1.findMany({ where: { sessionId }, orderBy: { sortOrder: 'asc' } });
     const byId = new Map(existing.map(t => [t.id, t]));
     const byName = new Map(existing.map(t => [t.name, t]));
@@ -1269,7 +1446,9 @@ async function updateSessionPricing(sessionId, payload = {}) {
     for (let i = 0; i < inputTypes.length; i += 1) {
       const t = inputTypes[i] || {};
       const name = String(t.name || '').trim();
-      if (!name) throw new BusinessError('TICKET_TYPE_NAME', '票种名称不能为空');
+      if (!name) {
+        throw new BusinessError('TICKET_TYPE_NAME', '票种名称不能为空');
+      }
       const target = (t.id && byId.get(t.id)) || byName.get(name);
       const price = t.price == null ? undefined : Number(t.price);
       if (price != null && (Number.isNaN(price) || price < 0)) {
@@ -1288,9 +1467,10 @@ async function updateSessionPricing(sessionId, payload = {}) {
             price: price == null ? target.price : price,
             inventory: inventory == null ? target.inventory : inventory,
             minPerOrder: t.minPerOrder == null ? target.minPerOrder : Math.max(1, Number(t.minPerOrder) || 1),
-            maxPerOrder: t.maxPerOrder == null ? target.maxPerOrder : Math.min(20, Math.max(1, Number(t.maxPerOrder) || 1)),
+            maxPerOrder:
+              t.maxPerOrder == null ? target.maxPerOrder : Math.min(20, Math.max(1, Number(t.maxPerOrder) || 1)),
             saleStatus: t.saleStatus || target.saleStatus,
-            description: t.description === undefined ? target.description : (String(t.description).trim() || null),
+            description: t.description === undefined ? target.description : String(t.description).trim() || null,
             ts: BigInt(nowMs())
           }
         });
@@ -1323,16 +1503,24 @@ async function updateSessionPricing(sessionId, payload = {}) {
     for (let i = 0; i < inputAreas.length; i += 1) {
       const area = inputAreas[i] || {};
       const areaCode = String(area.areaCode || '').trim();
-      if (!areaCode) throw new BusinessError('TICKET_AREA_CODE', '区域编码不能为空');
-      const type = area.ticketTypeId ? byId.get(area.ticketTypeId) : byName.get(String(area.ticketTypeName || '').trim());
-      if (!type) throw new BusinessError('TICKET_TYPE_NOT_FOUND', `区域 ${areaCode} 绑定的票种不存在`);
+      if (!areaCode) {
+        throw new BusinessError('TICKET_AREA_CODE', '区域编码不能为空');
+      }
+      const type = area.ticketTypeId
+        ? byId.get(area.ticketTypeId)
+        : byName.get(String(area.ticketTypeName || '').trim());
+      if (!type) {
+        throw new BusinessError('TICKET_TYPE_NOT_FOUND', `区域 ${areaCode} 绑定的票种不存在`);
+      }
       const hit = await tx.ticketSeatV1.updateMany({
         where: { sessionId, areaCode, status: { in: ['available', 'blocked'] } },
         data: { ticketTypeId: type.id, ts: BigInt(nowMs()) }
       });
       if (!hit.count) {
         const any = await tx.ticketSeatV1.count({ where: { sessionId, areaCode } });
-        if (!any) throw new BusinessError('TICKET_AREA_NOT_FOUND', `区域 ${areaCode} 在该场次不存在`);
+        if (!any) {
+          throw new BusinessError('TICKET_AREA_NOT_FOUND', `区域 ${areaCode} 在该场次不存在`);
+        }
       }
     }
 
@@ -1347,7 +1535,9 @@ async function updateSessionPricing(sessionId, payload = {}) {
         inputAreas.forEach(a => {
           const hit = layout.areas.find(x => String(x.code) === String(a.areaCode));
           const type = a.ticketTypeId ? byId.get(a.ticketTypeId) : byName.get(String(a.ticketTypeName || '').trim());
-          if (hit && type) hit.ticketTypeName = type.name;
+          if (hit && type) {
+            hit.ticketTypeName = type.name;
+          }
         });
         await tx.ticketSessionV1.update({
           where: { id: sessionId },
@@ -1363,23 +1553,34 @@ async function updateSessionPricing(sessionId, payload = {}) {
 let ticketExpiryTimer = null;
 /** 票务超时回收定时器：座位锁 10 分钟、订单 15 分钟，每分钟兜底回收一次 */
 function startTicketExpiryWorker(intervalMs = 60000) {
-  if (ticketExpiryTimer) return ticketExpiryTimer;
-  ticketExpiryTimer = setInterval(() => {
-    releaseExpiredHolds().catch(() => {});
-    expirePendingOrders().catch(() => {});
-  }, Math.max(15000, Number(intervalMs) || 60000));
-  if (ticketExpiryTimer.unref) ticketExpiryTimer.unref();
+  if (ticketExpiryTimer) {
+    return ticketExpiryTimer;
+  }
+  ticketExpiryTimer = setInterval(
+    () => {
+      releaseExpiredHolds().catch(() => {});
+      expirePendingOrders().catch(() => {});
+    },
+    Math.max(15000, Number(intervalMs) || 60000)
+  );
+  if (ticketExpiryTimer.unref) {
+    ticketExpiryTimer.unref();
+  }
   return ticketExpiryTimer;
 }
 function stopTicketExpiryWorker() {
-  if (ticketExpiryTimer) clearInterval(ticketExpiryTimer);
+  if (ticketExpiryTimer) {
+    clearInterval(ticketExpiryTimer);
+  }
   ticketExpiryTimer = null;
 }
 
 /** 管理端：创建场次（含票种与座位批量生成） */
 async function createSession(input) {
   const event = await prisma.ticketEventV1.findUnique({ where: { id: input.eventId } });
-  if (!event) throw new BusinessError('TICKET_EVENT_NOT_FOUND', '演出不存在');
+  if (!event) {
+    throw new BusinessError('TICKET_EVENT_NOT_FOUND', '演出不存在');
+  }
   const startAt = new Date(input.startAt);
   const endAt = new Date(input.endAt || input.startAt);
   if (Number.isNaN(startAt.getTime()) || Number.isNaN(endAt.getTime())) {
@@ -1387,7 +1588,9 @@ async function createSession(input) {
   }
   const layout = input.layout || { areas: [] };
   const types = Array.isArray(input.ticketTypes) ? input.ticketTypes : [];
-  if (!types.length) throw new BusinessError('TICKET_TYPE_EMPTY', '请至少配置一个票种');
+  if (!types.length) {
+    throw new BusinessError('TICKET_TYPE_EMPTY', '请至少配置一个票种');
+  }
   return txRun(async tx => {
     const sessionId = newId('tses', 12);
     const sessionNo = input.sessionNo || 'S' + stamp() + nanoid(4).toUpperCase();
@@ -1421,10 +1624,14 @@ async function createSession(input) {
         throw new BusinessError('TICKET_TYPE_NOT_FOUND', `区域「${area.name || area.code}」绑定的票种「${key}」不存在`);
       }
       // 未显式绑定票种的区域默认挂到第一个票种，避免生成 ticketTypeId 为空的死座
-      if (!key && !area.ticketTypeId) area.ticketTypeName = typeRows[0].name;
+      if (!key && !area.ticketTypeId) {
+        area.ticketTypeName = typeRows[0].name;
+      }
     });
     const seats = buildSeatRows(layout, typeRows);
-    if (!seats.length) throw new BusinessError('TICKET_LAYOUT_EMPTY', '座位布局为空');
+    if (!seats.length) {
+      throw new BusinessError('TICKET_LAYOUT_EMPTY', '座位布局为空');
+    }
     seats.forEach(s => {
       s.sessionId = sessionId;
     });
@@ -1466,10 +1673,18 @@ async function updateSessionStatus(id, status) {
 /** 管理端订单列表 */
 async function listOrders({ status, phone, eventId, sessionId, page = 1, pageSize = 20 } = {}) {
   const where = {};
-  if (status) where.status = status;
-  if (phone) where.phone = phone;
-  if (eventId) where.eventId = eventId;
-  if (sessionId) where.sessionId = sessionId;
+  if (status) {
+    where.status = status;
+  }
+  if (phone) {
+    where.phone = phone;
+  }
+  if (eventId) {
+    where.eventId = eventId;
+  }
+  if (sessionId) {
+    where.sessionId = sessionId;
+  }
   const skip = (Math.max(1, Number(page)) - 1) * Math.min(100, Number(pageSize) || 20);
   const take = Math.min(100, Number(pageSize) || 20);
   const [rows, total] = await Promise.all([
@@ -1484,8 +1699,13 @@ async function financeSummary(period) {
   const where = {};
   if (period) {
     const [y, m] = String(period).split('-').map(Number);
-    if (!y || !m) throw new BusinessError('TICKET_PERIOD_INVALID', '对账周期格式应为 YYYY-MM');
-    where.createdAt = { gte: new Date(Date.UTC(y, m - 1, 1) - 8 * 3600 * 1000), lt: new Date(Date.UTC(y, m, 1) - 8 * 3600 * 1000) };
+    if (!y || !m) {
+      throw new BusinessError('TICKET_PERIOD_INVALID', '对账周期格式应为 YYYY-MM');
+    }
+    where.createdAt = {
+      gte: new Date(Date.UTC(y, m - 1, 1) - 8 * 3600 * 1000),
+      lt: new Date(Date.UTC(y, m, 1) - 8 * 3600 * 1000)
+    };
   }
   const rows = await prisma.ticketFinanceEntryV1.findMany({ where, orderBy: { createdAt: 'desc' }, take: 5000 });
   const gross = round2(rows.reduce((s, r) => s + Number(r.amount), 0));
@@ -1531,8 +1751,12 @@ async function financeSummary(period) {
 
 /** 财务：月度对账生成（订单实收 vs 台账凭证） */
 async function reconcile(period) {
-  const [y, m] = String(period || '').split('-').map(Number);
-  if (!y || !m) throw new BusinessError('TICKET_PERIOD_INVALID', '请指定对账周期 YYYY-MM');
+  const [y, m] = String(period || '')
+    .split('-')
+    .map(Number);
+  if (!y || !m) {
+    throw new BusinessError('TICKET_PERIOD_INVALID', '请指定对账周期 YYYY-MM');
+  }
   const from = new Date(Date.UTC(y, m - 1, 1) - 8 * 3600 * 1000);
   const to = new Date(Date.UTC(y, m, 1) - 8 * 3600 * 1000);
   const orders = await prisma.ticketOrderV1.findMany({
@@ -1563,7 +1787,9 @@ async function reconcile(period) {
     ts: BigInt(nowMs())
   };
   const existing = await prisma.ticketReconcileV1.findUnique({ where: { period } });
-  if (existing) return prisma.ticketReconcileV1.update({ where: { id: existing.id }, data });
+  if (existing) {
+    return prisma.ticketReconcileV1.update({ where: { id: existing.id }, data });
+  }
   return prisma.ticketReconcileV1.create({ data: { id: newId('trec', 12), ...data } });
 }
 

@@ -32,7 +32,12 @@ function _config() {
   };
   const missing = ['secretId', 'secretKey', 'bucket', 'region'].filter(k => !c[k]);
   if (missing.length) {
-    const envNames = { secretId: 'COS_SECRET_ID', secretKey: 'COS_SECRET_KEY', bucket: 'COS_BUCKET', region: 'COS_REGION' };
+    const envNames = {
+      secretId: 'COS_SECRET_ID',
+      secretKey: 'COS_SECRET_KEY',
+      bucket: 'COS_BUCKET',
+      region: 'COS_REGION'
+    };
     throw new BusinessError('CONFIG_ERROR', 'COS 配置缺失：' + missing.map(k => envNames[k]).join(' / '));
   }
   return c;
@@ -40,14 +45,19 @@ function _config() {
 
 let _client = null;
 function _getClient() {
-  if (_client) return _client;
+  if (_client) {
+    return _client;
+  }
   let COS;
   try {
     // 懒加载：local 模式不要求安装该包
-    // eslint-disable-next-line global-require
+
     COS = require('cos-nodejs-sdk-v5');
   } catch (e) {
-    throw new BusinessError('CONFIG_ERROR', '未安装 cos-nodejs-sdk-v5，请在服务端执行 npm i cos-nodejs-sdk-v5，或将 STORAGE_DRIVER 设为 local');
+    throw new BusinessError(
+      'CONFIG_ERROR',
+      '未安装 cos-nodejs-sdk-v5，请在服务端执行 npm i cos-nodejs-sdk-v5，或将 STORAGE_DRIVER 设为 local'
+    );
   }
   const c = _config();
   _client = new COS({ SecretId: c.secretId, SecretKey: c.secretKey });
@@ -77,9 +87,13 @@ const cosDriver = {
       ContentType: mimetype
     });
     // 清理临时文件
-    try { fs.unlinkSync(tmpPath); } catch (_) { /* noop */ }
+    try {
+      fs.unlinkSync(tmpPath);
+    } catch (_) {
+      /* noop */
+    }
 
-    const base = cfg.cdnDomain || ('https://' + cfg.bucket + '.cos.' + cfg.region + '.myqcloud.com');
+    const base = cfg.cdnDomain || 'https://' + cfg.bucket + '.cos.' + cfg.region + '.myqcloud.com';
     return {
       driver: 'cos',
       key,
@@ -100,7 +114,9 @@ const cosDriver = {
     try {
       const u = new URL(urlOrKey);
       key = decodeURIComponent(u.pathname).replace(/^\/+/, '');
-    } catch (_) { /* 已是 key */ }
+    } catch (_) {
+      /* 已是 key */
+    }
     // 剥掉 COS_KEY_PREFIX 之外的 host 前缀（若传的是 myqcloud URL，pathname 已含 prefix）
     if (cfg.keyPrefix && key === cfg.keyPrefix) {
       throw new BusinessError('VALIDATION_ERROR', '不能删除整个前缀目录');

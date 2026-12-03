@@ -15,7 +15,10 @@ const { env } = require('../config');
 const PREFIX = 'enc:v1:';
 
 function masterKey() {
-  return crypto.createHash('sha256').update(`qaxqjt:setting:${String(env.JWT_ACCESS_SECRET || '')}`).digest();
+  return crypto
+    .createHash('sha256')
+    .update(`qaxqjt:setting:${String(env.JWT_ACCESS_SECRET || '')}`)
+    .digest();
 }
 
 function encrypt(plain) {
@@ -33,9 +36,13 @@ function isEncrypted(value) {
 
 function decrypt(stored) {
   const text = String(stored === undefined || stored === null ? '' : stored);
-  if (!isEncrypted(text)) return text;
+  if (!isEncrypted(text)) {
+    return text;
+  }
   const parts = text.slice(PREFIX.length).split(':');
-  if (parts.length !== 3) throw new Error('SECRET_BOX_FORMAT_INVALID');
+  if (parts.length !== 3) {
+    throw new Error('SECRET_BOX_FORMAT_INVALID');
+  }
   const iv = Buffer.from(parts[0], 'base64');
   const tag = Buffer.from(parts[1], 'base64');
   const data = Buffer.from(parts[2], 'base64');
@@ -51,8 +58,12 @@ function decrypt(stored) {
  */
 function mask(plain) {
   const text = String(plain === undefined || plain === null ? '' : plain);
-  if (!text) return { configured: false, masked: '' };
-  if (text.length <= 8) return { configured: true, masked: '••••••' };
+  if (!text) {
+    return { configured: false, masked: '' };
+  }
+  if (text.length <= 8) {
+    return { configured: true, masked: '••••••' };
+  }
   return { configured: true, masked: `••••••${text.slice(-4)}` };
 }
 

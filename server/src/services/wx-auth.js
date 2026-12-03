@@ -128,7 +128,9 @@ async function upsertUser({ openid, unionid, sessionKey, nickname, avatarUrl, pl
  */
 async function login(input) {
   const { code, nickname, avatarUrl, platform } = input || {};
-  if (!code) throw new BusinessError('WX_LOGIN_FAILED', '缺少登录 code');
+  if (!code) {
+    throw new BusinessError('WX_LOGIN_FAILED', '缺少登录 code');
+  }
 
   let session;
   if (env.NODE_ENV !== 'production' && String(code).startsWith('mock_')) {
@@ -141,7 +143,9 @@ async function login(input) {
   } else {
     session = await wxpay.code2Session(code);
   }
-  if (!session || !session.openid) throw new BusinessError('WX_LOGIN_FAILED', '微信未返回 openid');
+  if (!session || !session.openid) {
+    throw new BusinessError('WX_LOGIN_FAILED', '微信未返回 openid');
+  }
 
   const user = await upsertUser({
     openid: session.openid,
@@ -244,7 +248,9 @@ function parseOAuthState(state) {
 async function oauthLogin(input) {
   const { code, state } = input || {};
   const redirect = parseOAuthState(state);
-  if (!code) throw new BusinessError('WX_OAUTH_FAILED', '缺少授权 code');
+  if (!code) {
+    throw new BusinessError('WX_OAUTH_FAILED', '缺少授权 code');
+  }
   const { appid, secret } = mpConfig();
   const res = await fetch(
     'https://api.weixin.qq.com/sns/oauth2/access_token?appid=' +
@@ -294,7 +300,9 @@ async function oauthLogin(input) {
 /** 获取接口调用凭据（client_credential），带进程内缓存 */
 async function getAccessToken() {
   const now = Date.now();
-  if (accessTokenCache.token && accessTokenCache.expireAt > now) return accessTokenCache.token;
+  if (accessTokenCache.token && accessTokenCache.expireAt > now) {
+    return accessTokenCache.token;
+  }
   const { appid, secret } = wxConfig();
   const url =
     'https://api.weixin.qq.com/cgi-bin/token?grant_type=client_credential&appid=' +
@@ -304,11 +312,9 @@ async function getAccessToken() {
   const res = await fetch(url);
   const data = await res.json().catch(() => null);
   if (!data || !data.access_token) {
-    throw new BusinessError(
-      'WX_TOKEN_FAILED',
-      `获取微信 access_token 失败：${(data && data.errmsg) || '未知错误'}`,
-      { errcode: data && data.errcode }
-    );
+    throw new BusinessError('WX_TOKEN_FAILED', `获取微信 access_token 失败：${(data && data.errmsg) || '未知错误'}`, {
+      errcode: data && data.errcode
+    });
   }
   const ttl = Math.max(60, Number(data.expires_in) || 7200) * 1000;
   accessTokenCache = { token: String(data.access_token), expireAt: now + ttl - ACCESS_TOKEN_SAFE_MS };
@@ -328,11 +334,9 @@ async function phoneByCode(code) {
   );
   const data = await res.json().catch(() => null);
   if (!data || data.errcode !== 0 || !data.phone_info) {
-    throw new BusinessError(
-      'WX_PHONE_FAILED',
-      `获取手机号失败：${(data && data.errmsg) || '未知错误'}`,
-      { errcode: data && data.errcode }
-    );
+    throw new BusinessError('WX_PHONE_FAILED', `获取手机号失败：${(data && data.errmsg) || '未知错误'}`, {
+      errcode: data && data.errcode
+    });
   }
   return String(data.phone_info.purePhoneNumber || data.phone_info.phoneNumber || '');
 }
@@ -372,9 +376,13 @@ function phoneByEncrypted(user, encryptedData, iv) {
  * @param {{code?:string, encryptedData?:string, iv?:string, phone?:string}} body
  */
 async function bindPhone(customer, body) {
-  if (!customer || !customer.id) throw new BusinessError('UNAUTHORIZED', '请先登录');
+  if (!customer || !customer.id) {
+    throw new BusinessError('UNAUTHORIZED', '请先登录');
+  }
   const user = await prisma.ticketWxUserV1.findUnique({ where: { id: customer.id } });
-  if (!user) throw new BusinessError('UNAUTHORIZED', '登录会话不存在，请重新登录');
+  if (!user) {
+    throw new BusinessError('UNAUTHORIZED', '登录会话不存在，请重新登录');
+  }
   if (user.status === 'disabled') {
     throw new BusinessError('WX_USER_DISABLED', '账号已被禁用，如有疑问请联系剧团客服');
   }
@@ -415,7 +423,9 @@ async function bindPhone(customer, body) {
 /** 当前登录用户 */
 async function me(wxUserId) {
   const user = await prisma.ticketWxUserV1.findUnique({ where: { id: wxUserId } });
-  if (!user) throw new BusinessError('UNAUTHORIZED', '登录会话不存在，请重新登录');
+  if (!user) {
+    throw new BusinessError('UNAUTHORIZED', '登录会话不存在，请重新登录');
+  }
   if (user.status === 'disabled') {
     throw new BusinessError('WX_USER_DISABLED', '账号已被禁用，如有疑问请联系剧团客服');
   }

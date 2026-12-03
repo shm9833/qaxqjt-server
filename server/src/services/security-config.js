@@ -12,7 +12,7 @@ const logger = require('../utils/logger');
 
 const KEY_CAPTCHA = 'security.login.captcha.enabled';
 
-let _captchaEnabled = null;   // boolean|null
+let _captchaEnabled = null; // boolean|null
 let _captchaUpdatedAt = null; // string
 let _loaded = false;
 let _poller = null;
@@ -26,7 +26,10 @@ async function reloadCaptchaEnabled() {
     _captchaUpdatedAt = row && row.updatedAt ? new Date(row.updatedAt).toISOString() : null;
     _loaded = true;
     if (prev !== enabled) {
-      logger.info({ module: 'security-config', key: KEY_CAPTCHA, enabled, updatedAt: _captchaUpdatedAt }, '登录验证码开关变更');
+      logger.info(
+        { module: 'security-config', key: KEY_CAPTCHA, enabled, updatedAt: _captchaUpdatedAt },
+        '登录验证码开关变更'
+      );
     }
     return enabled;
   } catch (e) {
@@ -50,14 +53,21 @@ function getCaptchaUpdatedAt() {
 
 const POLL_MS = 30 * 1000;
 function startSecurityConfigPoller() {
-  if (_poller) return;
+  if (_poller) {
+    return;
+  }
   reloadCaptchaEnabled().catch(() => {});
-  _poller = setInterval(() => { reloadCaptchaEnabled().catch(() => {}); }, POLL_MS);
+  _poller = setInterval(() => {
+    reloadCaptchaEnabled().catch(() => {});
+  }, POLL_MS);
   _poller.unref?.(); // 不阻止进程退出
 }
 
 function stopSecurityConfigPoller() {
-  if (_poller) { clearInterval(_poller); _poller = null; }
+  if (_poller) {
+    clearInterval(_poller);
+    _poller = null;
+  }
 }
 
 module.exports = {

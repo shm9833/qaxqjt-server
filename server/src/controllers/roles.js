@@ -22,7 +22,9 @@ const listRoles = async ctx => {
   if (ctx.query.keyword) {
     where.OR = [{ name: { contains: ctx.query.keyword } }, { description: { contains: ctx.query.keyword } }];
   }
-  if (ctx.query.status) where.status = ctx.query.status;
+  if (ctx.query.status) {
+    where.status = ctx.query.status;
+  }
   const [rows, total] = await Promise.all([
     prisma.role.findMany({
       where,
@@ -61,7 +63,9 @@ const updateRole = async ctx => {
   const b = ctx.request.body;
   const patch = {};
   ['name', 'description', 'level', 'status'].forEach(k => {
-    if (b[k] !== undefined) patch[k] = b[k];
+    if (b[k] !== undefined) {
+      patch[k] = b[k];
+    }
   });
   patch.updatedAt = new Date();
   patch.ts = BigInt(nowMs());
@@ -72,7 +76,9 @@ const updateRole = async ctx => {
 
 const removeRole = async ctx => {
   const count = await prisma.userRole.count({ where: { roleId: ctx.params.id } });
-  if (count > 0) throw new BusinessError('CONFLICT', '该角色下仍有账号，无法删除');
+  if (count > 0) {
+    throw new BusinessError('CONFLICT', '该角色下仍有账号，无法删除');
+  }
   await prisma.rolePermission.deleteMany({ where: { roleId: ctx.params.id } });
   const r = await prisma.role.delete({ where: { id: ctx.params.id } });
   await audit({ ctx, module: 'iam', action: 'ROLE_DELETE', targetId: r.id });
@@ -80,9 +86,7 @@ const removeRole = async ctx => {
 };
 
 const assignPermissions = async ctx => {
-  const permissionIds = Array.isArray(ctx.request.body.permissionIds)
-    ? ctx.request.body.permissionIds.map(String)
-    : [];
+  const permissionIds = Array.isArray(ctx.request.body.permissionIds) ? ctx.request.body.permissionIds.map(String) : [];
   await prisma.$transaction(async tx => {
     await tx.rolePermission.deleteMany({ where: { roleId: ctx.params.id } });
     if (permissionIds.length) {
@@ -107,7 +111,9 @@ const assignPermissions = async ctx => {
 const listPermissions = async ctx => {
   const { skip, take, page, pageSize } = parsePage(ctx.query);
   const where = {};
-  if (ctx.query.module) where.module = String(ctx.query.module);
+  if (ctx.query.module) {
+    where.module = String(ctx.query.module);
+  }
   if (ctx.query.keyword) {
     where.OR = [{ name: { contains: ctx.query.keyword } }, { code: { contains: ctx.query.keyword } }];
   }

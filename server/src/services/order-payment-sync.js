@@ -28,13 +28,7 @@ const _stamp = () => {
   // v20261003 P3-10：固定按东八区，不依赖服务器时区
   const d = new Date(Date.now() + 8 * 3600 * 1000);
   const p = n => String(n).padStart(2, '0');
-  return (
-    d.getUTCFullYear() +
-    p(d.getUTCMonth() + 1) +
-    p(d.getUTCDate()) +
-    p(d.getUTCHours()) +
-    p(d.getUTCMinutes())
-  );
+  return d.getUTCFullYear() + p(d.getUTCMonth() + 1) + p(d.getUTCDate()) + p(d.getUTCHours()) + p(d.getUTCMinutes());
 };
 
 /**
@@ -45,7 +39,9 @@ const _stamp = () => {
  * @returns {Promise<{synced:number, target:number, net:number, diff:number, payment?:object, ledger?:object}>}
  */
 const syncOrderPayments = async (order, opts = {}) => {
-  if (!order || !order.id) return { synced: 0, target: 0, net: 0, diff: 0 };
+  if (!order || !order.id) {
+    return { synced: 0, target: 0, net: 0, diff: 0 };
+  }
   const actor = opts.actor || 'system';
 
   const target = round2(Math.max(0, Number(order.paidAmount) || 0));
@@ -57,7 +53,9 @@ const syncOrderPayments = async (order, opts = {}) => {
   net = round2(net);
   const diff = round2(target - net);
 
-  if (Math.abs(diff) <= EPS) return { synced: 0, target, net, diff: 0 };
+  if (Math.abs(diff) <= EPS) {
+    return { synced: 0, target, net, diff: 0 };
+  }
   if (diff < 0) {
     // paidAmount 被调减且小于已入账流水净额：不自动冲销历史凭证
     console.warn(
@@ -71,8 +69,18 @@ const syncOrderPayments = async (order, opts = {}) => {
 
   const now = new Date();
   const stamp = _stamp();
-  const payNo = 'PAY' + stamp + nanoid(6).toUpperCase().replace(/[^0-9A-Z]/g, '0');
-  const voucherNo = 'LSR' + stamp + nanoid(4).toUpperCase().replace(/[^0-9A-Z]/g, '0');
+  const payNo =
+    'PAY' +
+    stamp +
+    nanoid(6)
+      .toUpperCase()
+      .replace(/[^0-9A-Z]/g, '0');
+  const voucherNo =
+    'LSR' +
+    stamp +
+    nanoid(4)
+      .toUpperCase()
+      .replace(/[^0-9A-Z]/g, '0');
   const customerName = order.customerName || '';
   const summary = '订单收款（' + order.orderNo + '）' + (customerName ? ' - ' + customerName : '');
 

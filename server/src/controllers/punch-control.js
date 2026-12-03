@@ -53,7 +53,11 @@ const stopCtrl = async ctx => {
       action: 'PUNCH_CONTROL_UPDATE',
       targetType: 'setting',
       targetId: svc.SETTING_KEY,
-      detail: { op: 'stop', before: { mode: before.mode, since: before.current && before.current.start }, after: closed }
+      detail: {
+        op: 'stop',
+        before: { mode: before.mode, since: before.current && before.current.start },
+        after: closed
+      }
     });
   } catch (_) {}
   return success(ctx, await svc.getState());

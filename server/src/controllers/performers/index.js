@@ -16,5 +16,5 @@ module.exports = {
   selfRegister: core.selfRegister,
   selfRegisterQrInfo: core.selfRegisterQrInfo,
   selfRegisterStatus: core.selfRegisterStatus,
-  review: core.review,
+  review: core.review
 };

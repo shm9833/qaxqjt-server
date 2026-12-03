@@ -34,22 +34,32 @@ function expiresAtOf(order) {
 function maskEmail(email) {
   const text = String(email || '');
   const at = text.indexOf('@');
-  if (at <= 0) return text ? `${text.slice(0, 1)}***` : '';
+  if (at <= 0) {
+    return text ? `${text.slice(0, 1)}***` : '';
+  }
   return `${text.slice(0, Math.min(2, at))}***${text.slice(at)}`;
 }
 
 /** 公开侧状态文案（不含任何敏感信息） */
 function publicMessage(order) {
-  if (order.payStatus === 'closed') return '订单已超时关闭，请重新下单';
-  if (order.payStatus === 'pending') return '等待支付，请使用微信扫码完成支付';
+  if (order.payStatus === 'closed') {
+    return '订单已超时关闭，请重新下单';
+  }
+  if (order.payStatus === 'pending') {
+    return '等待支付，请使用微信扫码完成支付';
+  }
   if (order.payStatus === 'paid' && order.mailStatus === 'sent') {
     return '注册码已发送至您的邮箱，请查收（如未收到请检查垃圾邮件箱）';
   }
-  if (order.payStatus === 'paid' && order.issueStatus === 'failed') return '支付已确认，注册码签发中，请稍候';
+  if (order.payStatus === 'paid' && order.issueStatus === 'failed') {
+    return '支付已确认，注册码签发中，请稍候';
+  }
   if (order.payStatus === 'paid' && order.issueStatus === 'issued' && order.mailStatus === 'failed') {
     return '注册码已生成，正在重试发送邮件，请稍候';
   }
-  if (order.payStatus === 'paid') return '支付已确认，正在处理，请稍候';
+  if (order.payStatus === 'paid') {
+    return '支付已确认，正在处理，请稍候';
+  }
   return '';
 }
 
@@ -115,14 +125,19 @@ function adminView(row, withCode) {
       alertStatus: service.ORDER_STATUS_TEXT.alertStatus[row.alertStatus] || row.alertStatus
     }
   };
-  if (withCode) view.licenseCode = row.licenseCode || '';
-  else view.hasLicenseCode = Boolean(row.licenseCode);
+  if (withCode) {
+    view.licenseCode = row.licenseCode || '';
+  } else {
+    view.hasLicenseCode = Boolean(row.licenseCode);
+  }
   return view;
 }
 
 async function findOrderById(id) {
   const row = await prisma.softwareSelfOrderV1.findUnique({ where: { id: String(id || '') } });
-  if (!row) throw new BusinessError('NOT_FOUND', '订单不存在');
+  if (!row) {
+    throw new BusinessError('NOT_FOUND', '订单不存在');
+  }
   return row;
 }
 
@@ -178,25 +193,42 @@ async function detail(ctx) {
 async function claim(ctx) {
   const body = ctx.request.body || {};
   const order = await prisma.softwareSelfOrderV1.findUnique({ where: { orderNo: String(ctx.params.orderNo || '') } });
-  if (!order) throw new BusinessError('NOT_FOUND', '订单不存在');
+  if (!order) {
+    throw new BusinessError('NOT_FOUND', '订单不存在');
+  }
   const updated = await prisma.softwareSelfOrderV1.update({
     where: { id: order.id },
     data: { claimAt: new Date() }
   });
-  await service.writeOrderLog(updated, 'payment_claimed', 'info', '客户标记为已支付，等待对账确认', {
-    payerNote: String(body.payerNote || '').slice(0, 200) || null
-  }, 'customer');
+  await service.writeOrderLog(
+    updated,
+    'payment_claimed',
+    'info',
+    '客户标记为已支付，等待对账确认',
+    {
+      payerNote: String(body.payerNote || '').slice(0, 200) || null
+    },
+    'customer'
+  );
   success(ctx, { payStatus: updated.payStatus });
 }
 
 /** 取回调原始报文：优先 rawBody，其次 Buffer/字符串，最后兜底 JSON 序列化 */
 function rawBodyOf(ctx) {
   const req = ctx.request;
-  if (req.rawBody) return Buffer.isBuffer(req.rawBody) ? req.rawBody.toString('utf8') : String(req.rawBody);
+  if (req.rawBody) {
+    return Buffer.isBuffer(req.rawBody) ? req.rawBody.toString('utf8') : String(req.rawBody);
+  }
   const body = req.body;
-  if (Buffer.isBuffer(body)) return body.toString('utf8');
-  if (typeof body === 'string') return body;
-  if (body && typeof body === 'object') return JSON.stringify(body);
+  if (Buffer.isBuffer(body)) {
+    return body.toString('utf8');
+  }
+  if (typeof body === 'string') {
+    return body;
+  }
+  if (body && typeof body === 'object') {
+    return JSON.stringify(body);
+  }
   return '';
 }
 
@@ -204,7 +236,9 @@ function rawBodyOf(ctx) {
 async function wxpayNotify(ctx) {
   const raw = rawBodyOf(ctx);
   try {
-    if (!wxpay.isPayEnabled()) throw new Error('WXPAY_NOT_ENABLED');
+    if (!wxpay.isPayEnabled()) {
+      throw new Error('WXPAY_NOT_ENABLED');
+    }
     await wxpay.verifyNotify(ctx.headers, raw);
     const info = wxpay.parseNotify(raw);
     if (info.tradeState === 'SUCCESS') {
@@ -233,14 +267,26 @@ async function list(ctx) {
   const { page, pageSize, skip, take } = parsePage(ctx.query);
   const q = ctx.query || {};
   const where = {};
-  if (q.payStatus) where.payStatus = String(q.payStatus);
-  if (q.issueStatus) where.issueStatus = String(q.issueStatus);
-  if (q.mailStatus) where.mailStatus = String(q.mailStatus);
-  if (q.alertStatus) where.alertStatus = String(q.alertStatus);
+  if (q.payStatus) {
+    where.payStatus = String(q.payStatus);
+  }
+  if (q.issueStatus) {
+    where.issueStatus = String(q.issueStatus);
+  }
+  if (q.mailStatus) {
+    where.mailStatus = String(q.mailStatus);
+  }
+  if (q.alertStatus) {
+    where.alertStatus = String(q.alertStatus);
+  }
   if (q.dateFrom || q.dateTo) {
     where.createdAt = {};
-    if (q.dateFrom) where.createdAt.gte = new Date(`${q.dateFrom}T00:00:00.000Z`);
-    if (q.dateTo) where.createdAt.lte = new Date(`${q.dateTo}T23:59:59.999Z`);
+    if (q.dateFrom) {
+      where.createdAt.gte = new Date(`${q.dateFrom}T00:00:00.000Z`);
+    }
+    if (q.dateTo) {
+      where.createdAt.lte = new Date(`${q.dateTo}T23:59:59.999Z`);
+    }
   }
   const keyword = String(q.keyword || '').trim();
   if (keyword) {
@@ -256,7 +302,13 @@ async function list(ctx) {
     prisma.softwareSelfOrderV1.count({ where }),
     prisma.softwareSelfOrderV1.findMany({ where, orderBy: { createdAt: 'desc' }, skip, take })
   ]);
-  pagedSuccess(ctx, rows.map(r => adminView(r, false)), total, page, pageSize);
+  pagedSuccess(
+    ctx,
+    rows.map(r => adminView(r, false)),
+    total,
+    page,
+    pageSize
+  );
 }
 
 /** GET /v1/self-orders/:id —— 后台详情（含注册码明文） */
@@ -273,15 +325,18 @@ async function logs(ctx) {
     orderBy: { createdAt: 'desc' },
     take: 200
   });
-  success(ctx, rows.map(l => ({
-    id: l.id,
-    node: l.node,
-    level: l.level,
-    message: l.message || '',
-    operator: l.operator || '',
-    detail: l.detailJson ? safeJson(l.detailJson) : null,
-    createdAt: l.createdAt
-  })));
+  success(
+    ctx,
+    rows.map(l => ({
+      id: l.id,
+      node: l.node,
+      level: l.level,
+      message: l.message || '',
+      operator: l.operator || '',
+      detail: l.detailJson ? safeJson(l.detailJson) : null,
+      createdAt: l.createdAt
+    }))
+  );
 }
 
 function safeJson(text) {
@@ -307,7 +362,9 @@ async function confirmPaid(ctx) {
 /** POST /v1/self-orders/:id/retry —— 清空重试时间后立即重跑发码/发信 */
 async function retry(ctx) {
   const row = await findOrderById(ctx.params.id);
-  if (row.payStatus !== 'paid') throw new BusinessError('UNPROCESSABLE', '订单未支付，无法发码');
+  if (row.payStatus !== 'paid') {
+    throw new BusinessError('UNPROCESSABLE', '订单未支付，无法发码');
+  }
   await prisma.softwareSelfOrderV1.update({ where: { id: row.id }, data: { nextRetryAt: null } });
   const username = (ctx.state.user && ctx.state.user.username) || 'admin';
   await service.writeOrderLog(row, 'retry', 'info', '后台手动触发重试', null, username);
@@ -330,7 +387,9 @@ async function ackAlert(ctx) {
 /** POST /v1/self-orders/:id/close —— 关闭订单（未支付） */
 async function close(ctx) {
   const row = await findOrderById(ctx.params.id);
-  if (row.payStatus === 'paid') throw new BusinessError('UNPROCESSABLE', '已支付订单不能关闭');
+  if (row.payStatus === 'paid') {
+    throw new BusinessError('UNPROCESSABLE', '已支付订单不能关闭');
+  }
   const username = (ctx.state.user && ctx.state.user.username) || 'admin';
   if (row.payChannel === 'wechat_native' && row.payQrContent && wxpay.isPayEnabled()) {
     try {

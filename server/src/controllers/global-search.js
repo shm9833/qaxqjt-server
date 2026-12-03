@@ -83,7 +83,16 @@ const ENTITIES = [
     ],
     title: r => r.name,
     subtitle: r => [r.staffNo, r.primaryRole, r.rankGrade, r.status].filter(Boolean).join(' · '),
-    select: { id: true, name: true, staffNo: true, phone: true, primaryRole: true, rankGrade: true, status: true, updatedAt: true },
+    select: {
+      id: true,
+      name: true,
+      staffNo: true,
+      phone: true,
+      primaryRole: true,
+      rankGrade: true,
+      status: true,
+      updatedAt: true
+    },
     orderBy: { updatedAt: 'desc' }
   },
   {
@@ -100,7 +109,16 @@ const ENTITIES = [
     ],
     title: r => r.orderNo,
     subtitle: r => [r.customerName, r.organization, r.status].filter(Boolean).join(' · '),
-    select: { id: true, orderNo: true, customerName: true, organization: true, phone: true, contractNo: true, status: true, orderDate: true },
+    select: {
+      id: true,
+      orderNo: true,
+      customerName: true,
+      organization: true,
+      phone: true,
+      contractNo: true,
+      status: true,
+      orderDate: true
+    },
     orderBy: { orderDate: 'desc' }
   },
   {
@@ -141,7 +159,16 @@ const ENTITIES = [
     ],
     title: r => r.customerName,
     subtitle: r => [r.organization, r.phone, r.level, r.status].filter(Boolean).join(' · '),
-    select: { id: true, customerName: true, organization: true, phone: true, contactPerson: true, level: true, status: true, updatedAt: true },
+    select: {
+      id: true,
+      customerName: true,
+      organization: true,
+      phone: true,
+      contactPerson: true,
+      level: true,
+      status: true,
+      updatedAt: true
+    },
     orderBy: { updatedAt: 'desc' }
   },
   {
@@ -157,7 +184,15 @@ const ENTITIES = [
     ],
     title: r => r.appointmentNo,
     subtitle: r => [r.customerName, r.organization, r.status].filter(Boolean).join(' · '),
-    select: { id: true, appointmentNo: true, customerName: true, phone: true, organization: true, status: true, preferredStartDate: true },
+    select: {
+      id: true,
+      appointmentNo: true,
+      customerName: true,
+      phone: true,
+      organization: true,
+      status: true,
+      preferredStartDate: true
+    },
     orderBy: { createdAt: 'desc' }
   },
   {
@@ -173,7 +208,16 @@ const ENTITIES = [
     ],
     title: r => r.title,
     subtitle: r => [r.type, r.publishStatus, r.authorName].filter(Boolean).join(' · '),
-    select: { id: true, title: true, subtitle: true, summary: true, authorName: true, type: true, publishStatus: true, updatedAt: true },
+    select: {
+      id: true,
+      title: true,
+      subtitle: true,
+      summary: true,
+      authorName: true,
+      type: true,
+      publishStatus: true,
+      updatedAt: true
+    },
     orderBy: { updatedAt: 'desc' }
   },
   {
@@ -189,7 +233,16 @@ const ENTITIES = [
     ],
     title: r => r.name,
     subtitle: r => [r.sku, r.category, '库存 ' + r.quantity, r.status].filter(Boolean).join(' · '),
-    select: { id: true, name: true, sku: true, category: true, location: true, quantity: true, status: true, updatedAt: true },
+    select: {
+      id: true,
+      name: true,
+      sku: true,
+      category: true,
+      location: true,
+      quantity: true,
+      status: true,
+      updatedAt: true
+    },
     orderBy: { updatedAt: 'desc' }
   },
   {
@@ -230,7 +283,15 @@ const ENTITIES = [
     ],
     title: r => r.voucherNo,
     subtitle: r => [dateStr(r.voucherDate), r.voucherType, r.status].filter(Boolean).join(' · '),
-    select: { id: true, voucherNo: true, summary: true, offsetAccount: true, voucherType: true, status: true, voucherDate: true },
+    select: {
+      id: true,
+      voucherNo: true,
+      summary: true,
+      offsetAccount: true,
+      voucherType: true,
+      status: true,
+      voucherDate: true
+    },
     orderBy: { voucherDate: 'desc' }
   },
   {
@@ -285,7 +346,16 @@ const ENTITIES = [
     ],
     title: r => r.title,
     subtitle: r => [r.eventNo, r.type, r.status].filter(Boolean).join(' · '),
-    select: { id: true, eventNo: true, title: true, subtitle: true, organizer: true, type: true, status: true, updatedAt: true },
+    select: {
+      id: true,
+      eventNo: true,
+      title: true,
+      subtitle: true,
+      organizer: true,
+      type: true,
+      status: true,
+      updatedAt: true
+    },
     orderBy: { updatedAt: 'desc' }
   },
   {
@@ -301,7 +371,15 @@ const ENTITIES = [
     ],
     title: r => r.orderNo,
     subtitle: r => [r.customerName, r.phone, r.status].filter(Boolean).join(' · '),
-    select: { id: true, orderNo: true, customerName: true, phone: true, transactionId: true, status: true, createdAt: true },
+    select: {
+      id: true,
+      orderNo: true,
+      customerName: true,
+      phone: true,
+      transactionId: true,
+      status: true,
+      createdAt: true
+    },
     orderBy: { createdAt: 'desc' }
   },
   {
@@ -317,7 +395,16 @@ const ENTITIES = [
     ],
     title: r => r.name,
     subtitle: r => [r.venueNo, r.address, r.status].filter(Boolean).join(' · '),
-    select: { id: true, venueNo: true, name: true, address: true, contactName: true, contactPhone: true, status: true, updatedAt: true },
+    select: {
+      id: true,
+      venueNo: true,
+      name: true,
+      address: true,
+      contactName: true,
+      contactPhone: true,
+      status: true,
+      updatedAt: true
+    },
     orderBy: { updatedAt: 'desc' }
   },
   {
@@ -474,7 +561,9 @@ function norm(v) {
 }
 
 function dateStr(v) {
-  if (!v) return '';
+  if (!v) {
+    return '';
+  }
   try {
     return new Date(v).toISOString().slice(0, 10);
   } catch (_e) {
@@ -507,8 +596,12 @@ function subsequence(text, q) {
   for (let qi = 0; qi < q.length; qi++) {
     const ch = q[qi];
     const found = text.indexOf(ch, ti);
-    if (found < 0) return null;
-    if (first < 0) first = found;
+    if (found < 0) {
+      return null;
+    }
+    if (first < 0) {
+      first = found;
+    }
     last = found;
     ti = found + 1;
   }
@@ -543,8 +636,12 @@ function buildMatcher(q, mode) {
           }
           return null;
         }
-        if (start < 0 || idx < start) start = idx;
-        if (idx + tokens[i].length > end) end = idx + tokens[i].length;
+        if (start < 0 || idx < start) {
+          start = idx;
+        }
+        if (idx + tokens[i].length > end) {
+          end = idx + tokens[i].length;
+        }
       }
       return start < 0 ? null : { start, len: end - start };
     };
@@ -562,9 +659,13 @@ function matchRow(entity, row, matcher) {
     const key = entity.fields[i][0];
     const label = entity.fields[i][1];
     const value = norm(row[key]);
-    if (!value) continue;
+    if (!value) {
+      continue;
+    }
     const m = matcher(value);
-    if (!m) continue;
+    if (!m) {
+      continue;
+    }
     const sn = snippetOf(value, m.start, m.len);
     const first = m.start === 0;
     matches.push({
@@ -573,9 +674,13 @@ function matchRow(entity, row, matcher) {
       snippet: sn.snippet,
       matchStart: sn.matchStart,
       matchLength: sn.matchLength,
-      score: (key === 'title' || key === 'customerName' || key === 'name' || key === 'staffName' ? 100 : 50) + (first ? 20 : 0)
+      score:
+        (key === 'title' || key === 'customerName' || key === 'name' || key === 'staffName' ? 100 : 50) +
+        (first ? 20 : 0)
     });
-    if (matches.length >= MAX_MATCHES_PER_ROW) break;
+    if (matches.length >= MAX_MATCHES_PER_ROW) {
+      break;
+    }
   }
   return matches;
 }
@@ -607,7 +712,9 @@ function keywordWhere(entity, q) {
     const f = entity.fields[i];
     // 第三元素为 'num' 的字段是 Decimal 列，只能用等值匹配（contains 对数值列会报错）
     if (f[2] === 'num') {
-      if (useNum) clauses.push({ [f[0]]: num });
+      if (useNum) {
+        clauses.push({ [f[0]]: num });
+      }
     } else {
       clauses.push({ [f[0]]: { contains: q } });
     }
@@ -617,7 +724,9 @@ function keywordWhere(entity, q) {
 
 async function searchEntity(entity, q, mode, limit) {
   const model = prisma[entity.delegate];
-  if (!model || typeof model.findMany !== 'function') return { items: [], scanned: 0, capped: false };
+  if (!model || typeof model.findMany !== 'function') {
+    return { items: [], scanned: 0, capped: false };
+  }
 
   let rows = [];
   let total = 0;
@@ -643,7 +752,9 @@ async function searchEntity(entity, q, mode, limit) {
   const items = [];
   for (let i = 0; i < rows.length && items.length < limit; i++) {
     const matches = matchRow(entity, rows[i], matcher);
-    if (!matches.length) continue;
+    if (!matches.length) {
+      continue;
+    }
     items.push(makeItem(entity, rows[i], matches));
   }
 
@@ -665,17 +776,26 @@ const search = async ctx => {
   const limit = Math.min(MAX_LIMIT, Math.max(1, Number(ctx.query.limit) || DEFAULT_LIMIT));
   const scopeRaw = String(ctx.query.scope || 'all');
 
-  if (!q) throw new BusinessError('VALIDATION_ERROR', '请输入搜索关键词');
-  if (q.length > 120) throw new BusinessError('VALIDATION_ERROR', '关键词长度不能超过 120 个字符');
+  if (!q) {
+    throw new BusinessError('VALIDATION_ERROR', '请输入搜索关键词');
+  }
+  if (q.length > 120) {
+    throw new BusinessError('VALIDATION_ERROR', '关键词长度不能超过 120 个字符');
+  }
 
   const role = ctx.state.user && ctx.state.user.role;
   const visible = ENTITIES.filter(e => !e.roles || e.roles.includes(role));
 
   let scoped = visible;
   if (scopeRaw !== 'all') {
-    const wanted = scopeRaw.split(',').map(s => s.trim()).filter(Boolean);
+    const wanted = scopeRaw
+      .split(',')
+      .map(s => s.trim())
+      .filter(Boolean);
     scoped = visible.filter(e => wanted.includes(e.type));
-    if (!scoped.length) throw new BusinessError('VALIDATION_ERROR', 'scope 未匹配到可检索模块');
+    if (!scoped.length) {
+      throw new BusinessError('VALIDATION_ERROR', 'scope 未匹配到可检索模块');
+    }
   }
 
   // 先编译正则，模式非法时尽早返回 400
@@ -695,7 +815,9 @@ const search = async ctx => {
       return;
     }
     scannedRows += r.value.scanned;
-    if (!r.value.items.length) return;
+    if (!r.value.items.length) {
+      return;
+    }
     totalMatches += r.value.total || r.value.items.length;
     groups.push({
       type: entity.type,

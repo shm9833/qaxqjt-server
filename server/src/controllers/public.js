@@ -13,9 +13,13 @@ const { BusinessError } = require('../middleware/error-handler');
 const plays = async ctx => {
   const where = { status: 'active' };
   const genre = (ctx.query.genre || '').trim();
-  if (genre) where.genre = genre;
+  if (genre) {
+    where.genre = genre;
+  }
   const kw = (ctx.query.keyword || '').trim();
-  if (kw) where.OR = [{ title: { contains: kw } }, { subtitle: { contains: kw } }, { author: { contains: kw } }];
+  if (kw) {
+    where.OR = [{ title: { contains: kw } }, { subtitle: { contains: kw } }, { author: { contains: kw } }];
+  }
   const take = Math.min(Number(ctx.query.pageSize) || 200, 200);
   const rows = await prisma.play.findMany({
     where,
@@ -54,9 +58,13 @@ const playCategories = async ctx => {
 const performers = async ctx => {
   const where = { status: 'active', reviewStatus: 'approved' };
   const primaryRole = (ctx.query.primaryRole || '').trim();
-  if (primaryRole) where.primaryRole = primaryRole;
+  if (primaryRole) {
+    where.primaryRole = primaryRole;
+  }
   const rankGrade = (ctx.query.rankGrade || '').trim();
-  if (rankGrade) where.rankGrade = rankGrade;
+  if (rankGrade) {
+    where.rankGrade = rankGrade;
+  }
   const take = Math.min(Number(ctx.query.pageSize) || 300, 300);
   const rows = await prisma.performersDbV1.findMany({
     where,
@@ -149,7 +157,10 @@ const schedules = async ctx => {
       playId: r.playId || '',
       playTitle: r.playTitle || '',
       date: dateStr,
-      dateEnd: end && end.getTime() !== d.getTime() ? end.getFullYear() + '-' + pad(end.getMonth() + 1) + '-' + pad(end.getDate()) : '',
+      dateEnd:
+        end && end.getTime() !== d.getTime()
+          ? end.getFullYear() + '-' + pad(end.getMonth() + 1) + '-' + pad(end.getDate())
+          : '',
       week: weeks[d.getDay()],
       time: r.performanceTime || '',
       venue: [r.venueDistrict, r.venueAddress].filter(Boolean).join(' · '),
@@ -189,7 +200,9 @@ const stats = async ctx => {
 const castSheets = async ctx => {
   const where = { status: { in: ['confirmed', 'locked'] }, deletedAt: null };
   const play = (ctx.query.play || ctx.query.playTitle || '').trim();
-  if (play) where.playTitle = { contains: play };
+  if (play) {
+    where.playTitle = { contains: play };
+  }
   const take = Math.min(Number(ctx.query.pageSize) || 20, 50);
   const rows = await prisma.castSheetsV1.findMany({
     where,
@@ -260,4 +273,13 @@ const castSheetDetail = async ctx => {
   });
 };
 
-module.exports = { plays, playCategories, performers, schedules, stats, castSheets, castSheetDetail, invalidateSchedulesCache };
+module.exports = {
+  plays,
+  playCategories,
+  performers,
+  schedules,
+  stats,
+  castSheets,
+  castSheetDetail,
+  invalidateSchedulesCache
+};

@@ -26,14 +26,20 @@ async function listVenues(ctx) {
 async function saveVenue(ctx) {
   const body = ctx.request.body || {};
   const row = await service.upsertVenue(body);
-  if (body.id) return success(ctx, row);
+  if (body.id) {
+    return success(ctx, row);
+  }
   return created(ctx, row);
 }
 
 async function listEvents(ctx) {
   const where = {};
-  if (ctx.query.type) where.type = ctx.query.type;
-  if (ctx.query.status) where.status = ctx.query.status;
+  if (ctx.query.type) {
+    where.type = ctx.query.type;
+  }
+  if (ctx.query.status) {
+    where.status = ctx.query.status;
+  }
   const rows = await prisma.ticketEventV1.findMany({ where, orderBy: { createdAt: 'desc' }, take: 200 });
   const sessions = await prisma.ticketSessionV1.findMany({
     where: { eventId: { in: rows.map(r => r.id) } },
@@ -79,7 +85,9 @@ async function updateEvent(ctx) {
 
 async function listSessions(ctx) {
   const where = {};
-  if (ctx.query.eventId) where.eventId = ctx.query.eventId;
+  if (ctx.query.eventId) {
+    where.eventId = ctx.query.eventId;
+  }
   const rows = await prisma.ticketSessionV1.findMany({ where, orderBy: { startAt: 'desc' }, take: 200 });
   const types = await prisma.ticketTypeV1.findMany({ where: { sessionId: { in: rows.map(r => r.id) } } });
   success(
@@ -150,7 +158,9 @@ async function cancelOrder(ctx) {
 
 async function checkIn(ctx) {
   const body = ctx.request.body || {};
-  if (!body.qrPayload) throw new BusinessError('TICKET_QR_INVALID', '请扫描电子票二维码');
+  if (!body.qrPayload) {
+    throw new BusinessError('TICKET_QR_INVALID', '请扫描电子票二维码');
+  }
   const data = await service.checkIn(body.qrPayload, {
     operator: (ctx.state.user && (ctx.state.user.accountId || ctx.state.user.username)) || 'admin',
     gate: body.gate
@@ -165,7 +175,9 @@ async function checkIn(ctx) {
 
 async function checkInLogs(ctx) {
   const where = {};
-  if (ctx.query.sessionId) where.sessionId = ctx.query.sessionId;
+  if (ctx.query.sessionId) {
+    where.sessionId = ctx.query.sessionId;
+  }
   const rows = await prisma.ticketCheckInV1.findMany({ where, orderBy: { checkedAt: 'desc' }, take: 100 });
   success(ctx, rows);
 }

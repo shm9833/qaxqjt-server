@@ -23,31 +23,31 @@ const SCAN_LIMIT = 50;
 let timer = null;
 
 function _ts() {
-    return BigInt(nowMs());
+  return BigInt(nowMs());
 }
 
 function _vars(appt) {
-    return {
-        appointmentNo: appt.appointmentNo,
-        customerName: appt.customerName,
-        phone: appt.phone
-    };
+  return {
+    appointmentNo: appt.appointmentNo,
+    customerName: appt.customerName,
+    phone: appt.phone
+  };
 }
 
 async function _emit(code, userId, appt, dedupeKey) {
-    try {
-        await notify.emit({
-            code,
-            userType: 'admin',
-            userId,
-            vars: _vars(appt),
-            biz: { type: 'appointment', id: appt.id },
-            dedupeKey,
-            category: 'appointment'
-        });
-    } catch (err) {
-        logger.warn({ err: err.message, id: appt.id }, '[callback] 回访提醒发送失败（已忽略）');
-    }
+  try {
+    await notify.emit({
+      code,
+      userType: 'admin',
+      userId,
+      vars: _vars(appt),
+      biz: { type: 'appointment', id: appt.id },
+      dedupeKey,
+      category: 'appointment'
+    });
+  } catch (err) {
+    logger.warn({ err: err.message, id: appt.id }, '[callback] 回访提醒发送失败（已忽略）');
+  }
 }
 
 /**
@@ -55,67 +55,78 @@ async function _emit(code, userId, appt, dedupeKey) {
  * @returns {Promise<{dueSoon:number, overdue:number}>}
  */
 async function runOnce({ now = new Date() } = {}) {
-    const soon = new Date(now.getTime() + DUE_SOON_MS);
+  const soon = new Date(now.getTime() + DUE_SOON_MS);
 
-    // 1) 即将到期：仍在 pending，且到期时间落在 (now, now+5min]
-    const upcoming = await prisma.appointment.findMany({
-        where: {
-            callbackStatus: 'pending',
-            status: { in: ['pending', 'confirmed'] },
-            archivedAt: null,
-            callbackDueAt: { not: null, gt: now, lte: soon }
-        },
-        select: { id: true, appointmentNo: true, customerName: true, phone: true, callbackDueAt: true },
-        orderBy: { callbackDueAt: 'asc' },
-        take: SCAN_LIMIT
+  // 1) 即将到期：仍在 pending，且到期时间落在 (now, now+5min]
+  const upcoming = await prisma.appointment.findMany({
+    where: {
+      callbackStatus: 'pending',
+      status: { in: ['pending', 'confirmed'] },
+      archivedAt: null,
+      callbackDueAt: { not: null, gt: now, lte: soon }
+    },
+    select: { id: true, appointmentNo: true, customerName: true, phone: true, callbackDueAt: true },
+    orderBy: { callbackDueAt: 'asc' },
+    take: SCAN_LIMIT
+  });
+  for (const appt of upcoming) {
+    await _emit('appointment_callback_due', 'ops', appt, `appointment_callback_due:${appt.id}`);
+  }
+
+  // 2) 已超时：pending 且 callbackDueAt <= now → 置 overdue 并升级提醒
+  const overdue = await prisma.appointment.findMany({
+    where: {
+      callbackStatus: 'pending',
+      status: { in: ['pending', 'confirmed'] },
+      archivedAt: null,
+      callbackDueAt: { not: null, lte: now }
+    },
+    select: { id: true, appointmentNo: true, customerName: true, phone: true, callbackDueAt: true },
+    orderBy: { callbackDueAt: 'asc' },
+    take: SCAN_LIMIT
+  });
+  let marked = 0;
+  for (const appt of overdue) {
+    const r = await prisma.appointment.updateMany({
+      where: { id: appt.id, callbackStatus: 'pending' },
+      data: { callbackStatus: 'overdue', updatedAt: now, ts: _ts() }
     });
-    for (const appt of upcoming) {
-        await _emit('appointment_callback_due', 'ops', appt, `appointment_callback_due:${appt.id}`);
-    }
+    if (r.count !== 1) {
+      continue;
+    } // 已被他人回访，跳过
+    marked += 1;
+    await _emit('appointment_callback_overdue', 'ops', appt, `appointment_callback_overdue:${appt.id}`);
+    await _emit('appointment_callback_overdue', 'super_admin', appt, `appointment_callback_overdue:${appt.id}:sa`);
+  }
 
-    // 2) 已超时：pending 且 callbackDueAt <= now → 置 overdue 并升级提醒
-    const overdue = await prisma.appointment.findMany({
-        where: {
-            callbackStatus: 'pending',
-            status: { in: ['pending', 'confirmed'] },
-            archivedAt: null,
-            callbackDueAt: { not: null, lte: now }
-        },
-        select: { id: true, appointmentNo: true, customerName: true, phone: true, callbackDueAt: true },
-        orderBy: { callbackDueAt: 'asc' },
-        take: SCAN_LIMIT
-    });
-    let marked = 0;
-    for (const appt of overdue) {
-        const r = await prisma.appointment.updateMany({
-            where: { id: appt.id, callbackStatus: 'pending' },
-            data: { callbackStatus: 'overdue', updatedAt: now, ts: _ts() }
-        });
-        if (r.count !== 1) continue; // 已被他人回访，跳过
-        marked += 1;
-        await _emit('appointment_callback_overdue', 'ops', appt, `appointment_callback_overdue:${appt.id}`);
-        await _emit('appointment_callback_overdue', 'super_admin', appt, `appointment_callback_overdue:${appt.id}:sa`);
-    }
-
-    return { dueSoon: upcoming.length, overdue: marked };
+  return { dueSoon: upcoming.length, overdue: marked };
 }
 
 function startCallbackWorker(intervalMs = INTERVAL_MS) {
-    if (timer) return timer;
-    timer = setInterval(() => {
-        runOnce().catch(err => logger.warn({ err: err.message }, '[callback] 回访扫描任务异常'));
-    }, Math.max(30000, Number(intervalMs) || INTERVAL_MS));
-    if (timer.unref) timer.unref();
+  if (timer) {
     return timer;
+  }
+  timer = setInterval(
+    () => {
+      runOnce().catch(err => logger.warn({ err: err.message }, '[callback] 回访扫描任务异常'));
+    },
+    Math.max(30000, Number(intervalMs) || INTERVAL_MS)
+  );
+  if (timer.unref) {
+    timer.unref();
+  }
+  return timer;
 }
 
 function stopCallbackWorker() {
-    if (timer) clearInterval(timer);
-    timer = null;
+  if (timer) {
+    clearInterval(timer);
+  }
+  timer = null;
 }
 
 module.exports = {
-    runOnce,
-    startCallbackWorker,
-    stopCallbackWorker
+  runOnce,
+  startCallbackWorker,
+  stopCallbackWorker
 };

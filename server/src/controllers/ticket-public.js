@@ -14,11 +14,19 @@ const prisma = require('../utils/prisma');
 
 function rawBodyOf(ctx) {
   const req = ctx.request;
-  if (req.rawBody) return Buffer.isBuffer(req.rawBody) ? req.rawBody.toString('utf8') : String(req.rawBody);
+  if (req.rawBody) {
+    return Buffer.isBuffer(req.rawBody) ? req.rawBody.toString('utf8') : String(req.rawBody);
+  }
   const body = req.body;
-  if (Buffer.isBuffer(body)) return body.toString('utf8');
-  if (typeof body === 'string') return body;
-  if (body && typeof body === 'object') return JSON.stringify(body);
+  if (Buffer.isBuffer(body)) {
+    return body.toString('utf8');
+  }
+  if (typeof body === 'string') {
+    return body;
+  }
+  if (body && typeof body === 'object') {
+    return JSON.stringify(body);
+  }
   return '';
 }
 
@@ -47,9 +55,13 @@ async function holdSeats(ctx) {
 
 /** 当前请求的微信客户身份（来自客户态 token；公开路由也可能携带 token） */
 function customerOf(ctx) {
-  if (ctx.state.customer) return ctx.state.customer;
+  if (ctx.state.customer) {
+    return ctx.state.customer;
+  }
   const payload = ctx.state.jwtPayload;
-  if (payload && payload.role === 'customer') return { openid: payload.openid, id: payload.sub };
+  if (payload && payload.role === 'customer') {
+    return { openid: payload.openid, id: payload.sub };
+  }
   return null;
 }
 
@@ -75,9 +87,15 @@ async function createOrder(ctx) {
 /** 按 openid / 手机号校验是否命中已禁用的小程序用户，命中则拒绝 */
 async function assertNotDisabled({ openid, phone }) {
   const or = [];
-  if (openid) or.push({ openid: String(openid) });
-  if (phone) or.push({ phone: String(phone) });
-  if (!or.length) return;
+  if (openid) {
+    or.push({ openid: String(openid) });
+  }
+  if (phone) {
+    or.push({ phone: String(phone) });
+  }
+  if (!or.length) {
+    return;
+  }
   const hit = await prisma.ticketWxUserV1.findFirst({
     where: { OR: or, status: 'disabled' },
     select: { id: true }
@@ -118,10 +136,13 @@ async function myOrders(ctx) {
 
 async function orderDetail(ctx) {
   const customer = customerOf(ctx);
-  success(ctx, await service.getOrderDetail(ctx.params.orderNo, {
-    phone: ctx.query.phone,
-    openid: customer && customer.openid
-  }));
+  success(
+    ctx,
+    await service.getOrderDetail(ctx.params.orderNo, {
+      phone: ctx.query.phone,
+      openid: customer && customer.openid
+    })
+  );
 }
 
 async function cancelOrder(ctx) {
@@ -140,19 +161,24 @@ async function venueDetail(ctx) {
 
 async function wxSession(ctx) {
   const body = ctx.request.body || {};
-  if (!body.code) throw new BusinessError('TICKET_ORDER_STATUS', '缺少登录 code');
+  if (!body.code) {
+    throw new BusinessError('TICKET_ORDER_STATUS', '缺少登录 code');
+  }
   success(ctx, await wxpay.code2Session(body.code));
 }
 
 /** 小程序登录：code → 落库 + 签发客户态 token */
 async function wxLogin(ctx) {
   const body = ctx.request.body || {};
-  success(ctx, await wxAuth.login({
-    code: body.code,
-    nickname: body.nickname,
-    avatarUrl: body.avatarUrl,
-    platform: body.platform
-  }));
+  success(
+    ctx,
+    await wxAuth.login({
+      code: body.code,
+      nickname: body.nickname,
+      avatarUrl: body.avatarUrl,
+      platform: body.platform
+    })
+  );
 }
 
 /** 绑定手机号：code / encryptedData+iv / 手动输入 */
@@ -202,7 +228,9 @@ async function subscribeTemplates(ctx) {
 async function subscribeAuthorize(ctx) {
   const body = ctx.request.body || {};
   const customer = customerOf(ctx);
-  if (!customer || !customer.openid) throw new BusinessError('TICKET_ORDER_FORBIDDEN', '请先微信登录');
+  if (!customer || !customer.openid) {
+    throw new BusinessError('TICKET_ORDER_FORBIDDEN', '请先微信登录');
+  }
   success(
     ctx,
     await wxSubscribe.recordAuthorize({
@@ -218,7 +246,9 @@ async function subscribeAuthorize(ctx) {
 async function wxpayNotify(ctx) {
   const raw = rawBodyOf(ctx);
   try {
-    if (!wxpay.isPayEnabled()) throw new Error('WXPAY_NOT_ENABLED');
+    if (!wxpay.isPayEnabled()) {
+      throw new Error('WXPAY_NOT_ENABLED');
+    }
     await wxpay.verifyNotify(ctx.headers, raw);
     const info = wxpay.parseNotify(raw);
     if (info.tradeState === 'SUCCESS') {

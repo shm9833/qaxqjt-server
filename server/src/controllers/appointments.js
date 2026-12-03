@@ -32,15 +32,21 @@ const REJECT_CATEGORIES = ['档期冲突', '人数超限', '预算不符', '资�
 function _composeRejectReason(category, note) {
   const text = String(note === undefined || note === null ? '' : note).trim();
   const cat = REJECT_CATEGORIES.indexOf(String(category || '')) >= 0 ? String(category) : '';
-  if (cat) return text ? `${cat}：${text}` : cat;
-  if (!text) return '其他';
+  if (cat) {
+    return text ? `${cat}：${text}` : cat;
+  }
+  if (!text) {
+    return '其他';
+  }
   // 兼容历史文本：已带类别前缀的直接保留，其余统一归入「其他」
   const prefixed = REJECT_CATEGORIES.some(c => text === c || text.indexOf(`${c}：`) === 0);
   return prefixed ? text : `其他：${text}`;
 }
 
 const _checkFlow = (from, to) => {
-  if (from === to) return;
+  if (from === to) {
+    return;
+  }
   const allows = STATUS_FLOW[from] || [];
   if (!allows.includes(to)) {
     throw new BusinessError('UNPROCESSABLE', `非法状态流转：${from} → ${to}，允许：${allows.join('/') || '无'}`);
@@ -103,7 +109,10 @@ const _idemKeyOf = (ctx, body) => {
     (typeof ctx.get === 'function' ? ctx.get('Idempotency-Key') : '') ||
     '';
   // 仅保留安全字符，避免特殊字符影响幂等记录的包含匹配
-  return String(raw).trim().replace(/[^A-Za-z0-9_-]/g, '').slice(0, 64);
+  return String(raw)
+    .trim()
+    .replace(/[^A-Za-z0-9_-]/g, '')
+    .slice(0, 64);
 };
 
 /**
@@ -113,20 +122,26 @@ const _idemKeyOf = (ctx, body) => {
  */
 const _idemChains = new Map();
 const _withIdemLock = (key, fn) => {
-  if (!key) return fn();
+  if (!key) {
+    return fn();
+  }
   const prev = _idemChains.get(key) || Promise.resolve();
   const next = prev.catch(() => {}).then(fn);
   const guard = next.catch(() => {});
   _idemChains.set(key, guard);
   guard.then(() => {
-    if (_idemChains.get(key) === guard) _idemChains.delete(key);
+    if (_idemChains.get(key) === guard) {
+      _idemChains.delete(key);
+    }
   });
   return next;
 };
 
 /** 按幂等键查找已落库预约（重试请求直接复用首次结果） */
 const _findIdempotent = async key => {
-  if (!key) return null;
+  if (!key) {
+    return null;
+  }
   const record = await prisma.appointmentAudit.findFirst({
     where: {
       actionType: IDEMPOTENCY_ACTION,
@@ -134,7 +149,9 @@ const _findIdempotent = async key => {
     },
     orderBy: { actionTs: 'desc' }
   });
-  if (!record) return null;
+  if (!record) {
+    return null;
+  }
   return prisma.appointment.findUnique({
     where: { id: record.appointmentId },
     include: { plays: true, customer: true, order: true }
@@ -154,10 +171,7 @@ const _scheduleBrief = row =>
         status: row.status,
         capacity: row.ticketCapacity,
         booked: row.ticketBooked || 0,
-        remaining:
-          row.ticketCapacity == null
-            ? null
-            : Math.max(row.ticketCapacity - (row.ticketBooked || 0), 0)
+        remaining: row.ticketCapacity == null ? null : Math.max(row.ticketCapacity - (row.ticketBooked || 0), 0)
       }
     : null;
 
@@ -174,19 +188,31 @@ const list = async ctx => {
     ];
   }
   // 回访视图自带状态语义（待回访/超时/已回访），此时忽略预约状态筛选，避免两个状态维度互相遮蔽
-  if (ctx.query.status && !ctx.query.callbackStatus) where.status = ctx.query.status;
+  if (ctx.query.status && !ctx.query.callbackStatus) {
+    where.status = ctx.query.status;
+  }
   // 归档口径：作废数据默认不进默认视图，显式 ?includeArchived=1 才可见（用于运营追溯）
-  if (String(ctx.query.includeArchived || '') !== '1') where.archivedAt = null;
-  if (ctx.query.packageType) where.packageType = ctx.query.packageType;
-  if (ctx.query.source) where.source = ctx.query.source;
-  if (ctx.query.customerId) where.customerId = ctx.query.customerId;
+  if (String(ctx.query.includeArchived || '') !== '1') {
+    where.archivedAt = null;
+  }
+  if (ctx.query.packageType) {
+    where.packageType = ctx.query.packageType;
+  }
+  if (ctx.query.source) {
+    where.source = ctx.query.source;
+  }
+  if (ctx.query.customerId) {
+    where.customerId = ctx.query.customerId;
+  }
   // 回访筛选：pending=待回访 / overdue=已超时 / done=已回访
   // 仅统计启用回访机制的记录（历史预约 callbackDueAt 为空，不进入回访视图）
   if (ctx.query.callbackStatus) {
     where.callbackStatus = String(ctx.query.callbackStatus);
     where.callbackDueAt = { not: null };
   }
-  if (ctx.query.fromDate) where.preferredStartDate = { gte: new Date(ctx.query.fromDate) };
+  if (ctx.query.fromDate) {
+    where.preferredStartDate = { gte: new Date(ctx.query.fromDate) };
+  }
   if (ctx.query.toDate) {
     where.preferredStartDate = { ...(where.preferredStartDate || {}), lte: new Date(ctx.query.toDate) };
   }
@@ -235,7 +261,9 @@ const _reserveTickets = async (tx, scheduleId, count) => {
       where: { id: scheduleId },
       select: { status: true, ticketCapacity: true, ticketBooked: true }
     });
-    if (!s) throw new BusinessError('NOT_FOUND', '场次不存在或已下架');
+    if (!s) {
+      throw new BusinessError('NOT_FOUND', '场次不存在或已下架');
+    }
     if (!['scheduled', 'confirmed'].includes(s.status)) {
       throw new BusinessError('CAPACITY_EXCEEDED', '该场次已停止预约');
     }
@@ -250,7 +278,9 @@ const _reserveTickets = async (tx, scheduleId, count) => {
       where: { id: scheduleId, ticketBooked: booked },
       data: { ticketBooked: { increment: count } }
     });
-    if (r.count === 1) return;
+    if (r.count === 1) {
+      return;
+    }
   }
   throw new BusinessError('CAPACITY_EXCEEDED', '当前预约人数较多，请稍后重试');
 };
@@ -264,7 +294,9 @@ const create = async ctx => {
   const b = ctx.request.body || {};
   const isPublic = !ctx.state.user;
   const idemKey = _idemKeyOf(ctx, b);
-  if (!idemKey) return _createOnce(ctx, b, isPublic, '');
+  if (!idemKey) {
+    return _createOnce(ctx, b, isPublic, '');
+  }
   return _withIdemLock(idemKey, async () => {
     const existing = await _findIdempotent(idemKey);
     if (existing) {
@@ -335,7 +367,9 @@ const _createOnce = async (ctx, b, isPublic, idemKey) => {
   const createdAt = new Date();
   const callbackDueAt = new Date(createdAt.getTime() + SUBMIT_NOTICE.callbackMinutes * 60 * 1000);
   const appointment = await prisma.$transaction(async tx => {
-    if (scheduleId) await _reserveTickets(tx, scheduleId, ticketCount);
+    if (scheduleId) {
+      await _reserveTickets(tx, scheduleId, ticketCount);
+    }
     const appt = await tx.appointment.create({
       data: {
         id: b.id || idByCtx('appointment', 14, nanoid),
@@ -441,12 +475,13 @@ const _createOnce = async (ctx, b, isPublic, idemKey) => {
     try {
       const orderId = idByCtx('order', 12, nanoid);
       const orderNo = _genOrderNo();
-      const venueFull = [b.venueProvince, b.venueCity, b.venueDistrict, b.venueAddress]
-        .filter(Boolean)
-        .join('');
-      const amount = b.totalPerformanceFee != null
-        ? Number(b.totalPerformanceFee)
-        : (b.estimatedBudget != null ? Number(b.estimatedBudget) : 0);
+      const venueFull = [b.venueProvince, b.venueCity, b.venueDistrict, b.venueAddress].filter(Boolean).join('');
+      const amount =
+        b.totalPerformanceFee != null
+          ? Number(b.totalPerformanceFee)
+          : b.estimatedBudget != null
+            ? Number(b.estimatedBudget)
+            : 0;
       const order = await prisma.order.create({
         data: {
           id: orderId,
@@ -625,7 +660,9 @@ const detail = async ctx => {
       order: true
     }
   });
-  if (!r) throw new BusinessError('NOT_FOUND', '预约不存在');
+  if (!r) {
+    throw new BusinessError('NOT_FOUND', '预约不存在');
+  }
   return success(ctx, r);
 };
 
@@ -633,10 +670,14 @@ const update = async ctx => {
   const id = ctx.params.id;
   const b = ctx.request.body;
   const old = await prisma.appointment.findUnique({ where: { id } });
-  if (!old) throw new BusinessError('NOT_FOUND', '预约不存在');
+  if (!old) {
+    throw new BusinessError('NOT_FOUND', '预约不存在');
+  }
 
   // 状态流转校验
-  if (b.status && b.status !== old.status) _checkFlow(old.status, b.status);
+  if (b.status && b.status !== old.status) {
+    _checkFlow(old.status, b.status);
+  }
 
   const patch = {};
   [
@@ -663,13 +704,23 @@ const update = async ctx => {
     'sourceChannel',
     'convertedOrderId'
   ].forEach(k => {
-    if (b[k] !== undefined) patch[k] = b[k];
+    if (b[k] !== undefined) {
+      patch[k] = b[k];
+    }
   });
-  if (patch.preferredStartDate) patch.preferredStartDate = new Date(patch.preferredStartDate);
-  if (patch.preferredEndDate) patch.preferredEndDate = new Date(patch.preferredEndDate);
-  if (patch.performanceCount) patch.performanceCount = Number(patch.performanceCount);
+  if (patch.preferredStartDate) {
+    patch.preferredStartDate = new Date(patch.preferredStartDate);
+  }
+  if (patch.preferredEndDate) {
+    patch.preferredEndDate = new Date(patch.preferredEndDate);
+  }
+  if (patch.performanceCount) {
+    patch.performanceCount = Number(patch.performanceCount);
+  }
   ['estimatedBudget', 'totalPerformanceFee', 'depositAmount'].forEach(k => {
-    if (patch[k] != null) patch[k] = Number(patch[k]);
+    if (patch[k] != null) {
+      patch[k] = Number(patch[k]);
+    }
   });
 
   // 转订单：自动写转换时间
@@ -748,7 +799,9 @@ const update = async ctx => {
 const remove = async ctx => {
   const id = ctx.params.id;
   const old = await prisma.appointment.findUnique({ where: { id } });
-  if (!old) throw new BusinessError('NOT_FOUND', '预约不存在');
+  if (!old) {
+    throw new BusinessError('NOT_FOUND', '预约不存在');
+  }
   if (old.status === 'converted') {
     throw new BusinessError('CONFLICT', '已转订单的预约不允许删除');
   }
@@ -758,13 +811,13 @@ const remove = async ctx => {
   //   · 订单已推进（confirmed/paid 等）或存在收/退款流水 → 阻止删除，保护财务数据
   const linkedOrder = old.convertedOrderId
     ? await prisma.order.findUnique({
-      where: { id: old.convertedOrderId },
-      include: { payments: true, refunds: true }
-    })
+        where: { id: old.convertedOrderId },
+        include: { payments: true, refunds: true }
+      })
     : await prisma.order.findUnique({
-      where: { appointmentId: id },
-      include: { payments: true, refunds: true }
-    });
+        where: { appointmentId: id },
+        include: { payments: true, refunds: true }
+      });
   if (linkedOrder) {
     const hasMoneyFlow = linkedOrder.payments.length > 0 || linkedOrder.refunds.length > 0;
     if (linkedOrder.status !== 'draft' || hasMoneyFlow) {
@@ -804,10 +857,14 @@ const VOID_STATUSES = ['cancelled', 'canceled', 'rejected'];
  * 幂等：仅当「旧状态是否作废」与「新状态是否作废」不一致时才动票池，重复调用不会多扣/多还。
  */
 const _syncQuota = async (tx, appt, toStatus) => {
-  if (!appt.scheduleId) return;
+  if (!appt.scheduleId) {
+    return;
+  }
   const wasVoid = VOID_STATUSES.includes(appt.status);
   const willVoid = VOID_STATUSES.includes(toStatus);
-  if (wasVoid === willVoid) return;
+  if (wasVoid === willVoid) {
+    return;
+  }
   const count = appt.ticketCount || 1;
   if (willVoid) {
     await tx.scheduleV2.updateMany({
@@ -820,7 +877,9 @@ const _syncQuota = async (tx, appt, toStatus) => {
       where: { id: appt.scheduleId },
       select: { status: true, ticketCapacity: true, ticketBooked: true }
     });
-    if (!schedule || schedule.status === 'cancelled') return;
+    if (!schedule || schedule.status === 'cancelled') {
+      return;
+    }
     const capacity = Number(schedule.ticketCapacity || 0);
     const booked = Number(schedule.ticketBooked || 0);
     if (capacity > 0 && booked + count > capacity) {
@@ -848,10 +907,18 @@ const _cancelLinkedDraftOrder = async (tx, appointmentId, reason) => {
       refunds: { select: { id: true }, take: 1 }
     }
   });
-  if (!linkedOrder) return false;
-  if (linkedOrder.status !== 'draft') return false;
-  if (Number(linkedOrder.paidAmount || 0) !== 0) return false;
-  if (linkedOrder.payments.length || linkedOrder.refunds.length) return false;
+  if (!linkedOrder) {
+    return false;
+  }
+  if (linkedOrder.status !== 'draft') {
+    return false;
+  }
+  if (Number(linkedOrder.paidAmount || 0) !== 0) {
+    return false;
+  }
+  if (linkedOrder.payments.length || linkedOrder.refunds.length) {
+    return false;
+  }
   await tx.order.update({
     where: { id: linkedOrder.id },
     data: {
@@ -871,24 +938,38 @@ const _cancelLinkedDraftOrder = async (tx, appointmentId, reason) => {
 const transition = async ctx => {
   const id = ctx.params.id;
   const { to, reason, rejectCategory } = ctx.request.body;
-  if (!to) throw new BusinessError('VALIDATION_ERROR', 'to 必填');
+  if (!to) {
+    throw new BusinessError('VALIDATION_ERROR', 'to 必填');
+  }
   const old = await prisma.appointment.findUnique({ where: { id } });
-  if (!old) throw new BusinessError('NOT_FOUND', '预约不存在');
+  if (!old) {
+    throw new BusinessError('NOT_FOUND', '预约不存在');
+  }
   // 幂等：重复提交同一目标状态直接返回当前记录，不重复写审计
-  if (old.status === to) return success(ctx, old);
+  if (old.status === to) {
+    return success(ctx, old);
+  }
   _checkFlow(old.status, to);
 
   // 状态、票池、关联草稿订单、审计在同一事务内完成：任一失败整体回滚，
   // 避免出现「提示取消成功但名额没归还 / 草稿订单仍在待处理」的中间态
   const row = await prisma.$transaction(async tx => {
     const fresh = await tx.appointment.findUnique({ where: { id } });
-    if (!fresh) throw new BusinessError('NOT_FOUND', '预约不存在');
-    if (fresh.status === to) return fresh;
+    if (!fresh) {
+      throw new BusinessError('NOT_FOUND', '预约不存在');
+    }
+    if (fresh.status === to) {
+      return fresh;
+    }
     _checkFlow(fresh.status, to);
 
     const patch = { status: to, updatedAt: new Date(), ts: BigInt(nowMs()) };
-    if (to === 'converted') patch.conversionToOrderDate = new Date();
-    if (to === 'rejected') patch.rejectReason = _composeRejectReason(rejectCategory, reason || fresh.rejectReason);
+    if (to === 'converted') {
+      patch.conversionToOrderDate = new Date();
+    }
+    if (to === 'rejected') {
+      patch.rejectReason = _composeRejectReason(rejectCategory, reason || fresh.rejectReason);
+    }
     const updated = await tx.appointment.update({ where: { id }, data: patch });
 
     await _syncQuota(tx, fresh, to);
@@ -916,7 +997,13 @@ const transition = async ctx => {
     return updated;
   });
 
-  await audit({ ctx, module: 'booking', action: 'APPOINTMENT_TRANSITION', targetId: id, detail: { from: old.status, to } });
+  await audit({
+    ctx,
+    module: 'booking',
+    action: 'APPOINTMENT_TRANSITION',
+    targetId: id,
+    detail: { from: old.status, to }
+  });
   realtime.bumpMany(['booking', 'schedule'], { action: 'appointment_transition', id, status: to });
   await _notifyStatusChange(old, to, reason);
   return success(ctx, row);
@@ -930,11 +1017,15 @@ const _notifyStatusChange = async (appt, to, reason) => {
     cancelled: 'appointment_cancelled'
   };
   const code = codeMap[to];
-  if (!code || !appt) return;
+  if (!code || !appt) {
+    return;
+  }
   try {
     // 小程序消息按微信用户 id 落库；无对应小程序用户时回退 CRM 客户 id
     const userId = (await notify.resolveCustomerUserId(appt.phone)) || appt.customerId;
-    if (!userId) return;
+    if (!userId) {
+      return;
+    }
     await notify.emit({
       code,
       userType: 'customer',
@@ -995,9 +1086,15 @@ const setPlays = async ctx => {
 
 function _guessPackage(b) {
   const cnt = Number(b.performanceCount) || 1;
-  if (b.sourceChannel === 'school' || /校园|学校|学院/.test(b.organization || '')) return 'campus_tour';
-  if (cnt === 1) return 'cultural_tourism';
-  if (cnt >= 3) return 'temple_fair';
+  if (b.sourceChannel === 'school' || /校园|学校|学院/.test(b.organization || '')) {
+    return 'campus_tour';
+  }
+  if (cnt === 1) {
+    return 'cultural_tourism';
+  }
+  if (cnt >= 3) {
+    return 'temple_fair';
+  }
   return 'custom';
 }
 
@@ -1061,13 +1158,19 @@ const publicMine = async ctx => {
 const publicDetail = async ctx => {
   const no = String(ctx.params.no || '').trim();
   const phone = String(ctx.query.phone || '').trim();
-  if (!phone) throw new BusinessError('VALIDATION_ERROR', 'phone 必填');
+  if (!phone) {
+    throw new BusinessError('VALIDATION_ERROR', 'phone 必填');
+  }
   const row = await prisma.appointment.findFirst({
     where: { appointmentNo: no },
     include: { plays: true }
   });
-  if (!row) throw new BusinessError('NOT_FOUND', '预约不存在');
-  if (row.phone !== phone) throw new BusinessError('FORBIDDEN', '手机号与预约信息不匹配');
+  if (!row) {
+    throw new BusinessError('NOT_FOUND', '预约不存在');
+  }
+  if (row.phone !== phone) {
+    throw new BusinessError('FORBIDDEN', '手机号与预约信息不匹配');
+  }
 
   const [schedule, timeline] = await Promise.all([
     row.scheduleId
@@ -1125,8 +1228,12 @@ const publicCancel = async ctx => {
     where: { appointmentNo: no },
     select: { id: true, phone: true, status: true, scheduleId: true, ticketCount: true, customerId: true }
   });
-  if (!row) throw new BusinessError('NOT_FOUND', '预约不存在');
-  if (row.phone !== phone) throw new BusinessError('FORBIDDEN', '手机号与预约信息不匹配');
+  if (!row) {
+    throw new BusinessError('NOT_FOUND', '预约不存在');
+  }
+  if (row.phone !== phone) {
+    throw new BusinessError('FORBIDDEN', '手机号与预约信息不匹配');
+  }
   if (!['pending', 'confirmed', 'cancelled'].includes(row.status)) {
     throw new BusinessError('UNPROCESSABLE', `当前状态（${row.status}）不可取消`);
   }
@@ -1215,8 +1322,12 @@ const publicCancel = async ctx => {
  */
 const _applyApprovalApprove = async (tx, { bizId, actor }) => {
   const fresh = await tx.appointment.findUnique({ where: { id: bizId } });
-  if (!fresh) throw new BusinessError('NOT_FOUND', '预约不存在');
-  if (fresh.status === 'confirmed') return fresh; // 幂等：已确认直接返回
+  if (!fresh) {
+    throw new BusinessError('NOT_FOUND', '预约不存在');
+  }
+  if (fresh.status === 'confirmed') {
+    return fresh;
+  } // 幂等：已确认直接返回
   _checkFlow(fresh.status, 'confirmed');
   const updated = await tx.appointment.update({
     where: { id: bizId },
@@ -1284,9 +1395,13 @@ const submitCallback = async ctx => {
   const id = ctx.params.id;
   const b = ctx.request.body || {};
   const appt = await prisma.appointment.findUnique({ where: { id } });
-  if (!appt) throw new BusinessError('NOT_FOUND', '预约不存在');
+  if (!appt) {
+    throw new BusinessError('NOT_FOUND', '预约不存在');
+  }
   const result = String(b.result || '').trim();
-  if (!result) throw new BusinessError('VALIDATION_ERROR', 'result 必填（已确认/改期/取消/无法联系）');
+  if (!result) {
+    throw new BusinessError('VALIDATION_ERROR', 'result 必填（已确认/改期/取消/无法联系）');
+  }
 
   const now = new Date();
   const operatorId = ctx.state.user?.sub || null;
@@ -1327,7 +1442,13 @@ const submitCallback = async ctx => {
     module: 'booking',
     action: 'APPOINTMENT_CALLBACK',
     targetId: id,
-    detail: { result, play: b.confirmedPlay || null, date: b.confirmedDate || null, session: b.confirmedSession || null, venue: b.confirmedVenue || null }
+    detail: {
+      result,
+      play: b.confirmedPlay || null,
+      date: b.confirmedDate || null,
+      session: b.confirmedSession || null,
+      venue: b.confirmedVenue || null
+    }
   });
   realtime.bump('booking', { action: 'appointment_callback', id });
   return created(ctx, record);
@@ -1337,7 +1458,9 @@ const submitCallback = async ctx => {
 const remindCallback = async ctx => {
   const id = ctx.params.id;
   const appt = await prisma.appointment.findUnique({ where: { id } });
-  if (!appt) throw new BusinessError('NOT_FOUND', '预约不存在');
+  if (!appt) {
+    throw new BusinessError('NOT_FOUND', '预约不存在');
+  }
   if (appt.callbackStatus === 'done') {
     throw new BusinessError('UNPROCESSABLE', '该预约已完成回访，无需催办');
   }

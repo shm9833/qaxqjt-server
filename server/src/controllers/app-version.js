@@ -57,7 +57,9 @@ const MAX_CHANGELOG_LENGTH = 200;
 const MAX_BACKUPS = 10;
 
 function normalizePlatform(raw) {
-  if (raw === undefined || raw === null || String(raw).trim() === '') return 'desktop';
+  if (raw === undefined || raw === null || String(raw).trim() === '') {
+    return 'desktop';
+  }
   return String(raw).trim().toLowerCase();
 }
 
@@ -72,7 +74,9 @@ function loadVersions() {
 
 function pickVersion(all, platform) {
   const entry = all[platform];
-  if (!entry || typeof entry !== 'object') return { ...DEFAULT_VERSION, changelog: [] };
+  if (!entry || typeof entry !== 'object') {
+    return { ...DEFAULT_VERSION, changelog: [] };
+  }
   return {
     ...DEFAULT_VERSION,
     ...entry,
@@ -121,21 +125,35 @@ async function adminGet(ctx) {
 
 /** 标准 x.y.z 数值比较：a>b 返回 1，a<b 返回 -1，相等/非法返回 0 */
 function compareVersion(a, b) {
-  const left = String(a || '').trim().match(/^v?(\d+)\.(\d+)\.(\d+)$/i);
-  const right = String(b || '').trim().match(/^v?(\d+)\.(\d+)\.(\d+)$/i);
-  if (!left || !right) return 0;
+  const left = String(a || '')
+    .trim()
+    .match(/^v?(\d+)\.(\d+)\.(\d+)$/i);
+  const right = String(b || '')
+    .trim()
+    .match(/^v?(\d+)\.(\d+)\.(\d+)$/i);
+  if (!left || !right) {
+    return 0;
+  }
   for (let i = 1; i <= 3; i += 1) {
     const l = Number(left[i]);
     const r = Number(right[i]);
-    if (l > r) return 1;
-    if (l < r) return -1;
+    if (l > r) {
+      return 1;
+    }
+    if (l < r) {
+      return -1;
+    }
   }
   return 0;
 }
 
 function normalizeChangelog(raw) {
-  if (raw === undefined || raw === null) return [];
-  if (typeof raw === 'string') raw = raw.split(/\r?\n/);
+  if (raw === undefined || raw === null) {
+    return [];
+  }
+  if (typeof raw === 'string') {
+    raw = raw.split(/\r?\n/);
+  }
   if (!Array.isArray(raw)) {
     throw new BusinessError('VALIDATION_ERROR', 'changelog 必须是字符串数组或按行分隔的文本');
   }
@@ -214,7 +232,9 @@ function normalizeEntry(raw, current, platform) {
 
 /** 备份当前配置文件，并只保留最近 MAX_BACKUPS 份，避免长期累积 */
 function backupCurrent(tag) {
-  if (!fs.existsSync(CONFIG_PATH)) return;
+  if (!fs.existsSync(CONFIG_PATH)) {
+    return;
+  }
   fs.copyFileSync(CONFIG_PATH, `${CONFIG_PATH}.bak-${tag}`);
   try {
     const backups = fs
@@ -222,7 +242,9 @@ function backupCurrent(tag) {
       .filter(name => name.startsWith('app-versions.json.bak-'))
       .sort();
     backups.slice(0, Math.max(0, backups.length - MAX_BACKUPS)).forEach(name => {
-      try { fs.unlinkSync(path.join(CONFIG_DIR, name)); } catch (_) {}
+      try {
+        fs.unlinkSync(path.join(CONFIG_DIR, name));
+      } catch (_) {}
     });
   } catch (_) {
     // 清理失败不影响本次保存
@@ -234,7 +256,10 @@ function writeVersions(next) {
   const json = `${JSON.stringify(next, null, 2)}\n`;
   const tmp = `${CONFIG_PATH}.tmp-${process.pid}`;
   fs.writeFileSync(tmp, json, 'utf8');
-  const tag = new Date().toISOString().replace(/[-:T.Z]/g, '').slice(0, 14);
+  const tag = new Date()
+    .toISOString()
+    .replace(/[-:T.Z]/g, '')
+    .slice(0, 14);
   backupCurrent(tag);
   fs.renameSync(tmp, CONFIG_PATH);
 }
@@ -247,7 +272,9 @@ async function adminSave(ctx) {
     throw new BusinessError('VALIDATION_ERROR', '请求体必须是 { versions: { 平台: 配置 } } 结构');
   }
   const platforms = Object.keys(input);
-  if (!platforms.length) throw new BusinessError('VALIDATION_ERROR', '没有需要保存的平台配置');
+  if (!platforms.length) {
+    throw new BusinessError('VALIDATION_ERROR', '没有需要保存的平台配置');
+  }
   const unsupported = platforms.filter(platform => !SUPPORTED_PLATFORMS.includes(platform));
   if (unsupported.length) {
     throw new BusinessError(
@@ -278,7 +305,9 @@ async function adminSave(ctx) {
 
   writeVersions(next);
   // 配置域版本号前进：后台/小程序轮询或 WS 收到后立即重新拉取版本配置
-  try { realtime.bump('config', { action: 'app_version_update', platforms: changes.map(c => c.platform) }); } catch (_) {}
+  try {
+    realtime.bump('config', { action: 'app_version_update', platforms: changes.map(c => c.platform) });
+  } catch (_) {}
   try {
     await audit({
       ctx,
@@ -336,7 +365,9 @@ function listBackups() {
         if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
           versions = {};
           SUPPORTED_PLATFORMS.forEach(p => {
-            if (parsed[p] && typeof parsed[p] === 'object') versions[p] = String(parsed[p].latestVersion || '');
+            if (parsed[p] && typeof parsed[p] === 'object') {
+              versions[p] = String(parsed[p].latestVersion || '');
+            }
           });
         }
       } catch (_) {}
@@ -358,13 +389,17 @@ async function adminBackups(ctx) {
 async function adminRollback(ctx) {
   const body = ctx.request.body || {};
   const name = String(body.backup || '').trim();
-  if (!name) throw new BusinessError('VALIDATION_ERROR', '缺少 backup 参数（备份文件名）');
+  if (!name) {
+    throw new BusinessError('VALIDATION_ERROR', '缺少 backup 参数（备份文件名）');
+  }
   // 仅允许本目录下的备份文件，防路径穿越
   if (path.basename(name) !== name || !name.startsWith(BACKUP_PREFIX)) {
     throw new BusinessError('VALIDATION_ERROR', '非法的备份文件名');
   }
   const full = path.join(CONFIG_DIR, name);
-  if (!fs.existsSync(full)) throw new BusinessError('NOT_FOUND', '备份不存在：' + name);
+  if (!fs.existsSync(full)) {
+    throw new BusinessError('NOT_FOUND', '备份不存在：' + name);
+  }
 
   let parsed;
   try {
@@ -377,7 +412,9 @@ async function adminRollback(ctx) {
   }
 
   writeVersions(parsed); // 原子写，并自动备份回滚前状态
-  try { realtime.bump('config', { action: 'app_version_rollback', backup: name }); } catch (_) {}
+  try {
+    realtime.bump('config', { action: 'app_version_rollback', backup: name });
+  } catch (_) {}
   try {
     await audit({
       ctx,

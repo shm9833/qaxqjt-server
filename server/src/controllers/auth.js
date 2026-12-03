@@ -78,7 +78,10 @@ const login = async ctx => {
   }
 
   // 2. 找账号
-  const acc = await prisma.accountsV2.findUnique({ where: { username }, include: { userRoles: { include: { role: true } } } });
+  const acc = await prisma.accountsV2.findUnique({
+    where: { username },
+    include: { userRoles: { include: { role: true } } }
+  });
   if (!acc || acc.status !== 'active') {
     await _recordAttempt({ username, ip, success: false, reason: 'USER_NOT_FOUND' });
     await audit({ ctx, module: 'auth', action: 'LOGIN_FAIL_USER', targetId: username, detail: { ip } });
@@ -158,7 +161,9 @@ const login = async ctx => {
 // ========== 刷新 ==========
 const refresh = async ctx => {
   const { refreshToken } = ctx.request.body;
-  if (!refreshToken) throw new BusinessError('VALIDATION_ERROR', 'refreshToken 必填');
+  if (!refreshToken) {
+    throw new BusinessError('VALIDATION_ERROR', 'refreshToken 必填');
+  }
   let p;
   try {
     p = verifyRefresh(refreshToken);
@@ -166,7 +171,9 @@ const refresh = async ctx => {
     throw new BusinessError('UNAUTHORIZED', 'refresh_token 已失效，请重新登录');
   }
   const acc = await prisma.accountsV2.findUnique({ where: { id: p.sub } });
-  if (!acc || acc.status !== 'active') throw new BusinessError('UNAUTHORIZED', '账号已停用');
+  if (!acc || acc.status !== 'active') {
+    throw new BusinessError('UNAUTHORIZED', '账号已停用');
+  }
   // 服务端会话白名单：登出/改密/封禁后 admin_sessions 行已删除，旧 refresh token 立即失效
   const session = await prisma.adminSession.findUnique({ where: { tokenHash: refreshToken.slice(-16) } });
   if (!session || session.accountId !== acc.id || session.expiresAt < new Date()) {
@@ -194,7 +201,9 @@ const logout = async ctx => {
 // ========== 我 ==========
 const me = async ctx => {
   const u = ctx.state.user;
-  if (!u) throw new BusinessError('UNAUTHORIZED', '请先登录');
+  if (!u) {
+    throw new BusinessError('UNAUTHORIZED', '请先登录');
+  }
   // 兼容不同版本 Prisma schema：新版 RolePermission 关联为小写 permission，
   // 旧版生产 schema 为大写 Permission；若权限关联完全缺失则降级为仅角色查询
   let acc = null;
@@ -207,7 +216,9 @@ const me = async ctx => {
     try {
       acc = await prisma.accountsV2.findUnique({
         where: { id: u.sub },
-        include: { userRoles: { include: { role: { include: { rolePermissions: { include: { Permission: true } } } } } } }
+        include: {
+          userRoles: { include: { role: { include: { rolePermissions: { include: { Permission: true } } } } } }
+        }
       });
     } catch (e2) {
       acc = await prisma.accountsV2.findUnique({
@@ -216,15 +227,19 @@ const me = async ctx => {
       });
     }
   }
-  if (!acc) throw new BusinessError('NOT_FOUND', '账号不存在');
+  if (!acc) {
+    throw new BusinessError('NOT_FOUND', '账号不存在');
+  }
   const roles = (acc.userRoles || []).map(ur => ({
     id: ur.role.id,
     name: ur.role.name,
     level: ur.role.level,
-    perms: (ur.role.rolePermissions || []).map(rp => {
-      const p = rp.permission || rp.Permission;
-      return p && p.code;
-    }).filter(Boolean)
+    perms: (ur.role.rolePermissions || [])
+      .map(rp => {
+        const p = rp.permission || rp.Permission;
+        return p && p.code;
+      })
+      .filter(Boolean)
   }));
   const perms = Array.from(new Set(roles.flatMap(r => r.perms)));
   return success(ctx, {
@@ -250,7 +265,9 @@ const qrStore = new Map(); // token -> { status, accountId, accessToken, refresh
 function _cleanQrStore() {
   const now = Date.now();
   for (const [k, v] of qrStore) {
-    if (v.expiresAt < now) qrStore.delete(k);
+    if (v.expiresAt < now) {
+      qrStore.delete(k);
+    }
   }
 }
 
@@ -274,7 +291,9 @@ const qrcodeCreate = async ctx => {
 const qrcodeStatus = async ctx => {
   const { token } = ctx.params;
   const entry = qrStore.get(token);
-  if (!entry) return success(ctx, { status: 'expired' });
+  if (!entry) {
+    return success(ctx, { status: 'expired' });
+  }
   if (entry.expiresAt < new Date()) {
     qrStore.delete(token);
     return success(ctx, { status: 'expired' });
@@ -408,4 +427,14 @@ async function _recordAttempt({ username, ip, success, reason }) {
   }
 }
 
-module.exports = { login, refresh, logout, me, qrcodeCreate, qrcodeStatus, qrcodeConfirm, issueCaptcha, _hashPwdForSeed: hashPassword };
+module.exports = {
+  login,
+  refresh,
+  logout,
+  me,
+  qrcodeCreate,
+  qrcodeStatus,
+  qrcodeConfirm,
+  issueCaptcha,
+  _hashPwdForSeed: hashPassword
+};

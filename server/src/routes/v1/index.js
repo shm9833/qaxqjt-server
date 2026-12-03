@@ -61,11 +61,7 @@ v1.post(
 );
 // 图形验证码 challenge（无鉴权；开关启用时登录强制校验，见 security-config）
 v1.get('/auth/captcha', authCtrl.issueCaptcha);
-v1.post(
-  '/auth/refresh',
-  validate({ body: Joi.object({ refreshToken: Joi.string().required() }) }),
-  authCtrl.refresh
-);
+v1.post('/auth/refresh', validate({ body: Joi.object({ refreshToken: Joi.string().required() }) }), authCtrl.refresh);
 v1.post(
   '/auth/logout',
   validate({ body: Joi.object({ refreshToken: Joi.string().max(2048).optional() }) }),
@@ -99,20 +95,37 @@ v1.post(
 const publicCtrl = require('../../controllers/public');
 v1.get(
   '/plays/public',
-  validate({ query: Joi.object({ genre: Joi.string().allow('').optional(), keyword: Joi.string().allow('').optional(), pageSize: Joi.number().integer().min(1).max(200).optional() }) }),
+  validate({
+    query: Joi.object({
+      genre: Joi.string().allow('').optional(),
+      keyword: Joi.string().allow('').optional(),
+      pageSize: Joi.number().integer().min(1).max(200).optional()
+    })
+  }),
   publicCtrl.plays
 );
 v1.get('/play-categories/public', publicCtrl.playCategories);
 v1.get(
   '/performers/public',
-  validate({ query: Joi.object({ primaryRole: Joi.string().allow('').optional(), rankGrade: Joi.string().allow('').optional(), pageSize: Joi.number().integer().min(1).max(300).optional() }) }),
+  validate({
+    query: Joi.object({
+      primaryRole: Joi.string().allow('').optional(),
+      rankGrade: Joi.string().allow('').optional(),
+      pageSize: Joi.number().integer().min(1).max(300).optional()
+    })
+  }),
   publicCtrl.performers
 );
 v1.get('/schedules/public', publicCtrl.schedules);
 v1.get('/stats/public', publicCtrl.stats);
 v1.get(
   '/cast-sheets/public',
-  validate({ query: Joi.object({ play: Joi.string().allow('').optional(), pageSize: Joi.number().integer().min(1).max(50).optional() }) }),
+  validate({
+    query: Joi.object({
+      play: Joi.string().allow('').optional(),
+      pageSize: Joi.number().integer().min(1).max(50).optional()
+    })
+  }),
   publicCtrl.castSheets
 );
 v1.get('/cast-sheets/public/:id', publicCtrl.castSheetDetail);
@@ -154,7 +167,10 @@ v1.get('/admin/realtime/status', requireRole(['super_admin', 'ops', 'director'])
 v1.post('/admin/realtime/rebroadcast', requireRole('super_admin'), realtimeCtrl.rebroadcast);
 
 // ========== 审批流 / 消息模板 / 退款申请（运营后台）==========
+// 配置类（流程定义 / 发布 / 版本 / 模板 / 导入导出）仅管理员
 const approvalAdmin = requireRole(['super_admin', 'admin', 'ops']);
+// 操作类（待办 / 同意 / 驳回 / 转交 / 撤回 / 实例进度）额外放行团长
+const approvalOperator = requireRole(['super_admin', 'admin', 'ops', 'director']);
 
 v1.get('/approval/flows', approvalAdmin, approvalCtrl.listFlows);
 v1.get('/approval/flows/:flowCode', approvalAdmin, approvalCtrl.getFlow);
@@ -188,13 +204,14 @@ v1.get(
     query: Joi.object({
       status: Joi.string().allow('').max(20).optional(),
       bizType: Joi.string().allow('').max(40).optional(),
+      bizId: Joi.string().allow('').max(60).optional(),
       flowCode: Joi.string().allow('').max(60).optional()
     })
   }),
-  approvalAdmin,
+  approvalOperator,
   approvalCtrl.listInstances
 );
-v1.get('/approval/instances/:id', approvalAdmin, approvalCtrl.getInstance);
+v1.get('/approval/instances/:id', approvalOperator, approvalCtrl.getInstance);
 v1.get(
   '/approval/shadow-stats',
   validate({
@@ -227,7 +244,116 @@ v1.get(
 );
 v1.post('/message-deliveries/:id/retry', approvalAdmin, approvalCtrl.retryDelivery);
 
+// ---- 流程版本 / 预检 / 启停 / 配置导入导出 ----
+v1.get('/approval/flows/:flowCode/versions', approvalAdmin, approvalCtrl.listFlowVersions);
+v1.get('/approval/flows/:flowCode/versions/:version', approvalAdmin, approvalCtrl.getFlowVersion);
+v1.post('/approval/flows/:flowCode/versions/:version/activate', approvalAdmin, approvalCtrl.activateFlowVersion);
+v1.post(
+  '/approval/flows/:flowCode/validate',
+  validate({
+    body: Joi.object({
+      definition: Joi.object().optional(),
+      bizType: Joi.string().allow('').max(40).optional()
+    }).unknown(true),
+    stripUnknown: false
+  }),
+  approvalAdmin,
+  approvalCtrl.validateFlowConfig
+);
+v1.post(
+  '/approval/flows/:flowCode/status',
+  validate({ body: Joi.object({ status: Joi.string().valid('active', 'disabled').required() }) }),
+  approvalAdmin,
+  approvalCtrl.setFlowStatus
+);
+v1.get('/approval/config/export', approvalAdmin, approvalCtrl.exportConfig);
+v1.post(
+  '/approval/config/import',
+  validate({
+    body: Joi.object({
+      dryRun: Joi.boolean().optional(),
+      conflict: Joi.string().valid('skip', 'overwrite', 'rename').optional(),
+      package: Joi.object().optional()
+    }).unknown(true),
+    stripUnknown: false
+  }),
+  approvalAdmin,
+  approvalCtrl.importConfig
+);
+
+// ---- 审批待办与动作（通过 / 驳回 / 转交 / 撤回）----
+v1.get(
+  '/approval/tasks',
+  validate({
+    paginate: true,
+    query: Joi.object({
+      assignee: Joi.string().allow('').max(60).optional(),
+      instanceId: Joi.string().allow('').max(60).optional(),
+      status: Joi.string().valid('pending', 'done').optional()
+    })
+  }),
+  approvalOperator,
+  approvalCtrl.listTasks
+);
+v1.post(
+  '/approval/tasks/:id/approve',
+  validate({ body: Joi.object({ comment: Joi.string().allow('').max(500).optional() }) }),
+  approvalOperator,
+  approvalCtrl.approveTask
+);
+v1.post(
+  '/approval/tasks/:id/reject',
+  validate({
+    body: Joi.object({
+      comment: Joi.string().allow('').max(500).optional(),
+      reason: Joi.string().allow('').max(500).optional()
+    })
+  }),
+  approvalOperator,
+  approvalCtrl.rejectTask
+);
+v1.post(
+  '/approval/tasks/:id/transfer',
+  validate({
+    body: Joi.object({ toUserId: Joi.string().max(60).required(), comment: Joi.string().allow('').max(500).optional() })
+  }),
+  approvalOperator,
+  approvalCtrl.transferTask
+);
+v1.post(
+  '/approval/instances/:id/withdraw',
+  validate({
+    body: Joi.object({
+      comment: Joi.string().allow('').max(500).optional(),
+      reason: Joi.string().allow('').max(500).optional()
+    })
+  }),
+  approvalOperator,
+  approvalCtrl.withdrawInstance
+);
+
 v1.get('/message-templates', approvalAdmin, approvalCtrl.listTemplates);
+v1.get('/message-templates/:code/versions', approvalAdmin, approvalCtrl.listTemplateVersions);
+v1.post('/message-templates/:code/versions/:version/activate', approvalAdmin, approvalCtrl.activateTemplateVersion);
+v1.post(
+  '/message-templates/:code/preview',
+  validate({
+    body: Joi.object({
+      titleTpl: Joi.string().allow('').max(200).optional(),
+      bodyTpl: Joi.string().allow('').max(2000).optional(),
+      vars: Joi.object().optional()
+    }).unknown(true),
+    stripUnknown: false
+  }),
+  approvalAdmin,
+  approvalCtrl.previewTemplateConfig
+);
+v1.post(
+  '/message-templates/:code/status',
+  validate({ body: Joi.object({ enabled: Joi.boolean().required() }) }),
+  approvalAdmin,
+  approvalCtrl.setTemplateEnabled
+);
 v1.put(
   '/message-templates/:code',
   validate({
@@ -238,6 +364,10 @@ v1.put(
       channels: Joi.alternatives()
         .try(Joi.array().items(Joi.string().valid('inapp', 'wx')), Joi.string().allow('').max(40))
         .optional(),
+      recipients: Joi.alternatives()
+        .try(Joi.array().items(Joi.string().max(40)), Joi.string().allow('').max(500))
+        .optional(),
+      changeNote: Joi.string().allow('').max(200).optional(),
       pagePath: Joi.string().allow('').max(200).optional(),
       enabled: Joi.boolean().optional()
     })
@@ -250,7 +380,7 @@ v1.put(
 v1.get(
   '/accounts',
   validate({ paginate: true, query: Joi.object({ role: Joi.string().optional(), status: Joi.string().optional() }) }),
-  requireRole(['super_admin', 'ops', 'director']),
+  requireRole(['super_admin', 'admin', 'ops', 'director']),
   accountsCtrl.list
 );
 v1.post(
@@ -260,7 +390,20 @@ v1.post(
       username: Joi.string().min(3).max(64).required(),
       password: Joi.string().min(8).max(128).required(),
       realName: Joi.string().min(2).max(50).required(),
-      role: Joi.string().valid('super_admin', 'admin', 'ops', 'director', 'finance_admin', 'finance_maker', 'finance_checker', 'finance_cashier', 'finance_view', 'staff').default('staff'),
+      role: Joi.string()
+        .valid(
+          'super_admin',
+          'admin',
+          'ops',
+          'director',
+          'finance_admin',
+          'finance_maker',
+          'finance_checker',
+          'finance_cashier',
+          'finance_view',
+          'staff'
+        )
+        .default('staff'),
       phone: Joi.string().allow('').optional(),
       email: Joi.string().email().allow('').optional(),
       status: Joi.string().default('active'),
@@ -276,7 +419,20 @@ v1.patch(
   validate({
     body: Joi.object({
       realName: Joi.string().optional(),
-      role: Joi.string().valid('super_admin', 'admin', 'ops', 'director', 'finance_admin', 'finance_maker', 'finance_checker', 'finance_cashier', 'finance_view', 'staff').optional(),
+      role: Joi.string()
+        .valid(
+          'super_admin',
+          'admin',
+          'ops',
+          'director',
+          'finance_admin',
+          'finance_maker',
+          'finance_checker',
+          'finance_cashier',
+          'finance_view',
+          'staff'
+        )
+        .optional(),
       phone: Joi.string().allow('').optional(),
       email: Joi.string().email().allow('').optional(),
       password: Joi.string().min(8).max(128).optional(),
@@ -372,12 +528,17 @@ v1.get(
   '/reports/daily-wage',
   validate({
     query: Joi.object({
-      month: Joi.string().pattern(/^\d{4}-\d{2}$/).required(),
+      month: Joi.string()
+        .pattern(/^\d{4}-\d{2}$/)
+        .required(),
       groupBy: Joi.string().valid('date', 'performer', 'empType', 'rank').optional(),
       empType: Joi.string().max(32).allow('').optional(),
       rank: Joi.string().max(16).allow('').optional(),
       keyword: Joi.string().max(64).allow('').optional(),
-      day: Joi.string().pattern(/^\d{2}$/).allow('').optional()
+      day: Joi.string()
+        .pattern(/^\d{2}$/)
+        .allow('')
+        .optional()
     })
   }),
   requireRole(['super_admin', 'admin', 'ops', 'director', 'finance_view']),
@@ -387,13 +548,25 @@ v1.get(
 // ========== v20261030c 工资报表中心（批次口径：月度对比/年度汇总 + 银行代发表）==========
 v1.get(
   '/reports/wage-monthly',
-  validate({ query: Joi.object({ year: Joi.string().pattern(/^\d{4}$/).required() }) }),
+  validate({
+    query: Joi.object({
+      year: Joi.string()
+        .pattern(/^\d{4}$/)
+        .required()
+    })
+  }),
   requireRole(['super_admin', 'admin', 'ops', 'director', 'finance_view']),
   wageReportCtrl.wageMonthly
 );
 v1.get(
   '/reports/wage-bank-transfer',
-  validate({ query: Joi.object({ month: Joi.string().pattern(/^\d{4}-\d{2}$/).required() }) }),
+  validate({
+    query: Joi.object({
+      month: Joi.string()
+        .pattern(/^\d{4}-\d{2}$/)
+        .required()
+    })
+  }),
   requireRole(['super_admin', 'admin', 'ops', 'director', 'finance_view']),
   wageReportCtrl.bankTransfer
 );
@@ -504,11 +677,7 @@ v1.get(
   requireRole(['super_admin', 'ops', 'director']),
   appointmentsCtrl.listCallbacks
 );
-v1.get(
-  '/appointments/stats',
-  requireRole(['super_admin', 'ops', 'director', 'finance_view']),
-  appointmentsCtrl.stats
-);
+v1.get('/appointments/stats', requireRole(['super_admin', 'ops', 'director', 'finance_view']), appointmentsCtrl.stats);
 v1.post(
   '/appointments',
   validate({
@@ -587,11 +756,7 @@ v1.get(
   }),
   appointmentsCtrl.publicDetail
 );
-v1.get(
-  '/appointments/:id',
-  requireRole(['super_admin', 'ops', 'director', 'finance_view']),
-  appointmentsCtrl.detail
-);
+v1.get('/appointments/:id', requireRole(['super_admin', 'ops', 'director', 'finance_view']), appointmentsCtrl.detail);
 v1.patch(
   '/appointments/:id',
   validate({
@@ -619,7 +784,10 @@ v1.patch(
       sourceChannel: Joi.string().optional(),
       status: Joi.string().valid('pending', 'confirmed', 'rejected', 'cancelled', 'converted').optional(),
       rejectReason: Joi.string().allow('').optional(),
-      rejectCategory: Joi.string().valid('档期冲突', '人数超限', '预算不符', '资质缺失', '重复提交', '支付异常', '其他').allow('').optional(),
+      rejectCategory: Joi.string()
+        .valid('档期冲突', '人数超限', '预算不符', '资质缺失', '重复提交', '支付异常', '其他')
+        .allow('')
+        .optional(),
       convertedOrderId: Joi.string().allow('').optional(),
       plays: Joi.array()
         .items(
@@ -637,18 +805,17 @@ v1.patch(
   requireRole(['super_admin', 'ops', 'director']),
   appointmentsCtrl.update
 );
-v1.delete(
-  '/appointments/:id',
-  requireRole(['super_admin', 'ops']),
-  appointmentsCtrl.remove
-);
+v1.delete('/appointments/:id', requireRole(['super_admin', 'ops']), appointmentsCtrl.remove);
 v1.post(
   '/appointments/:id/transition',
   validate({
     body: Joi.object({
       to: Joi.string().valid('confirmed', 'rejected', 'cancelled', 'converted', 'pending').required(),
       reason: Joi.string().allow('').optional(),
-      rejectCategory: Joi.string().valid('档期冲突', '人数超限', '预算不符', '资质缺失', '重复提交', '支付异常', '其他').allow('').optional()
+      rejectCategory: Joi.string()
+        .valid('档期冲突', '人数超限', '预算不符', '资质缺失', '重复提交', '支付异常', '其他')
+        .allow('')
+        .optional()
     })
   }),
   requireRole(['super_admin', 'ops', 'director']),
@@ -674,21 +841,13 @@ v1.post(
   requireRole(['super_admin', 'ops', 'director']),
   appointmentsCtrl.remindCallback
 );
-v1.get(
-  '/appointments/:id/audit-logs',
-  requireRole(['super_admin', 'ops', 'director']),
-  appointmentsCtrl.listAudits
-);
+v1.get('/appointments/:id/audit-logs', requireRole(['super_admin', 'ops', 'director']), appointmentsCtrl.listAudits);
 v1.get(
   '/appointments/:id/plays',
   requireRole(['super_admin', 'ops', 'director', 'finance_view']),
   appointmentsCtrl.listPlays
 );
-v1.put(
-  '/appointments/:id/plays',
-  requireRole(['super_admin', 'ops']),
-  appointmentsCtrl.setPlays
-);
+v1.put('/appointments/:id/plays', requireRole(['super_admin', 'ops']), appointmentsCtrl.setPlays);
 
 // ========== performers（演职人员花名册）==========
 v1.get(
@@ -763,7 +922,13 @@ v1.get('/performers/self-register/window', perfWindowCtrl.publicWindow);
 // v20261028 员工编辑弹窗工资预览：当月演出天数 + 未关联订单收入（如未挂场次的路费），须在 /performers/:id 之前注册
 v1.get(
   '/performers/:id/salary-preview',
-  validate({ query: Joi.object({ month: Joi.string().pattern(/^\d{4}-\d{2}$/).optional() }) }),
+  validate({
+    query: Joi.object({
+      month: Joi.string()
+        .pattern(/^\d{4}-\d{2}$/)
+        .optional()
+    })
+  }),
   requireRole(['super_admin', 'ops', 'director', 'finance_view']),
   performersCtrl.salaryPreview
 );
@@ -821,7 +986,10 @@ v1.post(
   validate({
     body: Joi.object({
       name: Joi.string().trim().min(2).max(50).required(),
-      idCardNo: Joi.string().trim().pattern(/^\d{17}[\dXx]$/).required(),
+      idCardNo: Joi.string()
+        .trim()
+        .pattern(/^\d{17}[\dXx]$/)
+        .required(),
       gender: Joi.string().valid('男', '女', 'other').allow('').optional(),
       phone: Joi.string().allow('').max(20).optional(),
       primaryRole: Joi.string().allow('').max(64).optional(),
@@ -837,11 +1005,7 @@ v1.post(
   performersCtrl.selfRegister
 );
 // 管理员审核（通过/退回）
-v1.patch(
-  '/performers/:id/review',
-  requireRole(['super_admin', 'ops', 'director']),
-  performersCtrl.review
-);
+v1.patch('/performers/:id/review', requireRole(['super_admin', 'ops', 'director']), performersCtrl.review);
 /* ====== END 演职人员路由 ====== */
 
 /* ====== 订单 orders 路由注册（v1）====== */
@@ -1030,7 +1194,10 @@ v1.post(
       phone: Joi.string().required(),
       roleName: Joi.string().required(),
       performStatus: Joi.string().valid('unconfirmed', 'confirmed', 'cancelled', 'completed').optional(),
-      attendanceStatus: Joi.string().valid('present', 'absent', 'late', 'early', 'leave', 'rest').allow(null, '').optional(),
+      attendanceStatus: Joi.string()
+        .valid('present', 'absent', 'late', 'early', 'leave', 'rest')
+        .allow(null, '')
+        .optional(),
       attendanceDate: Joi.string().allow('').optional(),
       attendanceRemark: Joi.string().allow('').max(200).optional(),
       sortOrder: Joi.number().integer().min(0).optional(),
@@ -1062,7 +1229,9 @@ v1.post(
       attendanceStatus: Joi.string().valid('present', 'absent', 'late', 'early', 'leave', 'rest').required(),
       attendanceDate: Joi.string().allow('').optional(),
       remark: Joi.string().allow('').max(200).optional(),
-      performStatusIn: Joi.array().items(Joi.string().valid('unconfirmed', 'confirmed', 'cancelled', 'completed')).optional()
+      performStatusIn: Joi.array()
+        .items(Joi.string().valid('unconfirmed', 'confirmed', 'cancelled', 'completed'))
+        .optional()
     })
   }),
   requireRole(ROSTER_WRITE_ROLES),
@@ -1079,7 +1248,10 @@ v1.patch(
       phone: Joi.string().optional(),
       roleName: Joi.string().optional(),
       performStatus: Joi.string().valid('unconfirmed', 'confirmed', 'cancelled', 'completed').optional(),
-      attendanceStatus: Joi.string().valid('present', 'absent', 'late', 'early', 'leave', 'rest').allow(null, '').optional(),
+      attendanceStatus: Joi.string()
+        .valid('present', 'absent', 'late', 'early', 'leave', 'rest')
+        .allow(null, '')
+        .optional(),
       attendanceDate: Joi.string().allow(null, '').optional(),
       attendanceRemark: Joi.string().allow('').max(200).optional(),
       sortOrder: Joi.number().integer().min(0).optional(),
@@ -1097,7 +1269,15 @@ v1.delete('/order-roster/:id', requireRole('super_admin'), rosterCtrl.remove);
 /* ====== 财务台账 fin 路由注册（v1）====== */
 const financeCtrl = require('../../controllers/finance');
 
-const FIN_READ_ROLES = ['super_admin', 'director', 'finance_view', 'finance_admin', 'finance_checker', 'finance_maker', 'finance_cashier'];
+const FIN_READ_ROLES = [
+  'super_admin',
+  'director',
+  'finance_view',
+  'finance_admin',
+  'finance_checker',
+  'finance_maker',
+  'finance_cashier'
+];
 const FIN_WRITE_ROLES = ['super_admin', 'finance_admin', 'finance_maker'];
 
 v1.get(
@@ -1289,7 +1469,14 @@ v1.post(
 const playsCtrl = require('../../controllers/plays');
 v1.get(
   '/plays',
-  validate({ paginate: true, query: Joi.object({ keyword: Joi.string().optional(), genre: Joi.string().optional(), status: Joi.string().optional() }) }),
+  validate({
+    paginate: true,
+    query: Joi.object({
+      keyword: Joi.string().optional(),
+      genre: Joi.string().optional(),
+      status: Joi.string().optional()
+    })
+  }),
   requireRole(['super_admin', 'ops', 'director', 'finance_view']),
   playsCtrl.list
 );
@@ -1314,20 +1501,12 @@ v1.post(
   playsCtrl.create
 );
 v1.get('/plays/:id', requireRole(['super_admin', 'ops', 'director', 'finance_view']), playsCtrl.detail);
-v1.patch(
-  '/plays/:id',
-  requireRole(['super_admin', 'ops', 'director']),
-  playsCtrl.update
-);
+v1.patch('/plays/:id', requireRole(['super_admin', 'ops', 'director']), playsCtrl.update);
 v1.delete('/plays/:id', requireRole(['super_admin']), playsCtrl.remove);
 
 /* ====== 剧目分类 play-categories 路由注册（v20260919 移植）====== */
 const playCatCtrl = require('../../controllers/play-categories');
-v1.get(
-  '/play-categories',
-  requireRole(['super_admin', 'ops', 'director', 'finance_view']),
-  playCatCtrl.list
-);
+v1.get('/play-categories', requireRole(['super_admin', 'ops', 'director', 'finance_view']), playCatCtrl.list);
 v1.post(
   '/play-categories',
   validate({
@@ -1367,7 +1546,14 @@ v1.get(
 );
 v1.get(
   '/contents',
-  validate({ paginate: true, query: Joi.object({ keyword: Joi.string().optional(), type: Joi.string().optional(), publishStatus: Joi.string().optional() }) }),
+  validate({
+    paginate: true,
+    query: Joi.object({
+      keyword: Joi.string().optional(),
+      type: Joi.string().optional(),
+      publishStatus: Joi.string().optional()
+    })
+  }),
   requireRole(['super_admin', 'ops', 'director', 'finance_view']),
   contentCtrl.list
 );
@@ -1393,11 +1579,7 @@ v1.post(
   contentCtrl.create
 );
 v1.get('/contents/:id', requireRole(['super_admin', 'ops', 'director', 'finance_view']), contentCtrl.detail);
-v1.patch(
-  '/contents/:id',
-  requireRole(['super_admin', 'ops']),
-  contentCtrl.update
-);
+v1.patch('/contents/:id', requireRole(['super_admin', 'ops']), contentCtrl.update);
 v1.delete('/contents/:id', requireRole('super_admin'), contentCtrl.remove);
 
 /* ====== 文件上传 upload 路由注册（v20261004 补注册：控制器/存储层早已存在，仅缺路由挂载）====== */
@@ -1410,27 +1592,32 @@ v1.delete('/upload', requireRole(['super_admin', 'ops']), uploadCtrl.remove);
 const schedCtrl = require('../../controllers/schedules');
 v1.get(
   '/schedules',
-  validate({ paginate: true, query: Joi.object({
-    keyword: Joi.string().optional(),
-    status: Joi.string().optional(),
-    year: Joi.number().integer().optional(),
-    month: Joi.number().integer().optional(),
-    dateFrom: Joi.string().optional(),
-    dateTo: Joi.string().optional()
-  }).unknown(true) }),
+  validate({
+    paginate: true,
+    query: Joi.object({
+      keyword: Joi.string().optional(),
+      status: Joi.string().optional(),
+      year: Joi.number().integer().optional(),
+      month: Joi.number().integer().optional(),
+      dateFrom: Joi.string().optional(),
+      dateTo: Joi.string().optional()
+    }).unknown(true)
+  }),
   requireRole(['super_admin', 'ops', 'director', 'finance_view']),
   schedCtrl.list
 );
-v1.post(
-  '/schedules',
-  requireRole(['super_admin', 'ops', 'director']),
-  schedCtrl.create
-);
+v1.post('/schedules', requireRole(['super_admin', 'ops', 'director']), schedCtrl.create);
 v1.get('/schedules/stats', requireRole(['super_admin', 'ops', 'director', 'finance_view']), schedCtrl.stats);
 // 日历视图（月历/周视图专用，轻量返回）—— 必须在 /schedules/:id 之前注册
 v1.get(
   '/schedules/calendar',
-  validate({ query: Joi.object({ year: Joi.number().integer().optional(), month: Joi.number().integer().min(1).max(12).optional(), status: Joi.string().optional() }) }),
+  validate({
+    query: Joi.object({
+      year: Joi.number().integer().optional(),
+      month: Joi.number().integer().min(1).max(12).optional(),
+      status: Joi.string().optional()
+    })
+  }),
   requireRole(['super_admin', 'admin', 'ops', 'director', 'finance_view', 'staff']),
   schedCtrl.calendar
 );
@@ -1442,18 +1629,22 @@ v1.get(
   schedCtrl.conflicts
 );
 v1.get('/schedules/:id', requireRole(['super_admin', 'ops', 'director', 'finance_view']), schedCtrl.detail);
-v1.patch(
-  '/schedules/:id',
-  requireRole(['super_admin', 'ops', 'director']),
-  schedCtrl.update
-);
+v1.patch('/schedules/:id', requireRole(['super_admin', 'ops', 'director']), schedCtrl.update);
 v1.delete('/schedules/:id', requireRole('super_admin'), schedCtrl.remove);
 
 /* ====== 考勤 attendance 路由注册（v1）====== */
 const attCtrl = require('../../controllers/attendance');
 v1.get(
   '/attendance',
-  validate({ paginate: true, query: Joi.object({ keyword: Joi.string().optional(), staffId: Joi.string().optional(), month: Joi.string().optional(), type: Joi.string().optional() }).unknown(true) }),
+  validate({
+    paginate: true,
+    query: Joi.object({
+      keyword: Joi.string().optional(),
+      staffId: Joi.string().optional(),
+      month: Joi.string().optional(),
+      type: Joi.string().optional()
+    }).unknown(true)
+  }),
   requireRole(['super_admin', 'ops', 'director', 'finance_view']),
   attCtrl.list
 );
@@ -1461,64 +1652,76 @@ v1.get('/attendance/stats', requireRole(['super_admin', 'ops', 'director', 'fina
 // 请假申请（v20260919：必须在 /attendance/:id 之前注册，否则 leaves 被 :id 参数路由吞掉返回 404）
 v1.get(
   '/attendance/leaves',
-  validate({ paginate: true, query: Joi.object({ keyword: Joi.string().optional(), staffId: Joi.string().optional(), status: Joi.string().optional() }).unknown(true) }),
+  validate({
+    paginate: true,
+    query: Joi.object({
+      keyword: Joi.string().optional(),
+      staffId: Joi.string().optional(),
+      status: Joi.string().optional()
+    }).unknown(true)
+  }),
   requireRole(['super_admin', 'ops', 'director', 'finance_view']),
   attCtrl.leaveList
 );
-v1.post(
-  '/attendance/leaves',
-  requireRole(['super_admin', 'ops', 'director']),
-  attCtrl.leaveCreate
-);
-v1.patch(
-  '/attendance/leaves/:id/approve',
-  requireRole(['super_admin', 'ops', 'director']),
-  attCtrl.leaveApprove
-);
+v1.post('/attendance/leaves', requireRole(['super_admin', 'ops', 'director']), attCtrl.leaveCreate);
+v1.patch('/attendance/leaves/:id/approve', requireRole(['super_admin', 'ops', 'director']), attCtrl.leaveApprove);
 // v20261029h 编辑请假单（类型/日期/天数/事由；已批准单编辑后重置待审批并清考勤同步行）；必须在 /attendance/:id 之前注册
 v1.put(
   '/attendance/leaves/:id',
-  validate({ body: Joi.object({
-    leaveType: Joi.string().optional(),
-    dateFrom: Joi.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
-    dateTo: Joi.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
-    totalDays: Joi.number().min(0.5).max(31).optional(),
-    reason: Joi.string().allow('').optional()
-  }).unknown(false) }),
+  validate({
+    body: Joi.object({
+      leaveType: Joi.string().optional(),
+      dateFrom: Joi.string()
+        .regex(/^\d{4}-\d{2}-\d{2}$/)
+        .optional(),
+      dateTo: Joi.string()
+        .regex(/^\d{4}-\d{2}-\d{2}$/)
+        .optional(),
+      totalDays: Joi.number().min(0.5).max(31).optional(),
+      reason: Joi.string().allow('').optional()
+    }).unknown(false)
+  }),
   requireRole(['super_admin', 'ops', 'director']),
   attCtrl.leaveUpdate
 );
 // v20261017g：删除请假单（仅 rejected/cancelled，供 E2E 自动清理）；必须在 /attendance/:id 之前注册
-v1.delete(
-  '/attendance/leaves/:id',
-  requireRole(['super_admin', 'ops', 'director']),
-  attCtrl.leaveRemove
-);
+v1.delete('/attendance/leaves/:id', requireRole(['super_admin', 'ops', 'director']), attCtrl.leaveRemove);
 // v20261028b 补假：已批准请假单安排补假日期（自动生成 full 出勤考勤）；必须在 /attendance/:id 之前注册
 v1.post(
   '/attendance/leaves/:id/makeup',
-  validate({ body: Joi.object({ makeupDate: Joi.string().regex(/^\d{4}-\d{2}-\d{2}$/).required() }) }),
+  validate({
+    body: Joi.object({
+      makeupDate: Joi.string()
+        .regex(/^\d{4}-\d{2}-\d{2}$/)
+        .required()
+    })
+  }),
   requireRole(['super_admin', 'ops', 'director']),
   attCtrl.leaveMakeup
 );
-v1.delete(
-  '/attendance/leaves/:id/makeup',
-  requireRole(['super_admin', 'ops', 'director']),
-  attCtrl.leaveMakeupCancel
-);
+v1.delete('/attendance/leaves/:id/makeup', requireRole(['super_admin', 'ops', 'director']), attCtrl.leaveMakeupCancel);
 // v20261012 打卡新规参数（日/晚场窗口基准、迟到罚款、事故分级、装台卸台）：必须在 /attendance/:id 之前注册
-v1.get('/attendance/punch-params', requireRole(['super_admin', 'ops', 'director', 'finance_view']), attCtrl.getPunchParamsCtrl);
-v1.put(
+v1.get(
   '/attendance/punch-params',
-  requireRole(['super_admin', 'ops', 'director']),
-  attCtrl.savePunchParamsCtrl
+  requireRole(['super_admin', 'ops', 'director', 'finance_view']),
+  attCtrl.getPunchParamsCtrl
 );
+v1.put('/attendance/punch-params', requireRole(['super_admin', 'ops', 'director']), attCtrl.savePunchParamsCtrl);
 // v20261017 全团打卡总控（休假/暂停/恢复）：必须在 /attendance/:id 之前注册
 const punchControlCtrl = require('../../controllers/punch-control');
-v1.get('/attendance/punch-control', requireRole(['super_admin', 'ops', 'director', 'finance_view']), punchControlCtrl.getCtrl);
+v1.get(
+  '/attendance/punch-control',
+  requireRole(['super_admin', 'ops', 'director', 'finance_view']),
+  punchControlCtrl.getCtrl
+);
 v1.post(
   '/attendance/punch-control/start',
-  validate({ body: Joi.object({ kind: Joi.string().valid('vacation', 'pause').required(), reason: Joi.string().allow('').max(100).optional() }) }),
+  validate({
+    body: Joi.object({
+      kind: Joi.string().valid('vacation', 'pause').required(),
+      reason: Joi.string().allow('').max(100).optional()
+    })
+  }),
   requireRole(['super_admin', 'ops']),
   punchControlCtrl.startCtrl
 );
@@ -1527,13 +1730,25 @@ v1.post('/attendance/punch-control/stop', requireRole(['super_admin', 'ops']), p
 const punchReviewCtrl = require('../../controllers/punch-review');
 v1.get(
   '/attendance/punch-review',
-  validate({ query: Joi.object({ month: Joi.string().pattern(/^\d{4}-\d{2}$/).allow('').optional() }) }),
+  validate({
+    query: Joi.object({
+      month: Joi.string()
+        .pattern(/^\d{4}-\d{2}$/)
+        .allow('')
+        .optional()
+    })
+  }),
   requireRole(['super_admin', 'admin', 'ops', 'director', 'finance_view']),
   punchReviewCtrl.list
 );
 v1.post(
   '/attendance/punch-review/:id',
-  validate({ body: Joi.object({ action: Joi.string().valid('voided', 'normal', 'late').required(), note: Joi.string().allow('').max(200).optional() }) }),
+  validate({
+    body: Joi.object({
+      action: Joi.string().valid('voided', 'normal', 'late').required(),
+      note: Joi.string().allow('').max(200).optional()
+    })
+  }),
   requireRole(['super_admin', 'admin', 'ops']),
   punchReviewCtrl.review
 );
@@ -1541,52 +1756,101 @@ v1.post(
 v1.get('/system/perf-ops-window', requireRole(['super_admin', 'ops', 'director']), perfWindowCtrl.getParamsCtrl);
 v1.put('/system/perf-ops-window', requireRole(['super_admin', 'ops']), perfWindowCtrl.saveParamsCtrl);
 v1.get('/attendance/:id', requireRole(['super_admin', 'ops', 'director', 'finance_view']), attCtrl.detail);
-v1.post(
-  '/attendance',
-  requireRole(['super_admin', 'ops', 'director']),
-  attCtrl.create
-);
+v1.post('/attendance', requireRole(['super_admin', 'ops', 'director']), attCtrl.create);
 // v20261004a：批量导入（≤500条/次；同人同日已存在→跳过不覆盖），鉴权与写接口一致
 v1.post('/attendance/import', requireRole(['super_admin', 'ops', 'director']), attCtrl.importRecords);
 // 管理员批量补打卡（≤200人/次；自动补 in+out，无 GPS，状态按时间判定）
 v1.post('/attendance/batch-punch', requireRole(['super_admin', 'ops', 'director']), attCtrl.batchPunch);
 // v20261025 按结算区间多员工批量手工考勤（≤500条/次；同人同日已有→跳过；PL 超限→failed）
 v1.post('/attendance/batch-entry', requireRole(['super_admin', 'ops', 'director']), attCtrl.batchEntry);
-v1.patch(
-  '/attendance/:id',
-  requireRole(['super_admin', 'ops', 'director']),
-  attCtrl.update
-);
+v1.patch('/attendance/:id', requireRole(['super_admin', 'ops', 'director']), attCtrl.update);
 v1.delete('/attendance/:id', requireRole(['super_admin']), attCtrl.remove);
 
 /* ====== 工资 wages 路由注册（v20260908h：无底薪工资条）====== */
 const wagesCtrl = require('../../controllers/wages');
 v1.get(
   '/wages',
-  validate({ paginate: true, query: Joi.object({ keyword: Joi.string().optional(), month: Joi.string().optional(), batchId: Joi.string().optional(), performerId: Joi.string().optional(), staffNo: Joi.string().optional() }).unknown(true) }),
-  requireRole(['super_admin', 'ops', 'director', 'finance_view', 'finance_admin', 'finance_maker', 'finance_checker', 'finance_cashier']),
+  validate({
+    paginate: true,
+    query: Joi.object({
+      keyword: Joi.string().optional(),
+      month: Joi.string().optional(),
+      batchId: Joi.string().optional(),
+      performerId: Joi.string().optional(),
+      staffNo: Joi.string().optional()
+    }).unknown(true)
+  }),
+  requireRole([
+    'super_admin',
+    'ops',
+    'director',
+    'finance_view',
+    'finance_admin',
+    'finance_maker',
+    'finance_checker',
+    'finance_cashier'
+  ]),
   wagesCtrl.list
 );
-v1.get('/wages/:id', requireRole(['super_admin', 'ops', 'director', 'finance_view', 'finance_admin', 'finance_maker', 'finance_checker', 'finance_cashier']), wagesCtrl.detail);
+v1.get(
+  '/wages/:id',
+  requireRole([
+    'super_admin',
+    'ops',
+    'director',
+    'finance_view',
+    'finance_admin',
+    'finance_maker',
+    'finance_checker',
+    'finance_cashier'
+  ]),
+  wagesCtrl.detail
+);
 v1.post('/wages', requireRole(['super_admin', 'ops', 'director']), wagesCtrl.create);
 v1.post('/wages/generate', requireRole(['super_admin', 'ops', 'director']), wagesCtrl.generate);
 v1.patch('/wages/:id', requireRole(['super_admin', 'ops', 'director']), wagesCtrl.update);
 v1.post('/wages/:id/review', requireRole(['super_admin', 'ops', 'director']), wagesCtrl.review);
 v1.delete('/wages/:id', requireRole('super_admin'), wagesCtrl.remove);
-v1.get('/wage-batches', requireRole(['super_admin', 'ops', 'director', 'finance_view', 'finance_admin', 'finance_maker', 'finance_checker', 'finance_cashier']), wagesCtrl.batchList);
+v1.get(
+  '/wage-batches',
+  requireRole([
+    'super_admin',
+    'ops',
+    'director',
+    'finance_view',
+    'finance_admin',
+    'finance_maker',
+    'finance_checker',
+    'finance_cashier'
+  ]),
+  wagesCtrl.batchList
+);
 v1.post('/wage-batches', requireRole(['super_admin', 'ops', 'director']), wagesCtrl.batchCreate);
 v1.post('/wage-batches/:id/confirm', requireRole(['super_admin', 'ops', 'director']), wagesCtrl.batchConfirm);
 v1.post('/wage-batches/:id/post', requireRole(['super_admin', 'ops', 'director']), wagesCtrl.batchPost);
 // v20261029i 批次撤回（发放错误修正：撤回 → 修正 → 审核 → 重新发放；posted 撤回同步删 draft 台账分录）
 v1.post('/wage-batches/:id/unpost', requireRole(['super_admin', 'ops', 'director']), wagesCtrl.batchUnpost);
 v1.get('/wage-rules', requireRole(['super_admin', 'ops', 'director', 'finance_view']), wagesCtrl.rulesList);
-v1.get('/wage-rules/:rankGrade', requireRole(['super_admin', 'ops', 'director', 'finance_view']), wagesCtrl.rulesDetail);
+v1.get(
+  '/wage-rules/:rankGrade',
+  requireRole(['super_admin', 'ops', 'director', 'finance_view']),
+  wagesCtrl.rulesDetail
+);
 
 /* ====== 差旅路费 travel-expenses 路由注册（v20261015）====== */
 const travelExpCtrl = require('../../controllers/travel-expenses');
 v1.get(
   '/travel-expenses',
-  validate({ paginate: true, query: Joi.object({ keyword: Joi.string().allow('').optional(), performerId: Joi.string().optional(), scheduleId: Joi.string().optional(), month: Joi.string().optional(), status: Joi.string().valid('active', 'cancelled', 'pending', 'rejected').optional() }).unknown(true) }),
+  validate({
+    paginate: true,
+    query: Joi.object({
+      keyword: Joi.string().allow('').optional(),
+      performerId: Joi.string().optional(),
+      scheduleId: Joi.string().optional(),
+      month: Joi.string().optional(),
+      status: Joi.string().valid('active', 'cancelled', 'pending', 'rejected').optional()
+    }).unknown(true)
+  }),
   requireRole(['super_admin', 'ops', 'director', 'finance_view']),
   travelExpCtrl.list
 );
@@ -1643,7 +1907,11 @@ v1.patch(
   travelExpCtrl.update
 );
 v1.delete('/travel-expenses/:id', requireRole(['super_admin']), travelExpCtrl.remove);
-v1.get('/travel-expenses/summary/:performerId/:month', requireRole(['super_admin', 'ops', 'director', 'finance_view']), travelExpCtrl.summaryByPerformerMonth);
+v1.get(
+  '/travel-expenses/summary/:performerId/:month',
+  requireRole(['super_admin', 'ops', 'director', 'finance_view']),
+  travelExpCtrl.summaryByPerformerMonth
+);
 
 /* ====== 员工借款 employee-loans 路由注册（v20261017）====== */
 const loanCtrl = require('../../controllers/employee-loans');
@@ -1671,31 +1939,44 @@ v1.post('/employee-loans/:id/approve', requireRole(['super_admin', 'ops', 'direc
 v1.post('/employee-loans/:id/reject', requireRole(['super_admin', 'ops', 'director']), loanCtrl.reject);
 v1.post('/employee-loans/:id/repay', requireRole(['super_admin', 'ops', 'director', 'finance_admin']), loanCtrl.repay);
 v1.delete('/employee-loans/:id', requireRole(['super_admin']), loanCtrl.remove);
-v1.get('/employee-loans/summary/:performerId/:month', requireRole(['super_admin', 'ops', 'director', 'finance_view']), loanCtrl.summary);
+v1.get(
+  '/employee-loans/summary/:performerId/:month',
+  requireRole(['super_admin', 'ops', 'director', 'finance_view']),
+  loanCtrl.summary
+);
 
 /* ====== 装卸车登记 load-unload-records 路由注册（v20261028f）====== */
 const luCtrl = require('../../controllers/load-unload-records');
 v1.get('/load-unload-records', requireRole(['super_admin', 'ops', 'director', 'finance_view']), luCtrl.list);
 v1.get('/load-unload-records/:id', requireRole(['super_admin', 'ops', 'director', 'finance_view']), luCtrl.detail);
-v1.post('/load-unload-records', requireRole(['super_admin', 'ops', 'director']), validate({
-  body: Joi.object({
-    performerId: Joi.string().required(),
-    recordDate: Joi.string().optional(),
-    recordType: Joi.string().valid('load', 'unload').required(),
-    attend: Joi.boolean().optional(),
-    remark: Joi.string().allow('').optional()
-  }).unknown(true)
-}), luCtrl.create);
-v1.patch('/load-unload-records/:id', requireRole(['super_admin', 'ops', 'director']), validate({
-  body: Joi.object({
-    recordDate: Joi.string().optional(),
-    recordType: Joi.string().valid('load', 'unload').optional(),
-    attend: Joi.boolean().optional(),
-    remark: Joi.string().allow('').optional()
-  }).unknown(true)
-}), luCtrl.update);
+v1.post(
+  '/load-unload-records',
+  requireRole(['super_admin', 'ops', 'director']),
+  validate({
+    body: Joi.object({
+      performerId: Joi.string().required(),
+      recordDate: Joi.string().optional(),
+      recordType: Joi.string().valid('load', 'unload').required(),
+      attend: Joi.boolean().optional(),
+      remark: Joi.string().allow('').optional()
+    }).unknown(true)
+  }),
+  luCtrl.create
+);
+v1.patch(
+  '/load-unload-records/:id',
+  requireRole(['super_admin', 'ops', 'director']),
+  validate({
+    body: Joi.object({
+      recordDate: Joi.string().optional(),
+      recordType: Joi.string().valid('load', 'unload').optional(),
+      attend: Joi.boolean().optional(),
+      remark: Joi.string().allow('').optional()
+    }).unknown(true)
+  }),
+  luCtrl.update
+);
 v1.delete('/load-unload-records/:id', requireRole(['super_admin', 'ops', 'director']), luCtrl.remove);
-
 
 /* ====== 演员表 cast-sheets 路由注册（v1）====== */
 // 权限：白名单放开到 创建者/管理员 场景，最终「仅创建者或管理员」判定在控制器内 _assertCanOperate
@@ -1730,28 +2011,19 @@ v1.delete('/cast-sheets/:id', requireRole(CAST_SHEET_ROLES), castSheetsCtrl.remo
 const settCtrl = require('../../controllers/system-settings');
 v1.get(
   '/system/settings',
-  validate({ paginate: true, query: Joi.object({ keyword: Joi.string().optional(), group: Joi.string().optional() }).unknown(true) }),
+  validate({
+    paginate: true,
+    query: Joi.object({ keyword: Joi.string().optional(), group: Joi.string().optional() }).unknown(true)
+  }),
   requireRole(['super_admin', 'ops']),
   settCtrl.list
 );
 v1.get('/system/info', requireRole(['super_admin', 'ops']), settCtrl.systemInfo);
 v1.get('/system/settings/key/:key', requireRole(['super_admin', 'ops', 'director', 'finance_view']), settCtrl.getByKey);
 v1.get('/system/settings/:id', requireRole(['super_admin', 'ops']), settCtrl.detail);
-v1.post(
-  '/system/settings',
-  requireRole(['super_admin']),
-  settCtrl.create
-);
-v1.patch(
-  '/system/settings/:id',
-  requireRole(['super_admin']),
-  settCtrl.update
-);
-v1.post(
-  '/system/settings/batch',
-  requireRole(['super_admin']),
-  settCtrl.batchUpdate
-);
+v1.post('/system/settings', requireRole(['super_admin']), settCtrl.create);
+v1.patch('/system/settings/:id', requireRole(['super_admin']), settCtrl.update);
+v1.post('/system/settings/batch', requireRole(['super_admin']), settCtrl.batchUpdate);
 v1.delete('/system/settings/:id', requireRole('super_admin'), settCtrl.remove);
 
 /* ====== 配置中心 admin-config 路由注册（仅系统管理员，保存即热生效）====== */
@@ -1785,11 +2057,7 @@ v1.put(
 
 /* ====== 组团配置云端共享 troupe-config 路由注册（v20260930 补注册）====== */
 const troupeConfigCtrl = require('../../controllers/troupe-config');
-v1.get(
-  '/troupe-config',
-  requireRole(['super_admin', 'ops', 'director', 'finance_view']),
-  troupeConfigCtrl.getAll
-);
+v1.get('/troupe-config', requireRole(['super_admin', 'ops', 'director', 'finance_view']), troupeConfigCtrl.getAll);
 v1.put(
   '/troupe-config/wage-grades',
   validate({ body: Joi.object({ grades: Joi.object().required() }) }),
@@ -1854,10 +2122,22 @@ v1.post(
 v1.get('/self-service/punch/today', selfServiceCtrl.todayPunchStatus);
 // v20261013：演职操作开放时限状态（门户打卡按钮启用依据）
 v1.get('/self-service/ops-window', perfWindowCtrl.opsWindow);
-v1.get('/self-service/punch/list', validate({ paginate: true, query: Joi.object({ month: Joi.string().optional() }) }), selfServiceCtrl.punchList);
+v1.get(
+  '/self-service/punch/list',
+  validate({ paginate: true, query: Joi.object({ month: Joi.string().optional() }) }),
+  selfServiceCtrl.punchList
+);
 // v20261012：员工查看本人考勤记录（含装台/卸台/事故分级等管理侧登记）
-v1.get('/self-service/attendance/list', validate({ paginate: true, query: Joi.object({ month: Joi.string().optional() }) }), selfServiceCtrl.attListSelf);
-v1.get('/self-service/wage/list', validate({ paginate: true, query: Joi.object({ month: Joi.string().optional() }) }), selfServiceCtrl.wageList);
+v1.get(
+  '/self-service/attendance/list',
+  validate({ paginate: true, query: Joi.object({ month: Joi.string().optional() }) }),
+  selfServiceCtrl.attListSelf
+);
+v1.get(
+  '/self-service/wage/list',
+  validate({ paginate: true, query: Joi.object({ month: Joi.string().optional() }) }),
+  selfServiceCtrl.wageList
+);
 // v20261018：天工资标准商议凭证（关联花名册+商议工资数据，仅本人可查，身份证脱敏）
 v1.get('/self-service/wage-agreement', selfServiceCtrl.wageAgreement);
 v1.post(
@@ -1941,7 +2221,12 @@ const wxUserQuery = Joi.object({
   toDate: Joi.string().allow('').max(30).optional()
 });
 
-v1.get('/wx-users', validate({ paginate: true, query: wxUserQuery }), requireRole(WX_USER_READ_ROLES), wxUsersCtrl.list);
+v1.get(
+  '/wx-users',
+  validate({ paginate: true, query: wxUserQuery }),
+  requireRole(WX_USER_READ_ROLES),
+  wxUsersCtrl.list
+);
 // 导出需先于 /:id 注册，避免被动态路由吞掉
 v1.get('/wx-users/export', validate({ query: wxUserQuery }), requireRole(WX_USER_WRITE_ROLES), wxUsersCtrl.exportCsv);
 v1.get('/wx-users/:id', requireRole(WX_USER_READ_ROLES), wxUsersCtrl.detail);
@@ -2041,12 +2326,7 @@ const swUpdateBody = Joi.object({
   remark: Joi.string().allow('').max(500).optional()
 }).min(1);
 
-v1.get(
-  '/software-customers',
-  validate({ paginate: true, query: swListQuery }),
-  swRead,
-  softwareCustomersCtrl.list
-);
+v1.get('/software-customers', validate({ paginate: true, query: swListQuery }), swRead, softwareCustomersCtrl.list);
 v1.get('/software-customers/stats', swRead, softwareCustomersCtrl.stats);
 v1.get(
   '/software-customers/reminders',
@@ -2055,12 +2335,7 @@ v1.get(
   softwareCustomersCtrl.reminders
 );
 v1.get('/software-customers/flow-nodes', swRead, softwareCustomersCtrl.flowNodes);
-v1.get(
-  '/software-customers/export',
-  validate({ query: swListQuery }),
-  swRead,
-  softwareCustomersCtrl.exportCsv
-);
+v1.get('/software-customers/export', validate({ query: swListQuery }), swRead, softwareCustomersCtrl.exportCsv);
 
 // 邮箱账号清单（多邮箱）：不返回明文授权码
 v1.get('/software-customers/machine-code/mailboxes', swRead, softwareCustomersCtrl.mailboxes);
@@ -2071,7 +2346,9 @@ v1.get(
   validate({
     paginate: true,
     query: Joi.object({
-      parseStatus: Joi.string().valid('pending', 'parsed', 'linked', 'unmatched', 'duplicate', 'mismatch', 'failed', 'ignored').optional(),
+      parseStatus: Joi.string()
+        .valid('pending', 'parsed', 'linked', 'unmatched', 'duplicate', 'mismatch', 'failed', 'ignored')
+        .optional(),
       keyword: Joi.string().allow('').optional(),
       mailbox: Joi.string().allow('').optional(),
       account: Joi.string().allow('').optional()
@@ -2110,19 +2387,9 @@ v1.post(
   softwareCustomersCtrl.machineCodePoll
 );
 
-v1.post(
-  '/software-customers',
-  validate({ body: swCreateBody }),
-  swWrite,
-  softwareCustomersCtrl.create
-);
+v1.post('/software-customers', validate({ body: swCreateBody }), swWrite, softwareCustomersCtrl.create);
 v1.get('/software-customers/:id', swRead, softwareCustomersCtrl.detail);
-v1.patch(
-  '/software-customers/:id',
-  validate({ body: swUpdateBody }),
-  swWrite,
-  softwareCustomersCtrl.update
-);
+v1.patch('/software-customers/:id', validate({ body: swUpdateBody }), swWrite, softwareCustomersCtrl.update);
 v1.delete('/software-customers/:id', requireRole('super_admin'), softwareCustomersCtrl.remove);
 v1.post(
   '/software-customers/:id/machine-code',

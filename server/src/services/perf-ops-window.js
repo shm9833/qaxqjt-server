@@ -25,11 +25,11 @@ const punchControl = require('./punch-control');
 const SETTING_KEY = 'perf_ops_window';
 
 const DEFAULT_PARAMS = {
-  enabled: true,        // 总开关：false 时入职登记与演职打卡两条通道同时关闭
-  forceOpen: false,     // 临时常开：true 时忽略总开关与排期，两条通道全部开放
-  openDaysBefore: 10,   // 入职登记：演出前几天开放
+  enabled: true, // 总开关：false 时入职登记与演职打卡两条通道同时关闭
+  forceOpen: false, // 临时常开：true 时忽略总开关与排期，两条通道全部开放
+  openDaysBefore: 10, // 入职登记：演出前几天开放
   opsOpenDaysBefore: 0, // 演职操作：演出前几天开放（0=演出当天00:00；装台打卡可设为1~2）
-  closeHoursAfter: 24   // 演出结束后多少小时关闭
+  closeHoursAfter: 24 // 演出结束后多少小时关闭
 };
 
 const _int = (v, dflt, min, max) => {
@@ -82,8 +82,12 @@ function cnDayStart(ms) {
   t.setUTCHours(0, 0, 0, 0);
   return t.getTime() - 8 * 3600e3;
 }
-function cnDayEnd(ms) { return cnDayStart(ms) + 24 * 3600e3 - 1; }
-function cnYMD(ms) { return new Date(ms + 8 * 3600e3).toISOString().substring(0, 10); }
+function cnDayEnd(ms) {
+  return cnDayStart(ms) + 24 * 3600e3 - 1;
+}
+function cnYMD(ms) {
+  return new Date(ms + 8 * 3600e3).toISOString().substring(0, 10);
+}
 
 async function _computeWindowRaw(nowInput) {
   const now = nowInput || Date.now();
@@ -123,14 +127,18 @@ async function _computeWindowRaw(nowInput) {
       })
     ]);
     for (const r of schedules) {
-      if (!r.scheduleDateStart) continue;
+      if (!r.scheduleDateStart) {
+        continue;
+      }
       segs.push({
         start: cnDayStart(new Date(r.scheduleDateStart).getTime()),
         end: cnDayEnd(new Date(r.scheduleDateEnd || r.scheduleDateStart).getTime())
       });
     }
     for (const c of castSheets) {
-      if (!c.performanceDate) continue;
+      if (!c.performanceDate) {
+        continue;
+      }
       const d = new Date(c.performanceDate).getTime();
       segs.push({ start: cnDayStart(d), end: cnDayEnd(d) });
     }
@@ -139,7 +147,13 @@ async function _computeWindowRaw(nowInput) {
   }
   // 无排期数据：不启用限制
   if (!segs.length) {
-    return Object.assign(base, { registerOpen: true, opsOpen: true, message: '', nextOpenDate: null, note: 'no_schedules' });
+    return Object.assign(base, {
+      registerOpen: true,
+      opsOpen: true,
+      message: '',
+      nextOpenDate: null,
+      note: 'no_schedules'
+    });
   }
   segs.sort((a, b) => a.start - b.start);
   // 合并连续演出段：下一场开始 ≤ 当前段结束+关闭时长 → 自动续接
@@ -148,7 +162,9 @@ async function _computeWindowRaw(nowInput) {
   for (const s of segs) {
     const last = runs[runs.length - 1];
     if (last && s.start <= last.end + closeMs + 1) {
-      if (s.end > last.end) last.end = s.end;
+      if (s.end > last.end) {
+        last.end = s.end;
+      }
     } else {
       runs.push({ start: s.start, end: s.end });
     }
@@ -162,16 +178,24 @@ async function _computeWindowRaw(nowInput) {
     const regFrom = run.start - regOpenMs;
     const opsFrom = run.start - opsOpenMs;
     const runClose = run.end + closeMs;
-    if (now >= regFrom && now <= runClose) registerOpen = true;
-    if (now >= opsFrom && now <= runClose) opsOpen = true;
-    if (nextOpen === null && regFrom > now) nextOpen = regFrom;
+    if (now >= regFrom && now <= runClose) {
+      registerOpen = true;
+    }
+    if (now >= opsFrom && now <= runClose) {
+      opsOpen = true;
+    }
+    if (nextOpen === null && regFrom > now) {
+      nextOpen = regFrom;
+    }
   }
   return Object.assign(base, {
     registerOpen,
     opsOpen,
     runs: runs.length,
     nextOpenDate: nextOpen === null ? null : cnYMD(nextOpen),
-    message: registerOpen ? '' : `入职登记通道暂未开放（演出前${P.openDaysBefore}天自动开放，演出结束后${P.closeHoursAfter}小时关闭）`
+    message: registerOpen
+      ? ''
+      : `入职登记通道暂未开放（演出前${P.openDaysBefore}天自动开放，演出结束后${P.closeHoursAfter}小时关闭）`
   });
 }
 
@@ -184,8 +208,13 @@ async function computeWindow(nowInput) {
     const since = ctl.current ? ctl.current.start : null;
     const icon = ctl.mode === 'vacation' ? '🏖️' : '⏸️';
     w.opsOpen = false;
-    w.message = icon + label + '中' + (since ? '（自 ' + since + ' 起）' : '') +
-      '，员工打卡与工资确认暂停' + (ctl.current && ctl.current.reason ? '；原因：' + ctl.current.reason : '') +
+    w.message =
+      icon +
+      label +
+      '中' +
+      (since ? '（自 ' + since + ' 起）' : '') +
+      '，员工打卡与工资确认暂停' +
+      (ctl.current && ctl.current.reason ? '；原因：' + ctl.current.reason : '') +
       '；恢复开放后自动重开';
     w.control = { mode: ctl.mode, since, reason: ctl.current ? ctl.current.reason || '' : '' };
   } else {

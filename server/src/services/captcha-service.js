@@ -13,7 +13,11 @@ const { generate } = require('./captcha-svg');
 
 const TTL_MS = 2 * 60 * 1000; // 2 分钟
 
-const sha256 = s => crypto.createHash('sha256').update(String(s || '')).digest('hex');
+const sha256 = s =>
+  crypto
+    .createHash('sha256')
+    .update(String(s || ''))
+    .digest('hex');
 
 async function issue(ip) {
   const { svg, answer } = generate();
@@ -39,10 +43,16 @@ async function issue(ip) {
  * 校验通过或失败都把 challenge 标记为 consumed（一次性，防重放）。
  */
 async function verify(id, input) {
-  if (!id || !input) return { ok: false, code: 'MISSING' };
+  if (!id || !input) {
+    return { ok: false, code: 'MISSING' };
+  }
   const row = await prisma.captchaChallenge.findUnique({ where: { id } });
-  if (!row) return { ok: false, code: 'NOT_FOUND' };
-  if (row.consumedAt) return { ok: false, code: 'CONSUMED' };
+  if (!row) {
+    return { ok: false, code: 'NOT_FOUND' };
+  }
+  if (row.consumedAt) {
+    return { ok: false, code: 'CONSUMED' };
+  }
   if (row.expiresAt < new Date()) {
     await prisma.captchaChallenge.update({ where: { id }, data: { consumedAt: new Date() } });
     return { ok: false, code: 'EXPIRED' };
@@ -51,7 +61,9 @@ async function verify(id, input) {
   const got = sha256(String(input).toUpperCase());
   // 无论对错，标记已消费（防暴力枚举同一 challenge）
   await prisma.captchaChallenge.update({ where: { id }, data: { consumedAt: new Date() } });
-  if (got !== expected) return { ok: false, code: 'WRONG' };
+  if (got !== expected) {
+    return { ok: false, code: 'WRONG' };
+  }
   return { ok: true };
 }
 
