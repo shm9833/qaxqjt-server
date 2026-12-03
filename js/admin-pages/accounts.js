@@ -534,25 +534,25 @@
         if (!accountId) { __toast('⚠️ 账号参数缺失', 'warning'); return; }
         __resetCtx = { accountId: String(accountId), username: String(username||''), label: String(label || username) };
         document.getElementById('resetUserLabel').innerText = String(__resetCtx.label) + '（账号：' + String(__resetCtx.username) + '）';
-        document.getElementById('inp_new_pwd').value = '';
         openModal('resetPwdModal');
       }
       function doResetPwd() {
         // 🔧 S6 FIX：防抖锁
         if (window.__OP_LOCKS && window.__OP_LOCKS.doResetPwd) { __toast('⚠️ 正在处理，请稍候…', 'warning'); return; }
         try { if (!window.__OP_LOCKS) window.__OP_LOCKS = {}; window.__OP_LOCKS.doResetPwd = true; setTimeout(function () { try { delete window.__OP_LOCKS.doResetPwd; } catch (_) { } }, 800); } catch (_lo) { }
-        var newPwd = (document.getElementById('inp_new_pwd') || {}).value || '';
-        if (!newPwd || newPwd.length < 8) { __toast('❌ 新密码长度至少 8 位', 'error'); return; }
         var accId = __resetCtx.accountId;
         if (!accId) { __toast('❌ 缺少 accountId', 'error'); return; }
         (async function(){
           try {
             __toast('⏳ 正在重置密码…', 'success');
-            await QAXQJT_API.post('/v1/accounts/' + encodeURIComponent(accId) + '/reset-password', {
-              password: String(newPwd)
-            });
-            __toast('🔑 密码重置成功（账号：' + __resetCtx.username + '，已吊销其全部会话）· 请通过安全渠道告知新密码', 'success');
+            // E-2 §6：新密码由服务端生成，前端不传明文
+            var res = await QAXQJT_API.post('/v1/accounts/' + encodeURIComponent(accId) + '/reset-password');
+            var temp = (res && res.temporaryPassword) ? String(res.temporaryPassword) : '';
             closeResetPwdModal();
+            if (!temp) { __toast('🔑 密码已重置，但未返回临时密码，请联系运维', 'warning'); return; }
+            try { if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(temp); } catch (_c) {}
+            window.prompt('密码已重置。请立即复制一次性临时密码，并通过安全渠道告知用户（关闭后无法再次查看）：', temp);
+            __toast('🔑 已生成一次性临时密码，该账号全部会话已吊销', 'success');
           } catch(e) {
             __toast('❌ 重置失败：' + (e && e.message ? e.message : e), 'error');
           }

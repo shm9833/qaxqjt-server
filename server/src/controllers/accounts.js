@@ -11,6 +11,7 @@
  * PATCH  /v1/accounts/me/password           自己改密码（M-14 强制改密后走这里）
  */
 const { nanoid } = require('nanoid');
+const crypto = require('crypto');
 const prisma = require('../utils/prisma');
 const { success, created, parsePage, pagedSuccess } = require('../utils/response');
 const { idByCtx, nowMs } = require('../config');
@@ -175,23 +176,44 @@ const remove = async ctx => {
   return success(ctx, { id: row.id, status: 'deleted' });
 };
 
-const resetPwd = async ctx => {
-  const { password } = ctx.request.body;
-  if (!password || String(password).length < 8) {
-    throw new BusinessError('VALIDATION_ERROR', '密码至少 8 位');
+// 生成一次性临时密码：服务端生成，不接受前端传入明文（E-2 §6 规范）
+function generateTempPassword() {
+  const sets = ['ABCDEFGHJKLMNPQRSTUVWXYZ', 'abcdefghijkmnopqrstuvwxyz', '23456789', '!@#$%^&*_-+=?'];
+  const chars = sets.map(s => s[crypto.randomInt(s.length)]);
+  const all = sets.join('');
+  while (chars.length < 16) chars.push(all[crypto.randomInt(all.length)]);
+  for (let i = chars.length - 1; i > 0; i--) {
+    const j = crypto.randomInt(i + 1);
+    const t = chars[i];
+    chars[i] = chars[j];
+    chars[j] = t;
   }
+  return chars.join('');
+}
+
+const resetPwd = async ctx => {
+  const tempPassword = generateTempPassword();
   const row = await prisma.accountsV2.update({
     where: { id: ctx.params.id },
     data: {
-      passwordHash: await hashPassword(String(password)),
+      passwordHash: await hashPassword(tempPassword),
       forcePwdChange: true,
+      failedLoginCount: 0,
+      lockedUntil: null,
       updatedAt: new Date(),
       ts: BigInt(nowMs())
     }
   });
   await _revokeSessions(row.id);
-  await audit({ ctx, module: 'iam', action: 'ACCOUNT_RESET_PWD', targetId: row.id });
-  return success(ctx, { id: row.id, forcePwdChange: true });
+  await audit({
+    ctx,
+    module: 'iam',
+    action: 'ACCOUNT_RESET_PWD',
+    targetId: row.id,
+    detail: { generated: true, forcePwdChange: true }
+  });
+  ctx.set('Cache-Control', 'no-store');
+  return success(ctx, { id: row.id, forcePwdChange: true, temporaryPassword: tempPassword });
 };
 
 const changeMyPwd = async ctx => {

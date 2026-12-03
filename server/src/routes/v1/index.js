@@ -444,12 +444,7 @@ v1.patch(
   accountsCtrl.update
 );
 v1.delete('/accounts/:id', requireRole('super_admin'), accountsCtrl.remove);
-v1.post(
-  '/accounts/:id/reset-password',
-  validate({ body: Joi.object({ password: Joi.string().min(8).max(128).required() }) }),
-  requireRole('super_admin'),
-  accountsCtrl.resetPwd
-);
+v1.post('/accounts/:id/reset-password', requireRole('super_admin'), accountsCtrl.resetPwd);
 v1.patch(
   '/accounts/me/password',
   validate({
