@@ -41,12 +41,14 @@ RUN mkdir -p /app/data /app/logs /app/.tmp-upload
 RUN chmod +x start-prod.sh
 
 # 环境变量
+# 安全：JWT 密钥禁止内置默认值，必须由运行时注入（docker run -e / compose / K8s Secret）；
+#       留空时生产环境校验会拒绝启动，避免误用镜像内弱密钥。
 ENV TZ=Asia/Shanghai \
     NODE_ENV=production \
     PORT=3001 \
     DATABASE_URL="file:/app/data/prod.db" \
-    JWT_ACCESS_SECRET="qaxqjt-jwt-access-secret-change-in-prod-2026" \
-    JWT_REFRESH_SECRET="qaxqjt-jwt-refresh-secret-change-in-prod-2026" \
+    JWT_ACCESS_SECRET="" \
+    JWT_REFRESH_SECRET="" \
     CORS_ORIGINS="*" \
     LOG_LEVEL="warn"
 
