@@ -233,31 +233,32 @@ async function fillWith(page, overrides) {
     check('[行为] 提示含「已填充 13 项」', st.toast.indexOf('已填充 ' + FIELDS.length + ' 项') !== -1, st.toast);
 
     // ===== B. 边界场景 =====
-    // B1 空值
+    // B1 空值（skipEmpty 默认开启：跳过空串并保留原值）
     const emptyOv = {};
     SELECTORS.forEach(s => { emptyOv[s] = ''; });
     const b1 = await fillWith(page, emptyOv);
-    const b1AllEmpty = SELECTORS.every(s => b1.values[s] === '');
+    const b1Same = SELECTORS.every(s => b1.values[s] === st.values[s]);
     const b1Required = await readState(page);
-    const b1MissingCount = b1Required.required.filter(r => r.value === '' && r.valid === false).length;
-    check('[B1 空值] 引擎不报错且写入空串', b1.summary && b1.summary.filled === FIELDS.length && b1AllEmpty, JSON.stringify(b1.summary));
-    check('[B1 空值] 必填为空时原生校验标记 valueMissing（预期）', b1MissingCount >= 3, 'required-invalid=' + b1MissingCount);
+    check('[B1 空值] 空串被跳过且保留原值', b1.summary && b1.summary.filled === 0 && b1.summary.skipped === FIELDS.length && b1Same, JSON.stringify(b1.summary));
+    check('[B1 空值] 必填字段未被清空', b1Required.required.every(r => r.value !== '' && r.valid === true), JSON.stringify(b1Required.required));
     check('[B1 空值] 未触发提交', b1Required.submitted === false, b1Required.submitted);
 
-    // B2 超长内容
+    // B2 超长内容（按 maxLength 截断）
     const longName = '张'.repeat(300);
     const longReq = '长'.repeat(5000);
     const b2 = await fillWith(page, { '#editCustomerName': longName, '#editSpecialRequirements': longReq });
-    check('[B2 超长] 300 字姓名原样写入', b2.values['#editCustomerName'] === longName, (b2.values['#editCustomerName'] || '').length);
-    check('[B2 超长] 5000 字特殊要求原样写入', b2.values['#editSpecialRequirements'] === longReq, (b2.values['#editSpecialRequirements'] || '').length);
+    check('[B2 超长] 姓名截断到 50 字', b2.values['#editCustomerName'] === '张'.repeat(50), (b2.values['#editCustomerName'] || '').length);
+    check('[B2 超长] 特殊要求截断到 500 字', b2.values['#editSpecialRequirements'] === '长'.repeat(500), (b2.values['#editSpecialRequirements'] || '').length);
+    check('[B2 超长] 汇总记录 2 项截断', b2.summary && b2.summary.truncated === 2, JSON.stringify(b2.summary));
 
     // B3 特殊字符 / XSS
+    const payloadShort = '<script>window.__xss=1</script>&"\'';
     const payload = '<script>window.__xss=1</script>&"\'<img src=x onerror=window.__xss=2>';
     const beforeScripts = await page.evaluate(() => document.querySelectorAll('script').length);
-    const b3 = await fillWith(page, { '#editCustomerName': payload, '#editInternalRemark': payload });
+    const b3 = await fillWith(page, { '#editCustomerName': payloadShort, '#editInternalRemark': payload });
     const b3xss = await page.evaluate(() => window.__xss);
     const afterScripts = await page.evaluate(() => document.querySelectorAll('script').length);
-    check('[B3 特殊字符] 原样写入且未执行', b3.values['#editCustomerName'] === payload && b3xss === undefined, 'xss=' + b3xss);
+    check('[B3 特殊字符] 原样写入且未执行', b3.values['#editCustomerName'] === payloadShort && b3.values['#editInternalRemark'] === payload && b3xss === undefined, 'xss=' + b3xss);
     check('[B3 特殊字符] 未注入新 script 节点', afterScripts === beforeScripts, beforeScripts + '→' + afterScripts);
 
     // B4 数字边界
@@ -297,8 +298,14 @@ async function fillWith(page, overrides) {
 
     // B6 非法日期 / 日期格式转换
     const b6 = await fillWith(page, { '#editPerformanceStartDate': '2026-13-45', '#editPerformanceEndDate': '2026/12/03' });
-    check('[B6 日期] 非法日期被浏览器规范为空串', b6.values['#editPerformanceStartDate'] === '', JSON.stringify(b6.values['#editPerformanceStartDate']));
+    check('[B6 日期] 非法日期被跳过并保留原值', b6.values['#editPerformanceStartDate'] === st.values['#editPerformanceStartDate'] && b6.summary && b6.summary.invalid === 1, JSON.stringify({ value: b6.values['#editPerformanceStartDate'], summary: b6.summary }));
     check('[B6 日期] 斜杠日期自动转换为 YYYY-MM-DD', b6.values['#editPerformanceEndDate'] === '2026-12-03', b6.values['#editPerformanceEndDate']);
+
+    // B6b 非法日期用户提示
+    await page.click('#qaxqjt-autofill-btn');
+    await page.waitForSelector('#qaxqjt-autofill-toast', { timeout: 15000 });
+    const b6toast = await page.$eval('#qaxqjt-autofill-toast', el => el.textContent || '');
+    check('[B6 日期] 非法日期有用户提示', b6toast.indexOf('日期格式无效') !== -1 && b6toast.indexOf('已保留原值') !== -1, b6toast);
 
     // B7 保存链路拦截（仅本地执行，避免对线上产生真实写请求）
     if (!liveUrl) {

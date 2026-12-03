@@ -11,6 +11,8 @@
   var DEFAULTS = {
     enabled: true,
     autoSubmit: false,
+    // 空值保护：默认跳过空字符串，避免覆盖已有内容（字段/页面可单独覆盖）
+    skipEmpty: true,
     ui: { showButton: true, label: '自动填写（测试）' },
     pages: {}
   };
@@ -78,6 +80,15 @@
     return value;
   }
 
+  function isValidDateStr(s) {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(s)) return false;
+    var y = Number(s.slice(0, 4));
+    var m = Number(s.slice(5, 7));
+    var d = Number(s.slice(8, 10));
+    var dt = new Date(y, m - 1, d);
+    return dt.getFullYear() === y && dt.getMonth() === m - 1 && dt.getDate() === d;
+  }
+
   function isHidden(el) {
     if (el.type === 'hidden') return true;
     if (el.offsetParent === null) return true;
@@ -97,7 +108,7 @@
     el.dispatchEvent(new Event('change', { bubbles: true }));
   }
 
-  function fillOne(node, field) {
+  function fillOne(node, field, pageCfg) {
     var type = field.type || 'text';
     var raw = resolveValue(field.value);
     var value = raw === undefined || raw === null ? '' : String(raw);
@@ -105,6 +116,25 @@
     if (node.disabled || node.readOnly) return 'skipped';
     if (type === 'hidden' && !field.includeHidden) return 'skipped';
     if (type !== 'hidden' && isHidden(node)) return 'hidden';
+
+    // 空值保护：字段 > 页面 > 全局，默认跳过空串（checkbox 不受影响）
+    var skipEmpty =
+      field.skipEmpty !== undefined
+        ? !!field.skipEmpty
+        : pageCfg && pageCfg.skipEmpty !== undefined
+          ? !!pageCfg.skipEmpty
+          : config.skipEmpty !== false;
+    if (skipEmpty && type !== 'checkbox' && type !== 'radio' && value.trim() === '') return 'skipped';
+
+    // 超长截断：显式 maxLength 优先，其次遵循控件自身的 maxlength
+    var truncated = false;
+    if (type !== 'select' && type !== 'checkbox' && type !== 'radio' && type !== 'date') {
+      var limit = Number(field.maxLength) > 0 ? Number(field.maxLength) : node.maxLength > 0 ? node.maxLength : 0;
+      if (limit > 0 && value.length > limit) {
+        value = value.slice(0, limit);
+        truncated = true;
+      }
+    }
 
     if (type === 'select') {
       var matched = false;
@@ -160,15 +190,17 @@
             String(d.getDate()).padStart(2, '0');
         }
       }
+      // 非法日期不写入，避免浏览器静默清空原值；由汇总/提示告知用户
+      if (date !== '' && !isValidDateStr(date)) return 'invalid';
       setNativeValue(node, date);
       return 'filled';
     }
 
     setNativeValue(node, value);
-    return 'filled';
+    return truncated ? 'truncated' : 'filled';
   }
 
-  function showToast(text) {
+  function showToast(text, durationMs) {
     var old = document.getElementById('qaxqjt-autofill-toast');
     if (old && old.parentNode) old.parentNode.removeChild(old);
     var tip = document.createElement('div');
@@ -180,7 +212,7 @@
     document.body.appendChild(tip);
     setTimeout(function () {
       if (tip.parentNode) tip.parentNode.removeChild(tip);
-    }, 2600);
+    }, durationMs || 2600);
   }
 
   async function fill(pageKey) {
@@ -199,7 +231,7 @@
     );
     if (!root) return { error: 'root-not-found', page: key, root: page.root };
 
-    var summary = { page: key, filled: 0, skipped: 0, missing: 0, hidden: 0, details: [] };
+    var summary = { page: key, filled: 0, skipped: 0, missing: 0, hidden: 0, truncated: 0, invalid: 0, details: [] };
     var fields = page.fields || [];
     for (var i = 0; i < fields.length; i++) {
       var f = fields[i];
@@ -219,18 +251,21 @@
       }
       var status = 'skipped';
       for (var n = 0; n < nodes.length; n++) {
-        var one = fillOne(nodes[n], f);
-        if (one === 'filled') {
+        var one = fillOne(nodes[n], f, page);
+        if (one === 'filled' || one === 'truncated') {
           nodes[n].setAttribute('data-autofilled', '1');
-          status = 'filled';
+          status = one;
           break;
         }
         if (one === 'hidden') status = 'hidden';
+        else if (one === 'invalid') status = 'invalid';
         else if (one === 'skipped' && status === 'skipped') status = 'skipped';
       }
-      if (status === 'filled') summary.filled++;
+      if (status === 'filled' || status === 'truncated') summary.filled++;
       else if (status === 'hidden') summary.hidden++;
+      else if (status === 'invalid') summary.invalid++;
       else summary.skipped++;
+      if (status === 'truncated') summary.truncated++;
       summary.details.push({ selector: selector, status: status });
     }
 
@@ -249,7 +284,16 @@
 
   function report(summary) {
     if (summary && summary.filled !== undefined) {
-      showToast('已填充 ' + summary.filled + ' 项，跳过 ' + (summary.skipped + summary.hidden) + ' 项，缺失 ' + summary.missing + ' 项');
+      var text = '已填充 ' + summary.filled + ' 项，跳过 ' + (summary.skipped + summary.hidden) + ' 项，缺失 ' + summary.missing + ' 项';
+      if (summary.truncated) text += '，超长截断 ' + summary.truncated + ' 项';
+      if (summary.invalid) text += '，日期格式无效 ' + summary.invalid + ' 项（已保留原值）';
+      showToast(text, summary.truncated || summary.invalid ? 4600 : 2600);
+      if (summary.invalid) {
+        var bad = (summary.details || []).filter(function (d) {
+          return d.status === 'invalid';
+        });
+        console.warn('[FormAutofill] 日期格式无效，已跳过：', bad);
+      }
       console.info('[FormAutofill]', summary);
     } else {
       showToast('自动填写未执行：' + ((summary && (summary.error || summary.skipped)) || 'unknown'));
