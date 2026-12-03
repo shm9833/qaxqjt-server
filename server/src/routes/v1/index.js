@@ -8,6 +8,7 @@ const Router = require('@koa/router');
 const { Joi, validate } = require('../../middleware/validate');
 const { requireRole } = require('../../middleware/auth');
 const authCtrl = require('../../controllers/auth');
+const forgotCtrl = require('../../controllers/forgot');
 const accountsCtrl = require('../../controllers/accounts');
 const rolesCtrl = require('../../controllers/roles');
 const auditCtrl = require('../../controllers/audit');
@@ -68,6 +69,10 @@ v1.post(
   authCtrl.logout
 );
 v1.get('/auth/me', authCtrl.me);
+
+// ========== 找回密码（邮箱验证码，无鉴权）==========
+v1.post('/admin/forgot/send-email', forgotCtrl.sendEmail);
+v1.post('/admin/forgot/reset', forgotCtrl.reset);
 
 // ========== 后台消息提醒（运营信箱；头部角标 + 消息面板）==========
 const adminMsgGuard = requireRole(['super_admin', 'ops', 'director']);

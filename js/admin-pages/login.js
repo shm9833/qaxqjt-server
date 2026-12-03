@@ -885,18 +885,95 @@
           __TOAST('匹配成功，共找到 '+matches.length+' 个账号', 'success');
         } catch (e) { __TOAST('找回失败：' + String(e.message || e), 'error'); }
       };
+      /* ===== 找回密码（邮箱验证码，生产模式）===== */
+      var __fpCtx = { email: '', token: '', countdown: null };
+      function __fpMsg(text, ok) {
+        var el = document.getElementById('fpMsg');
+        if (!el) return;
+        el.style.color = ok ? '#0a7d32' : '#c00';
+        el.innerText = text || '';
+      }
+      window.__fpOpen = function () {
+        var ov = document.getElementById('fpOverlay');
+        if (!ov) { alert('找回密码组件未加载，请刷新页面重试'); return; }
+        var e = document.getElementById('fpEmail'); if (e) e.value = '';
+        var c = document.getElementById('fpCode'); if (c) c.value = '';
+        var p = document.getElementById('fpPwd'); if (p) p.value = '';
+        var p2 = document.getElementById('fpPwd2'); if (p2) p2.value = '';
+        __fpCtx = { email: '', token: '', countdown: null };
+        __fpMsg('');
+        ov.style.display = 'flex';
+      };
+      window.__fpClose = function () {
+        var ov = document.getElementById('fpOverlay');
+        if (ov) ov.style.display = 'none';
+        if (__fpCtx.countdown) { clearInterval(__fpCtx.countdown); __fpCtx.countdown = null; }
+        var b = document.getElementById('fpSendBtn'); if (b) { b.disabled = false; b.innerText = '发送验证码'; }
+      };
+      window.__fpSend = async function () {
+        var email = String((document.getElementById('fpEmail') || {}).value || '').trim();
+        if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)) { __fpMsg('请输入有效的邮箱地址'); return; }
+        var btn = document.getElementById('fpSendBtn');
+        if (btn && btn.disabled) return;
+        if (btn) { btn.disabled = true; btn.innerText = '发送中…'; }
+        try {
+          var api = window.QAXQJT_API;
+          if (!api) throw new Error('接口组件未加载，请刷新页面');
+          var r = await api.post('/v1/admin/forgot/send-email', { email: email, scene: 'forgot_password' });
+          __fpCtx.email = email;
+          __fpCtx.token = (r && r.sceneToken) || '';
+          __fpMsg('验证码已发送（5 分钟内有效），请查收邮箱', true);
+          var left = 60;
+          if (__fpCtx.countdown) clearInterval(__fpCtx.countdown);
+          __fpCtx.countdown = setInterval(function () {
+            left -= 1;
+            if (!btn) return;
+            if (left <= 0) {
+              clearInterval(__fpCtx.countdown);
+              __fpCtx.countdown = null;
+              btn.disabled = false;
+              btn.innerText = '发送验证码';
+            } else {
+              btn.innerText = left + 's 后重发';
+            }
+          }, 1000);
+        } catch (e) {
+          if (btn) { btn.disabled = false; btn.innerText = '发送验证码'; }
+          __fpMsg(String((e && e.message) || e));
+        }
+      };
+      window.__fpReset = async function () {
+        var email = String((document.getElementById('fpEmail') || {}).value || '').trim();
+        var code = String((document.getElementById('fpCode') || {}).value || '').trim();
+        var pwd = String((document.getElementById('fpPwd') || {}).value || '');
+        var pwd2 = String((document.getElementById('fpPwd2') || {}).value || '');
+        if (!__fpCtx.token) { __fpMsg('请先获取邮箱验证码'); return; }
+        if (email.toLowerCase() !== String(__fpCtx.email || '').toLowerCase()) { __fpMsg('邮箱与获取验证码时不一致，请重新获取'); return; }
+        if (!/^\d{6}$/.test(code)) { __fpMsg('请输入 6 位验证码'); return; }
+        if (pwd.length < 8 || !/[A-Za-z]/.test(pwd) || !/\d/.test(pwd)) { __fpMsg('新密码需 8~64 位且同时包含字母和数字'); return; }
+        if (pwd !== pwd2) { __fpMsg('两次输入的密码不一致'); return; }
+        try {
+          var api = window.QAXQJT_API;
+          if (!api) throw new Error('接口组件未加载，请刷新页面');
+          await api.post('/v1/admin/forgot/reset', {
+            email: email,
+            sceneToken: __fpCtx.token,
+            emailCode: code,
+            newPassword: pwd,
+            confirmPassword: pwd2
+          });
+          __fpMsg('✅ 密码重置成功，3 秒后返回登录', true);
+          setTimeout(function () { window.__fpClose(); }, 3000);
+        } catch (e) {
+          __fpMsg(String((e && e.message) || e));
+        }
+      };
+
       window.__recoverPassword = function __recoverPassword() {
         try {
-          // A-7 安全加固：生产模式直接提示走后端短信（禁止本地 123456 重置）
+          // 生产模式：邮箱验证码找回（禁止本地 123456 重置）
           var MODE = __getDeployMode();
-          if (MODE !== 'demo') {
-            if (window.QinApp && window.QinApp.Utils) {
-              window.QinApp.Utils.toast('🔐 生产模式：找回密码请使用登录页「找回密码」短信验证码流程，或联系系统管理员在账号权限页重置。（详见《E-2 后端REST鉴权规范v1.0》接口 6-1~6-2）', 'error', 8000);
-            } else {
-              alert('🔐 生产模式：找回密码请使用短信验证码流程，或联系管理员重置。\n（本地演示：F12 执行 localStorage.setItem("qaxqjt_deploy_mode","demo") 后刷新，再使用演示模式找回。）');
-            }
-            return;
-          }
+          if (MODE !== 'demo') { window.__fpOpen(); return; }
           // Demo 模式：用小时动态密码 = 登录框密码（保持一致），不再用 123456
           var pad2 = function(n){ return n<10?'0'+n:''+n; };
           var now = new Date();
