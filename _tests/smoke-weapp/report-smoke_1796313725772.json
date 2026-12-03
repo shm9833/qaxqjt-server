@@ -1,0 +1,190 @@
+{
+  "report": {
+    "runId": "smoke_1796313725772",
+    "startedAt": "2026-12-04 00:02:05",
+    "finishedAt": "2026-12-04 00:02:14",
+    "durationMs": 9113,
+    "env": {
+      "apiBase": "http://127.0.0.1:3001",
+      "sdkVersion": "3.18.1",
+      "platform": "devtools",
+      "taroEnv": "weapp"
+    },
+    "cases": [
+      {
+        "id": "api-plays",
+        "name": "剧目列表接口",
+        "category": "接口",
+        "status": "passed",
+        "durationMs": 16,
+        "expected": "HTTP 成功且返回数组",
+        "actual": "数组长度 5",
+        "repro": "GET /v1/plays/public?pageSize=5"
+      },
+      {
+        "id": "api-schedules",
+        "name": "排期列表接口",
+        "category": "接口",
+        "status": "passed",
+        "durationMs": 14,
+        "expected": "HTTP 成功且返回数组",
+        "actual": "数组长度 3",
+        "repro": "GET /v1/schedules/public"
+      },
+      {
+        "id": "api-categories",
+        "name": "剧目分类接口",
+        "category": "接口",
+        "status": "passed",
+        "durationMs": 13,
+        "expected": "HTTP 成功且返回数组",
+        "actual": "数组长度 5",
+        "repro": "GET /v1/play-categories/public"
+      },
+      {
+        "id": "api-upcoming",
+        "name": "首页近期开演数据组装",
+        "category": "接口",
+        "status": "passed",
+        "durationMs": 1,
+        "expected": "返回数组，且元素包含 play/session",
+        "actual": "近期场次 3 条",
+        "repro": "getUpcoming(3) → /v1/plays/public + /v1/schedules/public"
+      },
+      {
+        "id": "api-rate",
+        "name": "接口请求成功率",
+        "category": "接口",
+        "status": "passed",
+        "durationMs": 0,
+        "expected": "接口成功率 ≥ 90%",
+        "actual": "成功率 100.0%（4/4）",
+        "repro": "并行请求 /v1/plays/public、/v1/schedules/public、/v1/play-categories/public、getUpcoming(3)"
+      },
+      {
+        "id": "page-home",
+        "name": "首页加载与关键元素渲染",
+        "category": "页面",
+        "status": "passed",
+        "durationMs": 1796,
+        "expected": "页面可打开且元素存在，加载 ≤ 3000ms",
+        "actual": "加载 524ms，元素 #smoke-home-root:1，#smoke-home-hero:1，#smoke-home-quick:1，#smoke-home-upcoming-item:1",
+        "repro": "Taro.switchTab({ url: '/pages/home/index' }) → 探针 #smoke-home-root, #smoke-home-hero, #smoke-home-quick, #smoke-home-upcoming-item"
+      },
+      {
+        "id": "page-plays",
+        "name": "演出列表页跳转与渲染",
+        "category": "页面",
+        "status": "passed",
+        "durationMs": 1631,
+        "expected": "页面可打开且元素存在，加载 ≤ 3000ms",
+        "actual": "加载 421ms，元素 #smoke-plays-root:1，#smoke-plays-summary:1，#smoke-plays-item:1",
+        "repro": "Taro.switchTab({ url: '/pages/plays/index' }) → 探针 #smoke-plays-root, #smoke-plays-summary, #smoke-plays-item"
+      },
+      {
+        "id": "page-orders",
+        "name": "预约页跳转与渲染",
+        "category": "页面",
+        "status": "passed",
+        "durationMs": 1738,
+        "expected": "页面可打开且元素存在，加载 ≤ 3000ms",
+        "actual": "加载 443ms，元素 #smoke-orders-root:1，#smoke-orders-tabs:1",
+        "repro": "Taro.switchTab({ url: '/pages/orders/index' }) → 探针 #smoke-orders-root, #smoke-orders-tabs"
+      },
+      {
+        "id": "page-mine",
+        "name": "我的页跳转与渲染",
+        "category": "页面",
+        "status": "passed",
+        "durationMs": 1679,
+        "expected": "页面可打开且元素存在，加载 ≤ 3000ms",
+        "actual": "加载 407ms，元素 #smoke-mine-root:1，#smoke-mine-stats:1",
+        "repro": "Taro.switchTab({ url: '/pages/mine/index' }) → 探针 #smoke-mine-root, #smoke-mine-stats"
+      },
+      {
+        "id": "nav-schedules",
+        "name": "核心入口 · 档期预约",
+        "category": "交互",
+        "status": "passed",
+        "durationMs": 550,
+        "expected": "跳转成功且响应 ≤ 3000ms",
+        "actual": "跳转耗时 550ms",
+        "repro": "Taro.navigateTo({ url: '/pages/schedules/index' })"
+      },
+      {
+        "id": "nav-booking",
+        "name": "核心入口 · 预约登记",
+        "category": "交互",
+        "status": "passed",
+        "durationMs": 961,
+        "expected": "跳转成功且响应 ≤ 3000ms",
+        "actual": "跳转耗时 961ms",
+        "repro": "Taro.navigateTo({ url: '/pages/booking/index' })"
+      },
+      {
+        "id": "op-tab",
+        "name": "底部 Tab 切换响应",
+        "category": "交互",
+        "status": "passed",
+        "durationMs": 249,
+        "expected": "Tab 切换成功且响应 ≤ 1500ms",
+        "actual": "切换耗时 249ms",
+        "repro": "Taro.switchTab({ url: '/pages/home/index' })"
+      },
+      {
+        "id": "perf-total",
+        "name": "全量链路耗时",
+        "category": "性能",
+        "status": "passed",
+        "durationMs": 9112,
+        "expected": "全量执行 ≤ 30000ms",
+        "actual": "实际 9112ms",
+        "repro": "一次完整冒烟测试的总耗时"
+      }
+    ],
+    "summary": {
+      "total": 13,
+      "passed": 13,
+      "failed": 0,
+      "skipped": 0,
+      "passRate": 100,
+      "accuracy": 100,
+      "apiSuccessRate": 100,
+      "durationMs": 9113,
+      "within30s": true
+    }
+  },
+  "logs": [
+    "[wxobs] auto recording mode is not enabled in devtools. \n[体验分析] 为避免影响调试，开发者工具在非自定义启动模式下不会启动采集。详见 https://dev.weixin.qq.com/docs/analysis/sdk/debugging.html",
+    "%cDownload the React DevTools for a better development experience: https://reactjs.org/link/react-devtools,font-weight:bold",
+    "[realtime],started",
+    "wx.getSystemInfoSync is deprecated.Please use wx.getSystemSetting/wx.getAppAuthorizeSetting/wx.getDeviceInfo/wx.getWindowInfo/wx.getAppBaseInfo instead.",
+    "[version-update] manager_ready,[object Object]",
+    "[version-update] check_triggered,[object Object]",
+    "[smoke-probe],pages/home/index,no-arm",
+    "[version-update] server_check_start,[object Object]",
+    "[version-update] server_check_done,[object Object]",
+    "[realtime],websocket error,未完成的操作",
+    "[realtime],websocket closed",
+    "[realtime],websocket error,未完成的操作",
+    "[realtime],websocket closed",
+    "[smoke-probe],pages/home/index,pages/home/index",
+    "[realtime],websocket error,未完成的操作",
+    "[realtime],websocket closed",
+    "[smoke-probe] result,pages/home/index,{\"#smoke-home-root\":1,\"#smoke-home-hero\":1,\"#smoke-home-quick\":1,\"#smoke-home-upcoming-item\":1}",
+    "[version-update] check_result,[object Object]",
+    "[smoke-probe],pages/plays/index,pages/plays/index",
+    "[smoke-probe] result,pages/plays/index,{\"#smoke-plays-root\":1,\"#smoke-plays-summary\":1,\"#smoke-plays-item\":1}",
+    "[smoke-probe],pages/orders/index,pages/orders/index",
+    "[realtime],websocket error,未完成的操作",
+    "[realtime],websocket closed",
+    "[smoke-probe] result,pages/orders/index,{\"#smoke-orders-root\":1,\"#smoke-orders-tabs\":1}",
+    "[smoke-probe],pages/mine/index,pages/mine/index",
+    "[smoke-probe] result,pages/mine/index,{\"#smoke-mine-root\":1,\"#smoke-mine-stats\":1}",
+    "[smoke-probe],pages/mine/index,no-arm",
+    "[smoke-probe],pages/mine/index,no-arm",
+    "[smoke-probe],pages/home/index,no-arm",
+    "wx.getSystemInfoSync is deprecated.Please use wx.getSystemSetting/wx.getAppAuthorizeSetting/wx.getDeviceInfo/wx.getWindowInfo/wx.getAppBaseInfo instead."
+  ],
+  "capturedAt": "2026-12-03T16:02:15.391Z"
+}

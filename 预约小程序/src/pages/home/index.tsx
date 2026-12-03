@@ -11,7 +11,7 @@ import { onRealtimeChange } from '../../services/realtime'
 import { clearAppointmentNotice, readAppointmentNotice, AppointmentNotice } from '../../utils/appointmentNotice'
 import { priceText, relativeDay } from '../../utils/format'
 import { requestTodayOnly } from '../../utils/playsFilter'
-import { useSmokeProbe } from '../../smoke/probe'
+import { useSmokeProbe } from '../../utils/smokeProbe'
 import styles from './index.module.scss'
 
 const QUICK = [

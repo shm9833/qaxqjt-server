@@ -10,7 +10,7 @@ import { onRealtimeChange } from '../../services/realtime'
 import type { Play } from '../../types'
 import { todayStr } from '../../utils/format'
 import { consumeTodayOnly } from '../../utils/playsFilter'
-import { useSmokeProbe } from '../../smoke/probe'
+import { useSmokeProbe } from '../../utils/smokeProbe'
 import styles from './index.module.scss'
 
 const PAGE_SIZE = 6

@@ -18,7 +18,7 @@ import { CURRENT_VERSION, isAutoCheckEnabled, setAutoCheckEnabled } from '../../
 import { usePrivacyStore } from '../../stores/privacy'
 import type { UserProfile } from '../../types'
 import { maskPhone } from '../../utils/format'
-import { useSmokeProbe } from '../../smoke/probe'
+import { useSmokeProbe } from '../../utils/smokeProbe'
 import styles from './index.module.scss'
 
 const PHONE = '13993839833'

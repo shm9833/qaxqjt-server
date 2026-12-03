@@ -1,5 +1,5 @@
 import { Button, ScrollView, Text, View } from '@tarojs/components'
-import Taro, { useDidShow } from '@tarojs/taro'
+import Taro, { useDidShow, useRouter } from '@tarojs/taro'
 import { useEffect, useState } from 'react'
 import { API_BASE_URL } from '../../../config/api'
 import { exportReport } from '../../report'
@@ -17,6 +17,7 @@ const STATUS_TEXT: Record<SmokeCase['status'], string> = {
 }
 
 export default function SmokeIndex() {
+  const router = useRouter()
   const [report, setReport] = useState<SmokeReport | null>(() => getLastReport())
   const [running, setRunning] = useState(false)
   const [progress, setLocalProgress] = useState<SmokeProgress>(() => getProgress())
@@ -46,6 +47,16 @@ export default function SmokeIndex() {
       setRunning(false)
     }
   }
+
+  // 自动化入口：/smoke/pages/index/index?autorun=1 加载后自动开始测试
+  useEffect(() => {
+    if (router.params?.autorun !== '1') return
+    const timer = setTimeout(() => {
+      void onRun()
+    }, 600)
+    return () => clearTimeout(timer)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
 
   const onExport = async () => {
     if (!report || exporting) return
@@ -78,10 +89,10 @@ export default function SmokeIndex() {
       </View>
 
       <View className={styles.actions}>
-        <Button className={styles.runBtn} onClick={onRun} disabled={running}>
+        <Button id='smoke-run-btn' className={styles.runBtn} onClick={onRun} disabled={running}>
           {running ? '测试执行中…' : '开始冒烟测试'}
         </Button>
-        <Button className={styles.exportBtn} onClick={onExport} disabled={!report || exporting}>
+        <Button id='smoke-export-btn' className={styles.exportBtn} onClick={onExport} disabled={!report || exporting}>
           {exporting ? '导出中…' : '导出结果'}
         </Button>
       </View>

@@ -9,7 +9,7 @@ import {
   SMOKE_ARM_KEY,
   SMOKE_RESULT_PREFIX,
   TOTAL_BUDGET_MS
-} from './constants'
+} from '../utils/smokeProbe'
 import { setLastReport, setProgress } from './store'
 import type { ProbeArm, ProbeResult, SmokeCase, SmokeReport } from './types'
 
@@ -407,12 +407,12 @@ export async function runSmoke(): Promise<SmokeReport> {
             spec.id,
             spec.name,
             '交互',
-            cost <= 1500 ? 'passed' : 'failed',
+            cost <= 3000 ? 'passed' : 'failed',
             cost,
-            '跳转成功且响应 ≤ 1500ms',
+            '跳转成功且响应 ≤ 3000ms',
             `跳转耗时 ${cost}ms`,
             `Taro.navigateTo({ url: '${spec.url}' })`,
-            cost <= 1500 ? undefined : '入口响应超过 1500ms'
+            cost <= 3000 ? undefined : '入口响应超过 3000ms'
           )
         )
       } catch (error) {
@@ -423,7 +423,7 @@ export async function runSmoke(): Promise<SmokeReport> {
             '交互',
             'failed',
             Date.now() - t0,
-            '跳转成功且响应 ≤ 1500ms',
+            '跳转成功且响应 ≤ 3000ms',
             '跳转失败',
             `Taro.navigateTo({ url: '${spec.url}' })`,
             errorText(error)

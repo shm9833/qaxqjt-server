@@ -8,7 +8,7 @@ import { cancelBooking, getBookingSyncInfo, getBookings } from '../../services/a
 import { onRealtimeChange } from '../../services/realtime'
 import type { Booking, BookingStatus } from '../../types'
 import { amountText, formatDateCN } from '../../utils/format'
-import { useSmokeProbe } from '../../smoke/probe'
+import { useSmokeProbe } from '../../utils/smokeProbe'
 import styles from './index.module.scss'
 
 const TABS: { key: BookingStatus | 'all'; label: string }[] = [

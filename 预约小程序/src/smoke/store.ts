@@ -1,5 +1,5 @@
 import Taro from '@tarojs/taro'
-import { SMOKE_REPORT_KEY } from './constants'
+import { SMOKE_REPORT_KEY } from '../utils/smokeProbe'
 import type { SmokeProgress, SmokeReport } from './types'
 
 let lastReport: SmokeReport | null = null
