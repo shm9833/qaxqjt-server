@@ -639,7 +639,7 @@ CREATE TABLE log_sec_event      (...);
 | `GET` | `/accounts/:id` | accounts:read | 账号详情（不含 passwordHash） |
 | `POST` | `/accounts` | accounts:write | 新建账号：body 必传 `{username,password,name,role,permissions[],phone?}`；password 后端直接 bcrypt 存储 |
 | `PUT` | `/accounts/:id` | accounts:write | 修改 name/role/permissions/phone/status（**不可改 password**） |
-| `POST` | `/accounts/:id/reset-password` | accounts:resetPassword | **重置密码流程**：走短信 6.1-6.2（E-2），禁止前端传明文新密码；本接口返回 `{sceneToken, sendSms:true}`，然后走 `/v1/admin/forgot/reset` 流程，但需要已登录身份 |
+| `POST` | `/accounts/:id/reset-password` | accounts:resetPassword | **管理员重置**：禁止前端传明文；服务端生成一次性临时密码并在响应中返回一次（`{id, forcePwdChange:true, temporaryPassword}`），同时吊销该账号全部会话；用户自助找回走 E-2 6.1-6.2 邮箱验证码 |
 | `POST` | `/accounts/:id/disable` | accounts:write | 停用（status=disabled）；所有该账号 session 立即黑名单 |
 | `POST` | `/accounts/:id/enable` | accounts:write | 启用 |
 | `DELETE` | `/accounts/:id` | accounts:write | 软删除（仅 status=disabled 允许；admin 角色不可删，至少保留 1 个） |

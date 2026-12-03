@@ -292,17 +292,18 @@ Body: {"ok":true,"code":0,"message":"已安全退出"}
 
 ### 6. 找回用户名 / 找回密码（login.html 两个链接）
 
-> 推荐：短信验证码 + 管理员登记手机号，**不要邮箱**（剧团环境常用手机号）
+> 本系统生产采用**邮箱验证码**（账号登记邮箱），不使用短信；未登记邮箱的账号由管理员在账号权限页重置。
 
-#### 6.1 发送短信验证码（找回密码步骤 1）
+#### 6.1 发送邮箱验证码（找回密码步骤 1）
 
 ```
-POST /v1/admin/forgot/send-sms
+POST /v1/admin/forgot/send-email
 No-auth（未登录）
-Header: X-CSRF-Token（仍需要，防短信轰炸）
-Request Body: {"phone":"13909380001","scene":"forgot_password"}
+Request Body: {"email":"user@example.com","scene":"forgot_password"}
 Response: {"ok":true,"data":{"sceneToken":"sct_xxx","expiresAt":1754223660000}}  ← sceneToken 绑定本次发送，下一步校验
-后端限制：同手机号 60s 1 次，同 IP 20 条/天，超量返回 429 code 1005
+后端限制：同邮箱 60s 1 次，同 IP 20 条/天，超量返回 429 RATE_LIMITED
+账号不存在时同样返回成功结构，避免账号枚举
+邮件服务未配置返回 503 MAIL_NOT_CONFIGURED；发送失败返回 503 MAIL_SEND_FAILED
 ```
 
 #### 6.2 校验验证码 + 设置新密码（找回密码步骤 2）
@@ -310,10 +311,10 @@ Response: {"ok":true,"data":{"sceneToken":"sct_xxx","expiresAt":1754223660000}} 
 ```
 POST /v1/admin/forgot/reset
 No-auth
-Header: X-CSRF-Token
-Body: {"phone":"139...","sceneToken":"sct_xxx","smsCode":"123456","newPassword":"NewPass@123","confirmPassword":"NewPass@123"}
-Response: {"ok":true,"code":0,"message":"密码重置成功，请使用新密码登录","data":{"goLoginIn":3}}  ← 前端 3 秒后跳 login
-密码重置成功后：该账号所有历史 Session 全部入黑名单（防劫持者继续在线）
+Body: {"email":"user@example.com","sceneToken":"sct_xxx","emailCode":"123456","newPassword":"NewPass@123","confirmPassword":"NewPass@123"}
+Response: {"ok":true,"data":{"goLoginIn":3}}  ← 前端 3 秒后跳 login
+验证码 5 分钟有效、一次性、最多尝试 5 次；新密码 8~64 位且需同时包含字母和数字
+密码重置成功后：该账号所有历史 Session 全部删除（防劫持者继续在线），并写审计 ACCOUNT_FORGOT_PWD
 ```
 
 ---
@@ -335,7 +336,7 @@ Response: {"ok":true,"code":0,"message":"密码重置成功，请使用新密码
 | 财务 finance.html | `/fin-ledger*` + `/fin-invoices*` + `/fin-recons*` + `/fin-payments*` | finance:* | **全部写操作必须双人复核** + 作废凭证保留流 |
 | 内容 content.html | `/content*` | content:* | 栏目/文章/轮播，定时发布 + 私密访问 |
 | 统计报表 reports.html | `/reports*` | reports:* + finance:read 等 | 导出 PDF/Excel 汇总报表 |
-| 账号权限 accounts.html | `/accounts*`（和上面区分：=管理员账号，不是花名册） | accounts:* | 创建账号 + 重置密码必须走 6.1-6.2 短信流程，禁止前端传明文新密码 |
+| 账号权限 accounts.html | `/accounts*`（和上面区分：=管理员账号，不是花名册） | accounts:* | 创建账号；重置密码**禁止前端传明文**：管理员重置由服务端生成一次性临时密码，用户自助找回走 6.1-6.2 邮箱验证码 |
 | 系统备份 system.html | `/system/backup*` + `/system/log*` | system:* | 备份下载=后端加密 zip(AES-256) + 只有系统管理员能下载；日志=读 log_admin_* 审计表 |
 
 ### 业务接口对接示例：财务登记一笔收入（对应前端 finance.html addLedgerEntry）
@@ -397,7 +398,7 @@ Response 200:
 | 场景 | 限流规则 | 超出处理 |
 |---|---|---|
 | 登录接口 `/admin/login` | 同 IP 5 分钟 ≤ 100 次 / 同账号 5 分钟 ≤ 20 次 | 返回 429 code 1005，提示锁定时间 |
-| 短信接口 `/forgot/send-sms` | 同手机号 60s ≤ 1 次 / 同 IP 24h ≤ 20 次 | 429 |
+| 邮箱接口 `/forgot/send-email` | 同邮箱 60s ≤ 1 次 / 同 IP 24h ≤ 20 次 | 429 |
 | 导出接口 `/reports/export*` `/fin-ledger/export*` | 同用户 1 分钟 ≤ 3 次 | 提示「请稍后再试」 |
 | 全局业务写接口（POST/PUT/DELETE） | 同用户 1 秒 ≤ 5 次 | 排队或返回 429 |
 | 全局读接口（GET） | 同 IP 1 分钟 ≤ 6000 次 | WAF 直接挡 |
