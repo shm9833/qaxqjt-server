@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <title>FormAutofill Harness</title>
+    <style>
+      body { font-family: system-ui, sans-serif; padding: 24px; }
+      label { display: block; margin: 8px 0; }
+      input, select, textarea { margin-left: 8px; }
+      #errMsg { color: #b91c1c; margin-top: 8px; }
+    </style>
+  </head>
+  <body>
+    <h1>表单自动填写测试页</h1>
+    <form id="demoForm">
+      <label>姓名 <input id="fName" required /></label>
+      <label>邮箱 <input id="fEmail" type="email" /></label>
+      <label>数量 <input id="fNum" type="number" /></label>
+      <label>日期 <input id="fDate" type="date" /></label>
+      <label>下拉 <select id="fSel"><option value="A">选项A</option><option value="B">选项B</option></select></label>
+      <label><input type="radio" name="fRadio" value="r1" /> 单选1</label>
+      <label><input type="radio" name="fRadio" value="r2" /> 单选2</label>
+      <label><input type="checkbox" id="fAgree" /> 同意</label>
+      <label>描述 <textarea id="fDesc"></textarea></label>
+      <input type="hidden" id="fHidden" value="keep" />
+      <label>禁用 <input id="fDisabled" value="disabled" disabled /></label>
+      <div id="dynamicSlot"></div>
+      <div id="errMsg"></div>
+      <button type="submit" id="submitBtn">提交</button>
+    </form>
+
+    <script src="../../js/form-autofill.js"></script>
+    <script>
+      document.getElementById('demoForm').addEventListener('submit', function (e) {
+        e.preventDefault();
+        window.__submitted = true;
+        document.getElementById('errMsg').textContent = e.target.checkValidity() ? '' : 'native-invalid';
+      });
+
+      setTimeout(function () {
+        var slot = document.getElementById('dynamicSlot');
+        var label = document.createElement('label');
+        label.textContent = '动态字段 ';
+        var input = document.createElement('input');
+        input.id = 'fDynamic';
+        label.appendChild(input);
+        slot.appendChild(label);
+      }, 500);
+
+      FormAutofill.init({
+        page: 'harness',
+        config: {
+          enabled: true,
+          autoSubmit: false,
+          ui: { showButton: false },
+          pages: {
+            harness: {
+              root: '#demoForm',
+              waitMs: 3000,
+              fields: [
+                { selector: '#fName', type: 'text', value: '张三' },
+                { selector: '#fEmail', type: 'email', value: 'demo@example.com' },
+                { selector: '#fNum', type: 'number', value: 3 },
+                { selector: '#fDate', type: 'date', value: '2026-12-05' },
+                { selector: '#fSel', type: 'select', value: 'B' },
+                { selector: 'input[name="fRadio"]', type: 'radio', value: 'r2' },
+                { selector: '#fAgree', type: 'checkbox', checked: true },
+                { selector: '#fDesc', type: 'text', value: '测试描述' },
+                { selector: '#fHidden', type: 'hidden', value: 'changed' },
+                { selector: '#fDisabled', type: 'text', value: 'should-not-fill' },
+                { selector: '#fDynamic', type: 'text', value: '动态值' }
+              ]
+            }
+          }
+        }
+      });
+
+      window.__result = FormAutofill.fill('harness');
+    </script>
+  </body>
+</html>
