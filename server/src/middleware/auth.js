@@ -19,10 +19,16 @@ const publicUrls = [
   /^\/v1\/public\//,
   // 各业务族的 /public 公开只读接口（剧目/排期/演员/内容/票务等）
   /^\/v1\/(plays|play-categories|performers|schedules|stats|cast-sheets|contents|site-assets|ticket)\/public(\/.*)?$/,
-  /^\/v1\/appointments(\/.*)?$/ // 预约公开页提交可匿名，写操作会二次校验
+  // 预约对外自助段：仅 /appointments/public/*（按手机号查询/取消）
+  /^\/v1\/appointments\/public(\/.*)?$/
 ];
 
-const isPublic = path => publicUrls.some(re => re.test(path));
+// 预约提交仅 POST /v1/appointments 匿名；GET 列表、流转、回调等仍必须登录
+const publicMethods = [{ re: /^\/v1\/appointments$/, methods: ['POST'] }];
+
+const isPublic = (path, method) =>
+  publicUrls.some(re => re.test(path)) ||
+  publicMethods.some(r => r.re.test(path) && r.methods.includes((method || '').toUpperCase()));
 
 // 鉴权中间件：publicUrl 跳过，其余必填
 const jwtAuth = () =>
@@ -34,9 +40,13 @@ const jwtAuth = () =>
     passthrough: true, // 失败不直接 401，交给下面的 guard 决定
     getToken: ctx => {
       const h = ctx.get('authorization') || '';
-      if (h.startsWith('Bearer ')) return h.slice(7);
+      if (h.startsWith('Bearer ')) {
+        return h.slice(7);
+      }
       const q = ctx.query.access_token;
-      if (q) return String(q);
+      if (q) {
+        return String(q);
+      }
       // 兼容 cookie
       const c = ctx.cookies.get('x_a_t');
       return c || null;
@@ -47,7 +57,7 @@ const jwtAuth = () =>
 const requireAuth = opts => async (ctx, next) => {
   const payload = ctx.state.jwtPayload;
   if (!payload) {
-    if (opts?.allowAnonymous || isPublic(ctx.path)) {
+    if (opts?.allowAnonymous || isPublic(ctx.path, ctx.method)) {
       ctx.state.user = null;
       return next();
     }
@@ -86,7 +96,9 @@ const ROLE_LEVEL = {
 
 const requireRole = roles => async (ctx, next) => {
   const user = ctx.state.user;
-  if (!user) throw new BusinessError('UNAUTHORIZED', '请先登录');
+  if (!user) {
+    throw new BusinessError('UNAUTHORIZED', '请先登录');
+  }
   const allowed = Array.isArray(roles) ? roles : [roles];
   // 精确名单匹配，禁止跨业务族的等级继承
   if (!allowed.includes(user.role)) {
@@ -110,7 +122,9 @@ const requireCustomer = async (ctx, next) => {
     where: { id: payload.sub },
     select: { status: true }
   });
-  if (!user) throw new BusinessError('UNAUTHORIZED', '登录会话不存在，请重新登录');
+  if (!user) {
+    throw new BusinessError('UNAUTHORIZED', '登录会话不存在，请重新登录');
+  }
   if (user.status === 'disabled') {
     throw new BusinessError('WX_USER_DISABLED', '账号已被禁用，如有疑问请联系剧团客服');
   }
@@ -137,12 +151,18 @@ const matchWildcardOrigin = origin => {
   } catch {
     return false; // 非法 Origin 不参与通配
   }
-  if (!hostname) return false;
+  if (!hostname) {
+    return false;
+  }
   return CORS_ORIGINS_ARRAY.some(pattern => {
     const p = String(pattern).trim().toLowerCase();
-    if (!p.startsWith('*.')) return false;
+    if (!p.startsWith('*.')) {
+      return false;
+    }
     const suffix = p.slice(2);
-    if (!suffix) return false;
+    if (!suffix) {
+      return false;
+    }
     // 必须落在域名标签边界上，避免 evilvolceapi.com 命中 *.volceapi.com
     return hostname === suffix || hostname.endsWith('.' + suffix);
   });
@@ -150,14 +170,22 @@ const matchWildcardOrigin = origin => {
 
 const corsOrigin = ctx => {
   const origin = ctx.get('origin');
-  if (!origin) return '*'; // 无 Origin（同源/非浏览器）不构成跨域
+  if (!origin) {
+    return '*';
+  } // 无 Origin（同源/非浏览器）不构成跨域
   const allowCreds = env.CORS_CREDENTIALS !== false;
   if (CORS_ORIGINS_ARRAY.length === 0) {
     return env.NODE_ENV === 'production' ? '' : origin;
   }
-  if (CORS_ORIGINS_ARRAY.includes(origin)) return origin;
-  if (matchWildcardOrigin(origin)) return origin;
-  if (CORS_ORIGINS_ARRAY.includes('*') && !(env.NODE_ENV === 'production' && allowCreds)) return origin;
+  if (CORS_ORIGINS_ARRAY.includes(origin)) {
+    return origin;
+  }
+  if (matchWildcardOrigin(origin)) {
+    return origin;
+  }
+  if (CORS_ORIGINS_ARRAY.includes('*') && !(env.NODE_ENV === 'production' && allowCreds)) {
+    return origin;
+  }
   return ''; // 不匹配则拒绝
 };
 
