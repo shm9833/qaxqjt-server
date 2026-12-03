@@ -2582,6 +2582,12 @@ try{
         try { document.getElementById('editOrderType').focus(); } catch(_){}
         return;
       }
+      // 联系电话格式预校验（与 #editPhone 的 pattern 保持一致，确保保存链路也拦截非法手机号）
+      if (!/^1[3-9]\d{9}$/.test(body.phone)) {
+        this._toast('⚠️ 联系电话格式不正确（应为 11 位手机号）', 'warning');
+        try { document.getElementById('editPhone').focus(); } catch (_) {}
+        return;
+      }
       // v20261003 P3-9：金额勾稽前端预校验，给出即时可读提示（后端仍有最终校验）
       if (!(body.totalAmount >= 0)) { this._toast('⚠️ 订单金额无效，请输入 ≥0 的数字', 'warning'); return; }
       if (body.discountAmount > body.totalAmount) { this._toast('⚠️ 折扣金额 ¥' + body.discountAmount + ' 不能大于订单总额 ¥' + body.totalAmount, 'warning'); return; }
