@@ -26,7 +26,8 @@ module.exports = [
       ],
       'no-console': ['warn', { allow: ['warn', 'error'] }],
       'prefer-const': 'error',
-      eqeqeq: ['error', 'always'],
+      eqeqeq: ['error', 'always', { null: 'ignore' }],
+      'no-empty': ['error', { allowEmptyCatch: true }],
       curly: ['error', 'all'],
       'prettier/prettier': 'warn'
     }

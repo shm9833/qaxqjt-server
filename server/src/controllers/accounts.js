@@ -30,7 +30,9 @@ const list = async ctx => {
       { email: { contains: kw } }
     ];
   }
-  if (ctx.query.role) where.role = String(ctx.query.role);
+  if (ctx.query.role) {
+    where.role = String(ctx.query.role);
+  }
   // 软删账号默认从列表排除（纵深防御：即使前端漏过滤也不泄漏）；
   // 仅审计用途显式传 status=deleted 查软删、status=all 查全部状态
   const statusQ = ctx.query.status ? String(ctx.query.status) : '';
@@ -74,7 +76,12 @@ const list = async ctx => {
   const safeRows = isSuper
     ? rows
     : rows.map(r => {
-        const { lastLoginIp, failedLoginCount, lockedUntil, ...rest } = r;
+        const {
+          lastLoginIp: _lastLoginIp,
+          failedLoginCount: _failedLoginCount,
+          lockedUntil: _lockedUntil,
+          ...rest
+        } = r;
         return rest;
       });
   return pagedSuccess(ctx, safeRows, count, page, pageSize);
@@ -100,7 +107,13 @@ const create = async ctx => {
     ts: BigInt(nowMs())
   };
   const row = await prisma.accountsV2.create({ data });
-  await audit({ ctx, module: 'iam', action: 'ACCOUNT_CREATE', targetId: row.id, detail: { username: row.username, role: row.role } });
+  await audit({
+    ctx,
+    module: 'iam',
+    action: 'ACCOUNT_CREATE',
+    targetId: row.id,
+    detail: { username: row.username, role: row.role }
+  });
   return created(ctx, _stripPwd(row));
 };
 
@@ -109,7 +122,9 @@ const detail = async ctx => {
     where: { id: ctx.params.id },
     include: { userRoles: { include: { role: true } } }
   });
-  if (!row) throw new BusinessError('NOT_FOUND', '账号不存在');
+  if (!row) {
+    throw new BusinessError('NOT_FOUND', '账号不存在');
+  }
   const data = { ..._stripPwd(row) };
   // AC-6：敏感运维字段仅 super_admin 可见
   if (ctx.state.user?.role !== 'super_admin') {
@@ -127,10 +142,14 @@ const update = async ctx => {
   const b = ctx.request.body;
   const patch = {};
   ['realName', 'role', 'phone', 'email', 'avatarUrl', 'status', 'forcePwdChange'].forEach(k => {
-    if (b[k] !== undefined) patch[k] = b[k];
+    if (b[k] !== undefined) {
+      patch[k] = b[k];
+    }
   });
   if (b.password) {
-    if (String(b.password).length < 8) throw new BusinessError('VALIDATION_ERROR', '密码至少 8 位');
+    if (String(b.password).length < 8) {
+      throw new BusinessError('VALIDATION_ERROR', '密码至少 8 位');
+    }
     patch.passwordHash = await hashPassword(String(b.password));
   }
   patch.updatedAt = new Date();
@@ -163,7 +182,12 @@ const resetPwd = async ctx => {
   }
   const row = await prisma.accountsV2.update({
     where: { id: ctx.params.id },
-    data: { passwordHash: await hashPassword(String(password)), forcePwdChange: true, updatedAt: new Date(), ts: BigInt(nowMs()) }
+    data: {
+      passwordHash: await hashPassword(String(password)),
+      forcePwdChange: true,
+      updatedAt: new Date(),
+      ts: BigInt(nowMs())
+    }
   });
   await _revokeSessions(row.id);
   await audit({ ctx, module: 'iam', action: 'ACCOUNT_RESET_PWD', targetId: row.id });
@@ -182,7 +206,12 @@ const changeMyPwd = async ctx => {
   }
   await prisma.accountsV2.update({
     where: { id: meId },
-    data: { passwordHash: await hashPassword(String(newPassword)), forcePwdChange: false, updatedAt: new Date(), ts: BigInt(nowMs()) }
+    data: {
+      passwordHash: await hashPassword(String(newPassword)),
+      forcePwdChange: false,
+      updatedAt: new Date(),
+      ts: BigInt(nowMs())
+    }
   });
   await _revokeSessions(meId);
   await audit({ ctx, module: 'iam', action: 'ACCOUNT_CHANGE_MY_PWD', targetId: meId });
@@ -199,7 +228,7 @@ async function _revokeSessions(accountId) {
 }
 
 function _stripPwd(r) {
-  const { passwordHash, ...rest } = r;
+  const { passwordHash: _passwordHash, ...rest } = r;
   return rest;
 }
 

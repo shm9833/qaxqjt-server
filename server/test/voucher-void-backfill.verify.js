@@ -41,7 +41,10 @@ const { execSync } = require('child_process');
 const SERVER_ROOT = path.resolve(__dirname, '..');
 const REPO_ROOT = path.resolve(SERVER_ROOT, '..');
 const REPORT_DIR = path.join(REPO_ROOT, '_tests', 'reports');
-const RUN_TAG = new Date().toISOString().replace(/[-:.TZ]/g, '').slice(0, 14);
+const RUN_TAG = new Date()
+  .toISOString()
+  .replace(/[-:.TZ]/g, '')
+  .slice(0, 14);
 const TMP_DB = path.join(os.tmpdir(), `qaxqjt-verify-${RUN_TAG}.db`);
 const DB_URL = 'file:' + TMP_DB.replace(/\\/g, '/');
 
@@ -49,7 +52,8 @@ const DB_URL = 'file:' + TMP_DB.replace(/\\/g, '/');
 const CHECKS = [];
 let _seq = 0;
 function check(group, name, expected, actual, extra) {
-  const pass = Object.is(expected, actual) || (expected instanceof Date && actual instanceof Date && +expected === +actual);
+  const pass =
+    Object.is(expected, actual) || (expected instanceof Date && actual instanceof Date && +expected === +actual);
   CHECKS.push({ id: ++_seq, group, name, expected: fmt(expected), actual: fmt(actual), pass, note: extra || '' });
   return pass;
 }
@@ -65,7 +69,13 @@ function checkEq(group, name, expected, actual, detail) {
 function fmt(v) {
   if (typeof v === 'bigint') return v.toString();
   if (v instanceof Date) return v.toISOString();
-  if (typeof v === 'object' && v !== null) { try { return JSON.stringify(v); } catch (_) { return String(v); } }
+  if (typeof v === 'object' && v !== null) {
+    try {
+      return JSON.stringify(v);
+    } catch (_) {
+      return String(v);
+    }
+  }
   return String(v);
 }
 const round2 = n => Math.round((Number(n) + Number.EPSILON) * 100) / 100;
@@ -79,7 +89,10 @@ async function setupEnv() {
   console.log('  临时 SQLite : ' + TMP_DB);
   const env = { ...process.env, DATABASE_URL: DB_URL };
   const pushLog = execSync('npx prisma db push --accept-data-loss', {
-    cwd: SERVER_ROOT, env, stdio: 'pipe', timeout: 180000
+    cwd: SERVER_ROOT,
+    env,
+    stdio: 'pipe',
+    timeout: 180000
   }).toString();
   const tablesCreated = (pushLog.match(/created database|is now in sync|in sync/g) || []).length >= 0;
   console.log('  prisma db push : ' + (tablesCreated ? 'OK' : 'CHECK') + '（generate 已随 push 执行）');
@@ -140,7 +153,9 @@ async function phaseBackfill(prisma, syncOrderPayments, orders) {
   const stampOf = d => {
     const x = new Date(d.getTime() + 8 * 3600 * 1000);
     const p = n => String(n).padStart(2, '0');
-    return '' + x.getUTCFullYear() + p(x.getUTCMonth() + 1) + p(x.getUTCDate()) + p(x.getUTCHours()) + p(x.getUTCMinutes());
+    return (
+      '' + x.getUTCFullYear() + p(x.getUTCMonth() + 1) + p(x.getUTCDate()) + p(x.getUTCHours()) + p(x.getUTCMinutes())
+    );
   };
 
   /* B1 初次回填：全字段断言 */
@@ -149,7 +164,12 @@ async function phaseBackfill(prisma, syncOrderPayments, orders) {
     await prisma.order.update({ where: { id: o.id }, data: { paidAmount: 1000 } });
     const t0 = Date.now() - 5000;
     const r = await syncOrderPayments({ ...o, paidAmount: 1000 }, { actor: 'verify_maker' });
-    checkTrue(G, 'B1.1 diff>0 触发补差（synced=1）', r.synced === 1 && r.diff === 1000, 'r=' + JSON.stringify({ synced: r.synced, target: r.target, net: r.net, diff: r.diff }));
+    checkTrue(
+      G,
+      'B1.1 diff>0 触发补差（synced=1）',
+      r.synced === 1 && r.diff === 1000,
+      'r=' + JSON.stringify({ synced: r.synced, target: r.target, net: r.net, diff: r.diff })
+    );
     const pay = await prisma.finPaymentV1.findFirst({ where: { orderId: o.id } });
     const led = await prisma.finLedgerV1.findFirst({ where: { orderId: o.id } });
     checkTrue(G, 'B1.2 收款流水已落库', !!pay);
@@ -177,10 +197,19 @@ async function phaseBackfill(prisma, syncOrderPayments, orders) {
       checkEq(G, 'B1.23 <10000 免双复核', false, led.doubleCheckRequired);
       checkTrue(G, 'B1.24 remark 含收款流水号', (led.remark || '').indexOf(pay.payNo) >= 0, led.remark || '');
       // 时间戳三重验证
-      checkTrue(G, 'B1.25 voucherDate≈now（±2min）', Math.abs(led.voucherDate.getTime() - Date.now()) < 120000, led.voucherDate.toISOString());
+      checkTrue(
+        G,
+        'B1.25 voucherDate≈now（±2min）',
+        Math.abs(led.voucherDate.getTime() - Date.now()) < 120000,
+        led.voucherDate.toISOString()
+      );
       checkTrue(G, 'B1.26 ts BigInt 毫秒窗（±2min）', Math.abs(Number(led.ts) - Date.now()) < 120000, Number(led.ts));
       checkEq(G, 'B1.27 voucherNo 时间戳=UTC+8(voucherDate)', stampOf(led.voucherDate), led.voucherNo.slice(3, 15));
-      checkTrue(G, 'B1.28 payDate≈voucherDate（±5s）', Math.abs(pay.payDate.getTime() - led.voucherDate.getTime()) < 5000);
+      checkTrue(
+        G,
+        'B1.28 payDate≈voucherDate（±5s）',
+        Math.abs(pay.payDate.getTime() - led.voucherDate.getTime()) < 5000
+      );
       checkTrue(G, 'B1.29 madeAt 已记录', !!led.madeAt && Math.abs(led.madeAt.getTime() - Date.now()) < 120000);
     }
   }
@@ -191,7 +220,12 @@ async function phaseBackfill(prisma, syncOrderPayments, orders) {
     const before = await counts(o.id);
     const r = await syncOrderPayments({ ...o, paidAmount: 1000 }, { actor: 'verify_maker' });
     const after = await counts(o.id);
-    checkTrue(G, 'B2.1 重跑零操作（synced=0, diff=0）', r.synced === 0 && r.diff === 0, JSON.stringify({ synced: r.synced, diff: r.diff }));
+    checkTrue(
+      G,
+      'B2.1 重跑零操作（synced=0, diff=0）',
+      r.synced === 0 && r.diff === 0,
+      JSON.stringify({ synced: r.synced, diff: r.diff })
+    );
     checkEq(G, 'B2.2 流水数不变', before.pays, after.pays);
     checkEq(G, 'B2.3 凭证数不变', before.leds, after.leds);
   }
@@ -200,12 +234,22 @@ async function phaseBackfill(prisma, syncOrderPayments, orders) {
   {
     const o = orders[0];
     const r = await syncOrderPayments({ ...o, paidAmount: 1500 }, { actor: 'verify_maker' });
-    checkTrue(G, 'B3.1 增量 diff=500 仅补差', r.synced === 1 && r.diff === 500, JSON.stringify({ synced: r.synced, diff: r.diff, net: r.net }));
+    checkTrue(
+      G,
+      'B3.1 增量 diff=500 仅补差',
+      r.synced === 1 && r.diff === 500,
+      JSON.stringify({ synced: r.synced, diff: r.diff, net: r.net })
+    );
     const leds = await prisma.finLedgerV1.findMany({ where: { orderId: o.id } });
     checkEq(G, 'B3.2 凭证总数=2（1000+500 两张）', 2, leds.length);
     checkEq(G, 'B3.3 新凭证 credit=500', 500, Number(leds.find(l => Number(l.creditAmount) === 500).creditAmount));
     const pays = await prisma.finPaymentV1.findMany({ where: { orderId: o.id } });
-    checkEq(G, 'B3.4 流水净额=1500', 1500, round2(pays.reduce((s, p) => s + (p.payType === 'out' ? -1 : 1) * Number(p.amount), 0)));
+    checkEq(
+      G,
+      'B3.4 流水净额=1500',
+      1500,
+      round2(pays.reduce((s, p) => s + (p.payType === 'out' ? -1 : 1) * Number(p.amount), 0))
+    );
   }
 
   /* B4 小数精度 */
@@ -223,7 +267,12 @@ async function phaseBackfill(prisma, syncOrderPayments, orders) {
     const before = await counts(o.id);
     const r = await syncOrderPayments({ ...o, paidAmount: 800 }, { actor: 'verify_maker' });
     const after = await counts(o.id);
-    checkTrue(G, 'B5.1 diff<0 不自动冲销（synced=0）', r.synced === 0 && r.diff < 0, JSON.stringify({ synced: r.synced, diff: r.diff, net: r.net }));
+    checkTrue(
+      G,
+      'B5.1 diff<0 不自动冲销（synced=0）',
+      r.synced === 0 && r.diff < 0,
+      JSON.stringify({ synced: r.synced, diff: r.diff, net: r.net })
+    );
     checkEq(G, 'B5.2 流水数不变（历史保留）', before.pays, after.pays);
     checkEq(G, 'B5.3 凭证数不变（须人工红冲）', before.leds, after.leds);
   }
@@ -235,11 +284,20 @@ async function phaseBackfill(prisma, syncOrderPayments, orders) {
     const before = await counts(o.id);
     const r = await syncOrderPayments({ ...o, paidAmount: 0 }, { actor: 'verify_maker' });
     const after = await counts(o.id);
-    checkTrue(G, 'B6.1 paidAmount=0 → target=0，diff<0 不冲销', r.synced === 0 && r.target === 0 && r.diff < 0, JSON.stringify({ synced: r.synced, target: r.target, diff: r.diff }));
+    checkTrue(
+      G,
+      'B6.1 paidAmount=0 → target=0，diff<0 不冲销',
+      r.synced === 0 && r.target === 0 && r.diff < 0,
+      JSON.stringify({ synced: r.synced, target: r.target, diff: r.diff })
+    );
     checkEq(G, 'B6.2 历史凭证保留', before.leds, after.leds);
     // 触发点守卫：orders 控制器对 paidAmount<=0 直接跳过同步（core.js L411）
     const coreSrc = fs.readFileSync(path.join(SERVER_ROOT, 'src', 'controllers', 'orders', 'core.js'), 'utf8');
-    checkTrue(G, 'B6.3 orders 控制器触发守卫存在（paidAmount<=0 跳过）', /Number\(row\.paidAmount\s*\|\|\s*0\)\s*<=\s*0\)\s*return/.test(coreSrc));
+    checkTrue(
+      G,
+      'B6.3 orders 控制器触发守卫存在（paidAmount<=0 跳过）',
+      /Number\(row\.paidAmount\s*\|\|\s*0\)\s*<=\s*0\)\s*\{?\s*return/.test(coreSrc)
+    );
   }
 
   /* B7 大额双复核标记 */
@@ -257,16 +315,33 @@ async function phaseBackfill(prisma, syncOrderPayments, orders) {
     await syncOrderPayments({ ...o, paidAmount: 1000 }, { actor: 'verify_maker' });
     await prisma.finPaymentV1.create({
       data: {
-        id: 'payvfyout0001', orderId: o.id, payNo: 'PAYVERIFYOUT000001',
-        payDate: new Date(), payChannel: 'transfer', payType: 'out',
-        amount: 200, currency: 'CNY', voucherNo: null, status: 'confirmed',
-        remark: '验证用退款流水', createdBy: 'verify-script', ts: BigInt(Date.now())
+        id: 'payvfyout0001',
+        orderId: o.id,
+        payNo: 'PAYVERIFYOUT000001',
+        payDate: new Date(),
+        payChannel: 'transfer',
+        payType: 'out',
+        amount: 200,
+        currency: 'CNY',
+        voucherNo: null,
+        status: 'confirmed',
+        remark: '验证用退款流水',
+        createdBy: 'verify-script',
+        ts: BigInt(Date.now())
       }
     });
     // 净额 = 1000 - 200 = 800；target=1200 → 补 400
     const r = await syncOrderPayments({ ...o, paidAmount: 1200 }, { actor: 'verify_maker' });
-    checkTrue(G, 'B8.1 out 冲减参与净额（diff=400）', r.synced === 1 && r.diff === 400, JSON.stringify({ net: r.net, diff: r.diff }));
-    const led = await prisma.finLedgerV1.findFirst({ where: { orderId: o.id, creditAmount: { gt: 0 } }, orderBy: { voucherDate: 'desc' } });
+    checkTrue(
+      G,
+      'B8.1 out 冲减参与净额（diff=400）',
+      r.synced === 1 && r.diff === 400,
+      JSON.stringify({ net: r.net, diff: r.diff })
+    );
+    const led = await prisma.finLedgerV1.findFirst({
+      where: { orderId: o.id, creditAmount: { gt: 0 } },
+      orderBy: { voucherDate: 'desc' }
+    });
     checkEq(G, 'B8.2 新凭证 credit=400', 400, Number(led.creditAmount));
   }
 
@@ -278,18 +353,26 @@ async function phaseBackfill(prisma, syncOrderPayments, orders) {
     let fault = false;
     // 故障注入：真实事务内 payment.create 走真库，ledger.create 抛错 → 由 Prisma 引擎执行回滚
     // （交互事务 tx 的 model delegate 为动态对象，实例级方法覆盖不生效，故传入最小假 tx）
-    prisma.$transaction = (fn, opts) => origTx(async tx => {
-      if (!fault) return fn(tx);
-      return fn({
-        finPaymentV1: tx.finPaymentV1,
-        finLedgerV1: { create: async () => { throw new Error('INJECTED_FAULT_LEDGER'); } }
-      });
-    }, opts);
+    prisma.$transaction = (fn, opts) =>
+      origTx(async tx => {
+        if (!fault) return fn(tx);
+        return fn({
+          finPaymentV1: tx.finPaymentV1,
+          finLedgerV1: {
+            create: async () => {
+              throw new Error('INJECTED_FAULT_LEDGER');
+            }
+          }
+        });
+      }, opts);
     const before = await counts(o.id);
     let threw = null;
     fault = true; // 开启故障注入
-    try { await syncOrderPayments({ ...o, paidAmount: 2000 }, { actor: 'verify_maker' }); }
-    catch (e) { threw = e.message; }
+    try {
+      await syncOrderPayments({ ...o, paidAmount: 2000 }, { actor: 'verify_maker' });
+    } catch (e) {
+      threw = e.message;
+    }
     fault = false; // 解除故障
     prisma.$transaction = origTx; // 还原
     const mid = await counts(o.id);
@@ -297,15 +380,28 @@ async function phaseBackfill(prisma, syncOrderPayments, orders) {
     checkEq(G, 'B9.2 回滚：流水零残留（无半成品）', before.pays, mid.pays);
     checkEq(G, 'B9.3 回滚：凭证零残留', before.leds, mid.leds);
     const r2 = await syncOrderPayments({ ...o, paidAmount: 2000 }, { actor: 'verify_maker' });
-    checkTrue(G, 'B9.4 解除故障后重跑成功', r2.synced === 1 && r2.diff === 2000, JSON.stringify({ synced: r2.synced, diff: r2.diff }));
+    checkTrue(
+      G,
+      'B9.4 解除故障后重跑成功',
+      r2.synced === 1 && r2.diff === 2000,
+      JSON.stringify({ synced: r2.synced, diff: r2.diff })
+    );
   }
 
   /* B10 时间戳批量复核（跨全部生成凭证） */
   {
     const leds = await prisma.finLedgerV1.findMany({ where: { orderId: { in: orders.map(o => o.id) } } });
     const badStamp = leds.filter(l => !rnd.test(l.voucherNo) || stampOf(l.voucherDate) !== l.voucherNo.slice(3, 15));
-    const badWindow = leds.filter(l => Math.abs(l.voucherDate.getTime() - Date.now()) >= 120000 || Math.abs(Number(l.ts) - Date.now()) >= 120000);
-    checkEq(G, 'B10.1 全部凭证 voucherNo 时间戳=UTC+8(voucherDate)', 0, badStamp.length, JSON.stringify(badStamp.map(l => l.voucherNo)));
+    const badWindow = leds.filter(
+      l => Math.abs(l.voucherDate.getTime() - Date.now()) >= 120000 || Math.abs(Number(l.ts) - Date.now()) >= 120000
+    );
+    checkEq(
+      G,
+      'B10.1 全部凭证 voucherNo 时间戳=UTC+8(voucherDate)',
+      0,
+      badStamp.length,
+      JSON.stringify(badStamp.map(l => l.voucherNo))
+    );
     checkEq(G, 'B10.2 全部凭证时间窗内（±2min）', 0, badWindow.length, JSON.stringify(badWindow.map(l => l.id)));
   }
 
@@ -335,40 +431,71 @@ async function phaseStateMachine(prisma, orders, syncOrderPayments) {
     order: { findMany: async () => [] },
     finLedgerV1: {
       findUnique: async () => currentOld,
-      findMany: async args => { summaryWhere = (args && args.where) || null; return []; },
-      update: async args => { captured.update = args; return { ...currentOld, ...args.data }; },
-      create: async args => { captured.createData = args.data; return { id: 'led_stub', ...args.data }; },
-      delete: async args => { captured.delete = args; return currentOld; }
+      findMany: async args => {
+        summaryWhere = (args && args.where) || null;
+        return [];
+      },
+      update: async args => {
+        captured.update = args;
+        return { ...currentOld, ...args.data };
+      },
+      create: async args => {
+        captured.createData = args.data;
+        return { id: 'led_stub', ...args.data };
+      },
+      delete: async args => {
+        captured.delete = args;
+        return currentOld;
+      }
     }
   };
   // 先暂存真库客户端，桩注入后加载控制器；Phase 2 的 service 已持有真库引用不受影响
   const realExport = require.cache[prismaModuleId].exports;
   require.cache[prismaModuleId] = { id: prismaModuleId, filename: prismaModuleId, loaded: true, exports: stubPrisma };
   require.cache[auditModuleId] = {
-    id: auditModuleId, filename: auditModuleId, loaded: true,
+    id: auditModuleId,
+    filename: auditModuleId,
+    loaded: true,
     exports: { audit: async () => {} }
   };
   const finance = require(path.join(SERVER_ROOT, 'src', 'controllers', 'finance.js'));
 
   const mkCtx = ({ id = 'led_1', role = 'super_admin', sub = 'acc_super', body = {} }) => ({
-    params: { id }, request: { body },
+    params: { id },
+    request: { body },
     state: { user: { sub, username: sub, role, realName: sub, roles: [] } },
-    status: 0, body: null
+    status: 0,
+    body: null
   });
   const base = over => ({
-    id: 'led_1', voucherNo: 'LED202610160000AA', voucherDate: new Date(),
-    status: 'draft', makerAccountId: 'acc_maker', isReconciled: false,
-    creditAmount: 1000, debitAmount: 0, ...over
+    id: 'led_1',
+    voucherNo: 'LED202610160000AA',
+    voucherDate: new Date(),
+    status: 'draft',
+    makerAccountId: 'acc_maker',
+    isReconciled: false,
+    creditAmount: 1000,
+    debitAmount: 0,
+    ...over
   });
   const expectReject = async (fn, key, msgPart) => {
-    try { await fn(); return { key: 'NO_THROW', msg: '' }; }
-    catch (e) { return { key: e.key || e.code || 'ERR', msg: e.message || String(e) }; }
+    try {
+      await fn();
+      return { key: 'NO_THROW', msg: '' };
+    } catch (e) {
+      return { key: e.key || e.code || 'ERR', msg: e.message || String(e) };
+    }
   };
 
   /* V1 作废端点缺失证据：PATCH status=void 被状态机白名单拒绝 */
   {
-    currentOld = base(); captured = {};
-    const r = await expectReject(() => finance.update(mkCtx({ body: { status: 'void' } })), 'VALIDATION_ERROR', '仅允许');
+    currentOld = base();
+    captured = {};
+    const r = await expectReject(
+      () => finance.update(mkCtx({ body: { status: 'void' } })),
+      'VALIDATION_ERROR',
+      '仅允许'
+    );
     checkEq(G, 'V1.1 PATCH status=void → VALIDATION_ERROR（后端无作废流转）', 'VALIDATION_ERROR', r.key);
     checkTrue(G, 'V1.2 拒绝文案指向合法集合 draft/checked', r.msg.indexOf('draft / checked') >= 0, r.msg);
     checkEq(G, 'V1.3 未落库', undefined, captured.update && 'touched');
@@ -376,14 +503,16 @@ async function phaseStateMachine(prisma, orders, syncOrderPayments) {
 
   /* V2 checked→draft 回退拒绝 */
   {
-    currentOld = base({ status: 'checked' }); captured = {};
+    currentOld = base({ status: 'checked' });
+    captured = {};
     const r = await expectReject(() => finance.update(mkCtx({ body: { status: 'draft' } })), 'CONFLICT', '撤回');
     checkEq(G, 'V2 已复核不可撤回为草稿', 'CONFLICT', r.key);
   }
 
   /* V3 draft→checked 正向复核（super_admin 豁免 M-15） */
   {
-    currentOld = base(); captured = {};
+    currentOld = base();
+    captured = {};
     const ctx = mkCtx({ body: { status: 'checked' } });
     await finance.update(ctx);
     checkEq(G, 'V3.1 复核放行 status=200', 200, ctx.status);
@@ -393,14 +522,16 @@ async function phaseStateMachine(prisma, orders, syncOrderPayments) {
 
   /* V4 已对账凭证禁止修改 */
   {
-    currentOld = base({ isReconciled: true }); captured = {};
+    currentOld = base({ isReconciled: true });
+    captured = {};
     const r = await expectReject(() => finance.update(mkCtx({ body: { summary: '改摘要' } })), 'CONFLICT', '对账');
     checkEq(G, 'V4 已对账凭证不允许修改', 'CONFLICT', r.key);
   }
 
   /* V5 删除草稿放行 */
   {
-    currentOld = base(); captured = {};
+    currentOld = base();
+    captured = {};
     const ctx = mkCtx({});
     await finance.remove(ctx);
     checkEq(G, 'V5 草稿凭证可删除（204）', 204, ctx.status);
@@ -408,15 +539,22 @@ async function phaseStateMachine(prisma, orders, syncOrderPayments) {
 
   /* V6 删除已复核拒绝（= 用户线上所见错误原文） */
   {
-    currentOld = base({ status: 'checked' }); captured = {};
+    currentOld = base({ status: 'checked' });
+    captured = {};
     const r = await expectReject(() => finance.remove(mkCtx({})), 'CONFLICT', '作废');
     checkEq(G, 'V6.1 已复核凭证删除被拒', 'CONFLICT', r.key);
-    checkTrue(G, 'V6.2 错误文案=「仅草稿状态凭证可删除，已复核凭证须走作废流程」', r.msg.indexOf('仅草稿状态凭证可删除') >= 0 && r.msg.indexOf('作废') >= 0, r.msg);
+    checkTrue(
+      G,
+      'V6.2 错误文案=「仅草稿状态凭证可删除，已复核凭证须走作废流程」',
+      r.msg.indexOf('仅草稿状态凭证可删除') >= 0 && r.msg.indexOf('作废') >= 0,
+      r.msg
+    );
   }
 
   /* V7 删除已对账拒绝 */
   {
-    currentOld = base({ isReconciled: true }); captured = {};
+    currentOld = base({ isReconciled: true });
+    captured = {};
     const r = await expectReject(() => finance.remove(mkCtx({})), 'CONFLICT', '对账');
     checkEq(G, 'V7 已对账凭证不允许删除', 'CONFLICT', r.key);
   }
@@ -432,16 +570,30 @@ async function phaseStateMachine(prisma, orders, syncOrderPayments) {
 
   /* V9 finance_checker 仅可提交复核，不得夹带业务字段 */
   {
-    currentOld = base({ makerAccountId: 'acc_other' }); captured = {};
-    const r = await expectReject(() => finance.update(mkCtx({ role: 'finance_checker', sub: 'acc_checker', body: { status: 'checked', summary: '夹带' } })), 'FORBIDDEN', 'M-15');
+    currentOld = base({ makerAccountId: 'acc_other' });
+    captured = {};
+    const r = await expectReject(
+      () =>
+        finance.update(
+          mkCtx({ role: 'finance_checker', sub: 'acc_checker', body: { status: 'checked', summary: '夹带' } })
+        ),
+      'FORBIDDEN',
+      'M-15'
+    );
     checkEq(G, 'V9 复核账号夹带业务字段被拒', 'FORBIDDEN', r.key);
   }
 
   /* V10 制单入口强制草稿（body.status=checked 也落 draft） */
   {
-    currentOld = base(); captured = {};
+    currentOld = base();
+    captured = {};
     await finance.create(mkCtx({ body: { summary: '验证制单', creditAmount: 100, status: 'checked' } }));
-    checkEq(G, 'V10 create 强制 status=draft（M-15 制单≠复核）', 'draft', captured.createData && captured.createData.status);
+    checkEq(
+      G,
+      'V10 create 强制 status=draft（M-15 制单≠复核）',
+      'draft',
+      captured.createData && captured.createData.status
+    );
   }
 
   /* V11 组合场景（真实库）：回填凭证复核后，订单调减 → 不冲销 → checked 凭证保留且不可删 */
@@ -449,18 +601,33 @@ async function phaseStateMachine(prisma, orders, syncOrderPayments) {
     const o = orders[0];
     const led = await prisma.finLedgerV1.findFirst({ where: { orderId: o.id, status: 'draft' } });
     if (led) {
-      await prisma.finLedgerV1.update({ where: { id: led.id }, data: { status: 'checked', checkerAccountId: 'verify', checkedAt: new Date() } });
+      await prisma.finLedgerV1.update({
+        where: { id: led.id },
+        data: { status: 'checked', checkerAccountId: 'verify', checkedAt: new Date() }
+      });
       const r = await syncOrderPayments({ ...o, paidAmount: 300 }, { actor: 'verify_maker' });
       const after = await prisma.finLedgerV1.findUnique({ where: { id: led.id } });
-      checkTrue(G, 'V11.1 已复核回填凭证在调减后保留（不自动冲销）', !!after && after.status === 'checked', 'status=' + (after && after.status) + ' diff=' + r.diff);
+      checkTrue(
+        G,
+        'V11.1 已复核回填凭证在调减后保留（不自动冲销）',
+        !!after && after.status === 'checked',
+        'status=' + (after && after.status) + ' diff=' + r.diff
+      );
       // 状态机层面：checked 不可删（桩层面已在 V6 验证；此处真库数据一致）
-      checkEq(G, 'V11.2 checked 凭证删除仍会被状态机拒绝（语义一致性）', 'CONFLICT', (await expectReject(
-        (() => {
-          // 用桩复现同一状态的删除路径
-          currentOld = { ...base(), id: led.id, status: 'checked' };
-          return () => finance.remove(mkCtx({ id: led.id }));
-        })()
-      )).key);
+      checkEq(
+        G,
+        'V11.2 checked 凭证删除仍会被状态机拒绝（语义一致性）',
+        'CONFLICT',
+        (
+          await expectReject(
+            (() => {
+              // 用桩复现同一状态的删除路径
+              currentOld = { ...base(), id: led.id, status: 'checked' };
+              return () => finance.remove(mkCtx({ id: led.id }));
+            })()
+          )
+        ).key
+      );
     } else {
       checkTrue(G, 'V11 组合场景', false, '未找到 draft 回填凭证（B1/B3 应已生成）');
     }
@@ -468,7 +635,8 @@ async function phaseStateMachine(prisma, orders, syncOrderPayments) {
 
   /* V12 过期凭证无时效豁免：状态机规则与新鲜凭证一致 */
   {
-    currentOld = base({ voucherDate: new Date('2020-01-01T00:00:00Z') }); captured = {};
+    currentOld = base({ voucherDate: new Date('2020-01-01T00:00:00Z') });
+    captured = {};
     const ctxOk = mkCtx({ body: { status: 'checked' } });
     await finance.update(ctxOk);
     checkEq(G, 'V12.1 过期草稿仍可正常复核（无时效拦截）', 200, ctxOk.status);
@@ -481,31 +649,42 @@ async function phaseStateMachine(prisma, orders, syncOrderPayments) {
   {
     const G2 = 'W-作废端点';
     // W1 缺作废原因
-    currentOld = base({ status: 'checked' }); captured = {};
+    currentOld = base({ status: 'checked' });
+    captured = {};
     let r = await expectReject(() => finance.voidVoucher(mkCtx({ body: {} })), 'VALIDATION_ERROR', '作废原因');
     checkEq(G2, 'W1 缺作废原因 → VALIDATION_ERROR', 'VALIDATION_ERROR', r.key);
     // W2 reason 过短（<2 字）
-    currentOld = base({ status: 'checked' }); captured = {};
-    r = await expectReject(() => finance.voidVoucher(mkCtx({ body: { reason: ' x ' } })), 'VALIDATION_ERROR', '作废原因');
+    currentOld = base({ status: 'checked' });
+    captured = {};
+    r = await expectReject(
+      () => finance.voidVoucher(mkCtx({ body: { reason: ' x ' } })),
+      'VALIDATION_ERROR',
+      '作废原因'
+    );
     checkEq(G2, 'W2 作废原因不足 2 字（trim 后）→ VALIDATION_ERROR', 'VALIDATION_ERROR', r.key);
     // W3 凭证不存在
-    currentOld = null; captured = {};
+    currentOld = null;
+    captured = {};
     r = await expectReject(() => finance.voidVoucher(mkCtx({ body: { reason: '测试作废' } })), 'NOT_FOUND', '');
     checkEq(G2, 'W3 凭证不存在 → NOT_FOUND', 'NOT_FOUND', r.key);
     // W4 草稿不可作废（走删除）
-    currentOld = base(); captured = {};
+    currentOld = base();
+    captured = {};
     r = await expectReject(() => finance.voidVoucher(mkCtx({ body: { reason: '测试作废' } })), 'CONFLICT', '直接删除');
     checkEq(G2, 'W4 草稿凭证作废被拒（提示直接删除）', 'CONFLICT', r.key);
     // W5 重复作废幂等拒绝
-    currentOld = base({ status: 'void', voidReason: '已作废过' }); captured = {};
+    currentOld = base({ status: 'void', voidReason: '已作废过' });
+    captured = {};
     r = await expectReject(() => finance.voidVoucher(mkCtx({ body: { reason: '再次作废' } })), 'CONFLICT', '已作废');
     checkEq(G2, 'W5 已作废凭证重复作废 → CONFLICT', 'CONFLICT', r.key);
     // W6 已对账不可作废
-    currentOld = base({ status: 'checked', isReconciled: true }); captured = {};
+    currentOld = base({ status: 'checked', isReconciled: true });
+    captured = {};
     r = await expectReject(() => finance.voidVoucher(mkCtx({ body: { reason: '测试作废' } })), 'CONFLICT', '对账');
     checkEq(G2, 'W6 已对账凭证作废被拒', 'CONFLICT', r.key);
     // W7 成功路径：checked → void，四字段齐落
-    currentOld = base({ status: 'checked' }); captured = {};
+    currentOld = base({ status: 'checked' });
+    captured = {};
     const okCtx = mkCtx({ body: { reason: '  测试作废原因  ' } });
     await finance.voidVoucher(okCtx);
     const vd = captured.update && captured.update.data;
@@ -515,19 +694,29 @@ async function phaseStateMachine(prisma, orders, syncOrderPayments) {
     checkEq(G2, 'W7.4 voidedBy=操作人', 'acc_super', vd && vd.voidedBy);
     checkTrue(G2, 'W7.5 voidedAt 已记录', vd instanceof Object && vd.voidedAt instanceof Date);
     // W8 已作废凭证禁止再修改
-    currentOld = base({ status: 'void' }); captured = {};
+    currentOld = base({ status: 'void' });
+    captured = {};
     r = await expectReject(() => finance.update(mkCtx({ body: { summary: '改摘要' } })), 'CONFLICT', '作废');
     checkEq(G2, 'W8 已作废凭证不允许修改', 'CONFLICT', r.key);
     // W9 已作废凭证禁止删除
-    currentOld = base({ status: 'void' }); captured = {};
+    currentOld = base({ status: 'void' });
+    captured = {};
     r = await expectReject(() => finance.remove(mkCtx({})), 'CONFLICT', '作废');
     checkEq(G2, 'W9 已作废凭证不可删除（审计痕迹保留）', 'CONFLICT', r.key);
     // W10 月度汇总排除作废凭证
-    currentOld = base(); captured = {}; summaryWhere = null;
+    currentOld = base();
+    captured = {};
+    summaryWhere = null;
     await finance.summary({ query: { months: '1' }, status: 0, body: null });
-    checkTrue(G2, 'W10 summary 查询排除 status=void', !!summaryWhere && !!summaryWhere.status && summaryWhere.status.not === 'void', JSON.stringify(summaryWhere));
+    checkTrue(
+      G2,
+      'W10 summary 查询排除 status=void',
+      !!summaryWhere && !!summaryWhere.status && summaryWhere.status.not === 'void',
+      JSON.stringify(summaryWhere)
+    );
     // W11 通用 PATCH 仍无法写 void（防绕过专用端点）
-    currentOld = base({ status: 'checked' }); captured = {};
+    currentOld = base({ status: 'checked' });
+    captured = {};
     r = await expectReject(() => finance.update(mkCtx({ body: { status: 'void' } })), 'VALIDATION_ERROR', '仅允许');
     checkEq(G2, 'W11 通用 PATCH status=void 仍被状态机白名单拒绝', 'VALIDATION_ERROR', r.key);
   }
@@ -538,8 +727,14 @@ async function phaseStateMachine(prisma, orders, syncOrderPayments) {
     const id = 'ledvfyreal0001';
     await prisma.finLedgerV1.create({
       data: {
-        id, voucherNo: 'LEDVERIFYVOID001', voucherDate: new Date(), voucherType: 'receipt',
-        summary: '作废字段真实库往返验证', creditAmount: 1, status: 'checked', ts: BigInt(Date.now())
+        id,
+        voucherNo: 'LEDVERIFYVOID001',
+        voucherDate: new Date(),
+        voucherType: 'receipt',
+        summary: '作废字段真实库往返验证',
+        creditAmount: 1,
+        status: 'checked',
+        ts: BigInt(Date.now())
       }
     });
     await prisma.finLedgerV1.update({
@@ -574,23 +769,28 @@ function buildReport(startedAt) {
     startedAt: new Date(startedAt).toISOString(),
     finishedAt: new Date().toISOString(),
     durationSec: Number(durSec),
-    summary: { total, passed, failed, passRate: (passed / total * 100).toFixed(1) + '%' },
+    summary: { total, passed, failed, passRate: ((passed / total) * 100).toFixed(1) + '%' },
     dbUrl: DB_URL,
-    groups: Object.fromEntries(Object.entries(groups).map(([g, list]) => [
-      g, { total: list.length, passed: list.filter(c => c.pass).length, checks: list }
-    ])),
+    groups: Object.fromEntries(
+      Object.entries(groups).map(([g, list]) => [
+        g,
+        { total: list.length, passed: list.filter(c => c.pass).length, checks: list }
+      ])
+    ),
     gaps: [
       {
         id: 'GAP-1',
         title: '凭证「作废」端点已实现（v20261016），待部署生产',
-        evidence: 'W1-W12 全分支验证通过：PATCH /v1/fin/ledger/:id/void（super_admin/finance_admin；reason 必填 2-200 字；checked→void 终态；草稿/已对账/重复作废均拒绝；已作废不可改不可删；通用 PATCH 无法写 void；summary 排除 void）；schema 新增 void_reason/voided_at/voided_by 三列（真实库往返验证）',
+        evidence:
+          'W1-W12 全分支验证通过：PATCH /v1/fin/ledger/:id/void（super_admin/finance_admin；reason 必填 2-200 字；checked→void 终态；草稿/已对账/重复作废均拒绝；已作废不可改不可删；通用 PATCH 无法写 void；summary 排除 void）；schema 新增 void_reason/voided_at/voided_by 三列（真实库往返验证）',
         impact: '待生产部署（db push 增量加列 + PM2 重启）后，线上 LED202609090230ILIR 等已复核凭证即可合法作废',
         suggestion: '走 qaxqjt-remote-deploy 后端部署流程（§2.4 六步脚本）；随后在前端财务页补「作废」按钮闭环 GAP-2'
       },
       {
         id: 'GAP-2',
         title: '前端缺「作废」操作入口（后端状态已可产出）',
-        evidence: '后端已产出 status=void（前端 _FIN_VST.void=已作废 徽章可正常显示），但 js/admin-pages/finance.js 凭证行尚未提供作废按钮 + reason 弹窗',
+        evidence:
+          '后端已产出 status=void（前端 _FIN_VST.void=已作废 徽章可正常显示），但 js/admin-pages/finance.js 凭证行尚未提供作废按钮 + reason 弹窗',
         impact: '部署后管理员暂需通过 API 直调触发作废（低危，临时方案）',
         suggestion: '前端凭证行对 checked 状态加「作废」按钮：PATCH /v1/fin/ledger/:id/void + 二次确认 + reason 输入'
       }
@@ -605,7 +805,11 @@ function buildReport(startedAt) {
         { branch: '≥10000 双复核标记', cases: ['B7.2'], result: '已验证' },
         { branch: 'out 流水冲减净额', cases: ['B8.1'], result: '已验证' },
         { branch: '事务原子性（同事务回滚，无半成品）', cases: ['B9.*'], result: '已验证（故障注入）' },
-        { branch: '时间戳正确性（ts/voucherDate/UTC+8 编号戳/payDate/madeAt）', cases: ['B1.25-B1.29', 'B10.*'], result: '已验证' },
+        {
+          branch: '时间戳正确性（ts/voucherDate/UTC+8 编号戳/payDate/madeAt）',
+          cases: ['B1.25-B1.29', 'B10.*'],
+          result: '已验证'
+        },
         { branch: '触发点接线（orders core/independent/helpers + 审计）', cases: ['B11.*'], result: '已验证' }
       ],
       stateMachine: [
@@ -616,7 +820,11 @@ function buildReport(startedAt) {
         { rule: '删除仅限 draft（checked/reconciled 拒绝）', cases: ['V5', 'V6.*'], result: '已验证' },
         { rule: 'NOT_FOUND 容错', cases: ['V8.*'], result: '已验证' },
         { rule: '无时效豁免（过期凭证同规则）', cases: ['V12.*'], result: '已验证' },
-        { rule: '作废端点全分支（reason 校验/NOT_FOUND/草稿拒绝/重复作废/对账拒绝/成功四字段/终态不可改不可删/summary 排除/通用 PATCH 防绕过）', cases: ['W1-W11'], result: '已验证' },
+        {
+          rule: '作废端点全分支（reason 校验/NOT_FOUND/草稿拒绝/重复作废/对账拒绝/成功四字段/终态不可改不可删/summary 排除/通用 PATCH 防绕过）',
+          cases: ['W1-W11'],
+          result: '已验证'
+        },
         { rule: 'schema void 字段真实库往返（迁移生效）', cases: ['W12.*'], result: '已验证' }
       ]
     }
@@ -626,7 +834,9 @@ function buildReport(startedAt) {
   const L = [];
   L.push('# 凭证作废 & backfill 自动化验证报告');
   L.push('');
-  L.push('> 运行批次 `' + RUN_TAG + '` · ' + json.startedAt + ' · 耗时 ' + durSec + 's · 临时库 `' + DB_URL + '`（已销毁）');
+  L.push(
+    '> 运行批次 `' + RUN_TAG + '` · ' + json.startedAt + ' · 耗时 ' + durSec + 's · 临时库 `' + DB_URL + '`（已销毁）'
+  );
   L.push('');
   L.push('## 一、结果汇总');
   L.push('');
@@ -646,7 +856,21 @@ function buildReport(startedAt) {
     L.push('| # | 验证项 | 预期 | 实际 | 判定 | 备注 |');
     L.push('|---|---|---|---|---|---|');
     for (const c of list) {
-      L.push('| ' + c.id + ' | ' + c.name + ' | ' + esc(c.expected) + ' | ' + esc(c.actual) + ' | ' + (c.pass ? '✅' : '❌') + ' | ' + esc(c.note) + ' |');
+      L.push(
+        '| ' +
+          c.id +
+          ' | ' +
+          c.name +
+          ' | ' +
+          esc(c.expected) +
+          ' | ' +
+          esc(c.actual) +
+          ' | ' +
+          (c.pass ? '✅' : '❌') +
+          ' | ' +
+          esc(c.note) +
+          ' |'
+      );
     }
     L.push('');
   }
@@ -654,13 +878,15 @@ function buildReport(startedAt) {
   L.push('');
   L.push('| 分支 | 用例 | 结论 |');
   L.push('|---|---|---|');
-  for (const r of json.coverage.backfillBranches) L.push('| ' + r.branch + ' | ' + r.cases.join(' ') + ' | ' + r.result + ' |');
+  for (const r of json.coverage.backfillBranches)
+    L.push('| ' + r.branch + ' | ' + r.cases.join(' ') + ' | ' + r.result + ' |');
   L.push('');
   L.push('## 四、状态机覆盖矩阵');
   L.push('');
   L.push('| 规则 | 用例 | 结论 |');
   L.push('|---|---|---|');
-  for (const r of json.coverage.stateMachine) L.push('| ' + r.rule + ' | ' + r.cases.join(' ') + ' | ' + r.result + ' |');
+  for (const r of json.coverage.stateMachine)
+    L.push('| ' + r.rule + ' | ' + r.cases.join(' ') + ' | ' + r.result + ' |');
   L.push('');
   L.push('## 五、发现的问题（GAP）');
   L.push('');
@@ -674,14 +900,22 @@ function buildReport(startedAt) {
   }
   L.push('## 六、结论');
   L.push('');
-  L.push(failed === 0
-    ? 'backfill（order-payment-sync）全部 ' + Object.values(json.coverage.backfillBranches).length + ' 个分支、凭证状态机全部规则（含**本次新增作废端点全分支 W1-W12**）验证通过；回填完整性/字段准确性/数据一致性/时间戳正确性均符合实现承诺（增量对账、只补差、不冲销、同事务原子提交、编号时间戳=UTC+8）。GAP-1 作废流程已在本地实现并验证（PATCH /v1/fin/ledger/:id/void），**待生产部署**（db push 增量加列 + PM2 重启）后线上已复核凭证即可合法作废。'
-    : '存在 ' + failed + ' 项失败，详见上表明细，需修复后重跑。');
+  L.push(
+    failed === 0
+      ? 'backfill（order-payment-sync）全部 ' +
+          Object.values(json.coverage.backfillBranches).length +
+          ' 个分支、凭证状态机全部规则（含**本次新增作废端点全分支 W1-W12**）验证通过；回填完整性/字段准确性/数据一致性/时间戳正确性均符合实现承诺（增量对账、只补差、不冲销、同事务原子提交、编号时间戳=UTC+8）。GAP-1 作废流程已在本地实现并验证（PATCH /v1/fin/ledger/:id/void），**待生产部署**（db push 增量加列 + PM2 重启）后线上已复核凭证即可合法作废。'
+      : '存在 ' + failed + ' 项失败，详见上表明细，需修复后重跑。'
+  );
   L.push('');
   const md = L.join('\n');
   return { json, md };
 }
-function esc(s) { return String(s == null ? '' : s).replace(/\|/g, '\\|').replace(/\n/g, ' '); }
+function esc(s) {
+  return String(s == null ? '' : s)
+    .replace(/\|/g, '\\|')
+    .replace(/\n/g, ' ');
+}
 
 /* ────────────────────────── 主流程 ────────────────────────── */
 (async () => {
@@ -696,8 +930,21 @@ function esc(s) { return String(s == null ? '' : s).replace(/\|/g, '\\|').replac
 
     console.log('\n──────────────── 逐项结果 ────────────────');
     for (const c of CHECKS) {
-      console.log((c.pass ? '  ✓ [' : '  ✗ [') + c.id + '] ' + c.group + ' · ' + c.name
-        + (c.pass ? '' : '\n        预期: ' + c.expected + '\n        实际: ' + c.actual + (c.note ? '\n        备注: ' + c.note : '')));
+      console.log(
+        (c.pass ? '  ✓ [' : '  ✗ [') +
+          c.id +
+          '] ' +
+          c.group +
+          ' · ' +
+          c.name +
+          (c.pass
+            ? ''
+            : '\n        预期: ' +
+              c.expected +
+              '\n        实际: ' +
+              c.actual +
+              (c.note ? '\n        备注: ' + c.note : ''))
+      );
     }
 
     const { json, md } = buildReport(startedAt);
@@ -708,19 +955,33 @@ function esc(s) { return String(s == null ? '' : s).replace(/\|/g, '\\|').replac
     fs.writeFileSync(jsonPath, JSON.stringify(json, null, 2), 'utf8');
 
     console.log('\n══════════════ 汇总 ══════════════');
-    console.log('  总计 ' + json.summary.total + ' · 通过 ' + json.summary.passed + ' · 失败 ' + json.summary.failed + '（' + json.summary.passRate + '）');
+    console.log(
+      '  总计 ' +
+        json.summary.total +
+        ' · 通过 ' +
+        json.summary.passed +
+        ' · 失败 ' +
+        json.summary.failed +
+        '（' +
+        json.summary.passRate +
+        '）'
+    );
     for (const g of json.gaps) console.log('  [GAP] ' + g.id + ' ' + g.title);
     console.log('  报告: ' + mdPath);
     console.log('  报告: ' + jsonPath);
     process.exitCode = json.summary.failed === 0 ? 0 : 2;
   } catch (e) {
-    console.error('\nVERIFY_FATAL: ' + (e && e.stack || e));
+    console.error('\nVERIFY_FATAL: ' + ((e && e.stack) || e));
     process.exitCode = 3;
   } finally {
     // Phase 5：清理临时库
-    try { if (prisma) await prisma.$disconnect(); } catch (_) {}
+    try {
+      if (prisma) await prisma.$disconnect();
+    } catch (_) {}
     for (const f of [TMP_DB, TMP_DB + '-journal']) {
-      try { if (fs.existsSync(f)) fs.unlinkSync(f); } catch (_) {}
+      try {
+        if (fs.existsSync(f)) fs.unlinkSync(f);
+      } catch (_) {}
     }
     console.log('  临时库已清理: ' + TMP_DB);
   }
