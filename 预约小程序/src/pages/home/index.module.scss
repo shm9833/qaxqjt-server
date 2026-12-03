@@ -1,0 +1,507 @@
+@import '../../styles/variables.scss';
+
+.page {
+  min-height: 100vh;
+  padding-bottom: calc(140rpx + env(safe-area-inset-bottom));
+  background: $color-bg-page;
+}
+
+.hero {
+  padding: 28rpx 32rpx 96rpx;
+  background: $gradient-primary-strong;
+}
+
+.heroText {
+  display: flex;
+  flex-direction: column;
+}
+
+.troupe {
+  font-size: 24rpx;
+  color: rgba(255, 255, 255, 0.78);
+  letter-spacing: 1rpx;
+}
+
+.slogan {
+  margin-top: 8rpx;
+  font-size: 40rpx;
+  font-weight: 600;
+  color: $color-text-white;
+  letter-spacing: 2rpx;
+}
+
+.searchBar {
+  display: flex;
+  align-items: center;
+  height: 72rpx;
+  margin-top: 28rpx;
+  padding: 0 24rpx;
+  background: rgba(255, 255, 255, 0.16);
+  border: 1rpx solid rgba(255, 255, 255, 0.24);
+  border-radius: 36rpx;
+}
+
+.searchIcon {
+  margin-right: 12rpx;
+  font-size: 32rpx;
+  color: rgba(255, 255, 255, 0.8);
+}
+
+.searchText {
+  font-size: 26rpx;
+  color: rgba(255, 255, 255, 0.72);
+}
+
+.swiper {
+  height: 340rpx;
+  /* 轮播图不得再上拉覆盖隐私卡片：隐私卡片本身以 -56rpx 叠在 hero 上，
+     若轮播继续负边距上移，其图片会盖住卡片下半部分（static 元素层级低于定位图片） */
+  margin: 0 32rpx;
+  overflow: hidden;
+  border-radius: 20rpx;
+  box-shadow: 0 8rpx 24rpx rgba(31, 27, 22, 0.14);
+}
+
+.banner {
+  position: relative;
+  width: 100%;
+  height: 340rpx;
+}
+
+.bannerImg {
+  width: 100%;
+  height: 100%;
+}
+
+.bannerMask {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  display: flex;
+  flex-direction: column;
+  padding: 60rpx 28rpx 24rpx;
+  background: linear-gradient(180deg, rgba(0, 0, 0, 0) 0%, rgba(0, 0, 0, 0.72) 100%);
+}
+
+.bannerTag {
+  align-self: flex-start;
+  padding: 2rpx 12rpx;
+  font-size: 20rpx;
+  color: $color-primary-dark;
+  background: $color-gold-light;
+  border-radius: 6rpx;
+}
+
+.bannerTitle {
+  margin-top: 10rpx;
+  font-size: 38rpx;
+  font-weight: 600;
+  color: $color-text-white;
+  letter-spacing: 2rpx;
+}
+
+.bannerMeta {
+  margin-top: 6rpx;
+  font-size: 22rpx;
+  color: rgba(255, 255, 255, 0.82);
+}
+
+.bannerFoot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-top: 14rpx;
+}
+
+.bannerPrice {
+  font-size: 30rpx;
+  font-weight: 600;
+  color: $color-gold-light;
+}
+
+.bannerBtn {
+  padding: 8rpx 28rpx;
+  font-size: 24rpx;
+  color: $color-text-white;
+  background: $color-primary;
+  border-radius: 24rpx;
+}
+
+.quick {
+  display: flex;
+  gap: 16rpx;
+  margin: 24rpx 32rpx 0;
+}
+
+.quickItem {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  padding: 22rpx 20rpx;
+  background: $color-bg-card;
+  border: 1rpx solid $color-border;
+  border-radius: 16rpx;
+}
+
+.quickLabel {
+  font-size: 28rpx;
+  font-weight: 600;
+  color: $color-text-primary;
+}
+
+.quickDesc {
+  margin-top: 6rpx;
+  font-size: 20rpx;
+  color: $color-text-tertiary;
+}
+
+.appointmentNotice {
+  display: flex;
+  align-items: center;
+  margin: 0 32rpx 24rpx;
+  padding: 18rpx 20rpx;
+  background: #fffbeb;
+  border: 1rpx solid rgba(201, 162, 39, 0.45);
+  border-radius: $radius-md;
+}
+
+.noticeBody {
+  flex: 1;
+  min-width: 0;
+}
+
+.noticeTitle {
+  display: block;
+  font-size: 24rpx;
+  font-weight: 600;
+  color: #92400e;
+}
+
+.noticeNo {
+  display: block;
+  margin-top: 4rpx;
+  font-size: 22rpx;
+  line-height: 1.5;
+  color: $color-text-secondary;
+  word-break: break-all;
+}
+
+.noticeCopy {
+  flex: none;
+  margin-left: 12rpx;
+  padding: 8rpx 16rpx;
+  border: 1rpx solid #b45309;
+  border-radius: $radius-button;
+}
+
+.noticeCopyText {
+  font-size: 20rpx;
+  color: #b45309;
+}
+
+.noticeClose {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 40rpx;
+  height: 40rpx;
+  margin-left: 6rpx;
+}
+
+.noticeCloseText {
+  font-size: 32rpx;
+  line-height: 1;
+  color: $color-text-tertiary;
+}
+
+.privacyPromise {
+  /* 隐私守护卡片必须位于业务内容与图片之上：
+     卡片用负边距叠在 hero 上，若不建立定位层级，后面的轮播图/封面图（position:relative）
+     会按 CSS 绘制顺序盖在 static 卡片之上，造成标题与说明被遮挡 */
+  position: relative;
+  z-index: 20;
+  display: flex;
+  align-items: center;
+  gap: $spacing-sm;
+  margin: -56rpx 32rpx 24rpx;
+  padding: 20rpx 24rpx;
+  background: $color-bg-card;
+  border: 1rpx solid $color-water-200;
+  border-radius: $radius-md;
+  box-shadow: $shadow-card;
+}
+
+.privacyShieldWrap {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 64rpx;
+  height: 64rpx;
+  border-radius: 50%;
+  background: $color-water-100;
+}
+
+.privacyShield {
+  font-size: 30rpx;
+  color: $color-primary;
+}
+
+.privacyBody {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.privacyTitle {
+  font-size: $font-size-sm;
+  font-weight: $font-weight-semibold;
+  color: $color-primary;
+}
+
+.privacyDesc {
+  margin-top: 4rpx;
+  font-size: $font-size-xs;
+  color: $color-text-tertiary;
+}
+
+.privacyArrow {
+  flex: none;
+  font-size: $font-size-sm;
+  color: $color-text-disabled;
+}
+
+.ticketEntry {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin: 20rpx 32rpx 0;
+  padding: 24rpx 26rpx;
+  background: linear-gradient(120deg, $color-water-100 0%, $color-bg-card 100%);
+  border: 1rpx solid $color-water-200;
+  border-radius: $radius-md;
+}
+
+.ticketEntryBody {
+  display: flex;
+  flex-direction: column;
+}
+
+.ticketEntryTitle {
+  font-size: 30rpx;
+  font-weight: 600;
+  color: $color-primary;
+}
+
+.ticketEntryDesc {
+  margin-top: 6rpx;
+  font-size: 22rpx;
+  color: $color-text-secondary;
+}
+
+.ticketEntryArrow {
+  font-size: 28rpx;
+  color: $color-primary;
+}
+
+.bookingEntry {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin: 16rpx 32rpx 0;
+  padding: 24rpx 26rpx;
+  background: linear-gradient(120deg, #fffbeb 0%, $color-bg-card 100%);
+  border: 1rpx solid rgba(201, 162, 39, 0.45);
+  border-radius: $radius-md;
+}
+
+.bookingEntryBody {
+  display: flex;
+  flex-direction: column;
+}
+
+.bookingEntryTitle {
+  font-size: 30rpx;
+  font-weight: 600;
+  color: #92400e;
+}
+
+.bookingEntryDesc {
+  margin-top: 6rpx;
+  font-size: 22rpx;
+  color: $color-text-secondary;
+}
+
+.bookingEntryArrow {
+  font-size: 28rpx;
+  color: #92400e;
+}
+
+.section {
+  margin: 40rpx 32rpx 0;
+}
+
+.tip {
+  display: block;
+  padding: 40rpx 0;
+  font-size: 26rpx;
+  color: $color-text-tertiary;
+  text-align: center;
+}
+
+.row {
+  display: flex;
+  align-items: center;
+  padding: 20rpx;
+  background: $color-bg-card;
+  border-radius: 16rpx;
+
+  & + & {
+    margin-top: 16rpx;
+  }
+}
+
+.rowCover {
+  flex-shrink: 0;
+  width: 108rpx;
+  height: 108rpx;
+  border-radius: 12rpx;
+}
+
+.rowBody {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  margin-left: 20rpx;
+}
+
+.rowTitle {
+  overflow: hidden;
+  font-size: 30rpx;
+  font-weight: 600;
+  color: $color-text-primary;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.rowMeta {
+  margin-top: 8rpx;
+  font-size: 24rpx;
+  color: $color-primary;
+}
+
+.rowVenue {
+  margin-top: 4rpx;
+  font-size: 22rpx;
+  color: $color-text-tertiary;
+}
+
+.rowRight {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  margin-left: 16rpx;
+}
+
+.rowPrice {
+  font-size: 28rpx;
+  font-weight: 600;
+  color: $color-primary;
+}
+
+.rowLeft {
+  margin-top: 8rpx;
+  font-size: 22rpx;
+  color: $color-text-tertiary;
+}
+
+.rowFull {
+  margin-top: 8rpx;
+  font-size: 22rpx;
+  color: $color-text-disabled;
+}
+
+.about {
+  margin: 40rpx 32rpx 0;
+  padding: 28rpx;
+  background: $color-bg-card;
+  border: 1rpx solid $color-border;
+  border-radius: 16rpx;
+}
+
+.aboutHead {
+  display: flex;
+  align-items: center;
+}
+
+.badge {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 76rpx;
+  height: 76rpx;
+  background: $color-primary;
+  border-radius: 12rpx;
+}
+
+.badgeText {
+  font-size: 40rpx;
+  font-weight: 600;
+  color: $color-gold-light;
+}
+
+.aboutTitleWrap {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  margin-left: 18rpx;
+}
+
+.aboutTitle {
+  font-size: 28rpx;
+  font-weight: 600;
+  color: $color-text-primary;
+}
+
+.aboutSub {
+  margin-top: 6rpx;
+  font-size: 22rpx;
+  color: $color-text-tertiary;
+}
+
+.aboutText {
+  display: block;
+  margin-top: 20rpx;
+  font-size: 24rpx;
+  color: $color-text-secondary;
+  line-height: 40rpx;
+}
+
+.aboutMore {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin-top: 24rpx;
+  padding: 16rpx 0;
+  border: 1rpx solid $color-primary;
+  border-radius: 40rpx;
+}
+
+.aboutMoreText {
+  font-size: 26rpx;
+  color: $color-primary;
+}
+
+.footer {
+  padding: 48rpx 0 20rpx;
+  text-align: center;
+}
+
+.footerText {
+  font-size: 20rpx;
+  color: $color-text-disabled;
+}

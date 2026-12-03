@@ -1,0 +1,150 @@
+@use '@/styles/compat.scss';
+@use '@/styles/variables.scss' as *;
+
+// 全局样式
+page {
+  font-family: $font-family-base;
+  font-size: $font-size-md;
+  line-height: $line-height-normal;
+  color: $color-text-primary;
+  background-color: $color-bg-page;
+  -webkit-font-smoothing: antialiased;
+}
+
+view,
+text,
+button,
+input,
+textarea,
+scroll-view {
+  box-sizing: border-box;
+}
+
+// ============================================
+// 页面入场：淡入 + 上移 8rpx
+// ============================================
+@keyframes qax-fade-up {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 16rpx, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@keyframes qax-fade-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes qax-pop-in {
+  from {
+    opacity: 0;
+    transform: scale(0.94);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+@keyframes qax-shimmer {
+  from {
+    background-position: -200% 0;
+  }
+  to {
+    background-position: 200% 0;
+  }
+}
+
+.qax-page-enter {
+  animation: qax-fade-up $duration-slow $ease-standard both;
+}
+
+.qax-fade-in {
+  animation: qax-fade-in $duration-base $ease-standard both;
+}
+
+.qax-pop-in {
+  animation: qax-pop-in $duration-base $ease-standard both;
+}
+
+// 卡片按压反馈
+.qax-pressable {
+  transition: transform $transition-fast, box-shadow $transition-base, opacity $transition-fast;
+
+  &:active {
+    transform: scale(0.98);
+    opacity: 0.92;
+  }
+}
+
+// 按钮按压反馈
+.qax-btn-press {
+  transition: transform $transition-fast, opacity $transition-fast, background-color $transition-base;
+
+  &:active {
+    opacity: 0.86;
+    transform: scale(0.99);
+  }
+}
+
+// 隐私提示条（全站统一）
+.qax-privacy-bar {
+  display: flex;
+  align-items: flex-start;
+  gap: $spacing-sm;
+  padding: $spacing-md $spacing-lg;
+  border-radius: $radius-md;
+  background: $color-water-100;
+  border: 1rpx solid $color-water-200;
+  color: $color-primary-dark;
+  font-size: $font-size-sm;
+  line-height: $line-height-normal;
+}
+
+.qax-privacy-bar__icon {
+  flex: none;
+  color: $color-primary;
+  font-size: $font-size-md;
+  line-height: 1.2;
+}
+
+.qax-privacy-bar__text {
+  flex: 1;
+}
+
+.qax-privacy-bar__link {
+  color: $color-primary;
+  font-weight: $font-weight-medium;
+  text-decoration: underline;
+}
+
+// 骨架屏底纹
+.qax-skeleton {
+  background: linear-gradient(90deg, $color-water-100 25%, $color-water-50 37%, $color-water-100 63%);
+  background-size: 200% 100%;
+  animation: qax-shimmer 1.4s ease-in-out infinite;
+  border-radius: $radius-sm;
+}
+
+// 减少动态效果偏好
+@media (prefers-reduced-motion: reduce) {
+  .qax-page-enter,
+  .qax-fade-in,
+  .qax-pop-in,
+  .qax-skeleton {
+    animation: none;
+  }
+
+  .qax-pressable,
+  .qax-btn-press {
+    transition: none;
+  }
+}
