@@ -910,6 +910,15 @@
         if (__fpCtx.countdown) { clearInterval(__fpCtx.countdown); __fpCtx.countdown = null; }
         var b = document.getElementById('fpSendBtn'); if (b) { b.disabled = false; b.innerText = '发送验证码'; }
       };
+      function __fpErrText(e) {
+        var m = String((e && e.message) || e || '').trim();
+        if (/expired/i.test(m)) return '验证码已过期，请重新获取';
+        if (/invalid|wrong|mismatch/i.test(m)) return '验证码错误或已失效，请重新获取';
+        if (/rate|limit|频繁|429/i.test(m)) return '操作过于频繁，请稍后再试';
+        // 防止把 i18n key（如 reset_password.error.xxx）直接展示给用户
+        if (/^[A-Za-z0-9_.:-]+$/.test(m) && m.indexOf('.') > -1) return '操作失败，请稍后重试';
+        return m || '操作失败，请稍后重试';
+      }
       window.__fpSend = async function () {
         var email = String((document.getElementById('fpEmail') || {}).value || '').trim();
         if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)) { __fpMsg('请输入有效的邮箱地址'); return; }
@@ -939,7 +948,7 @@
           }, 1000);
         } catch (e) {
           if (btn) { btn.disabled = false; btn.innerText = '发送验证码'; }
-          __fpMsg(String((e && e.message) || e));
+          __fpMsg(__fpErrText(e));
         }
       };
       window.__fpReset = async function () {
@@ -965,7 +974,7 @@
           __fpMsg('✅ 密码重置成功，3 秒后返回登录', true);
           setTimeout(function () { window.__fpClose(); }, 3000);
         } catch (e) {
-          __fpMsg(String((e && e.message) || e));
+          __fpMsg(__fpErrText(e));
         }
       };
 
