@@ -1865,8 +1865,9 @@
       var logs = Array.isArray(d.ruleLogs) ? d.ruleLogs : [];
       var html = '';
 
+      // .apv-kv 本身是两列 grid，行内容必须是直接子节点，不能再嵌套一层 .apv-kv
       function row(k, v) {
-        return '<div class="apv-kv"><span class="k">' + esc(k) + '</span><span>' + v + '</span></div>';
+        return '<span class="k">' + esc(k) + '</span><span>' + v + '</span>';
       }
       html += '<div class="apv-kv">' +
         row('实例 ID', '<span class="apv-mono">' + esc(d.id) + '</span>') +
@@ -1979,7 +1980,7 @@
         state.tpl.loaded = true;
         if ($('countTemplates')) $('countTemplates').textContent = '—';
         if (tb) {
-          tb.innerHTML = '<tr><td colspan="6" class="apv-empty err">⚠️ 加载失败：' + esc(errMsg(e)) + '</td></tr>';
+          tb.innerHTML = '<tr><td colspan="7" class="apv-empty err">⚠️ 加载失败：' + esc(errMsg(e)) + '</td></tr>';
         }
       }
     }

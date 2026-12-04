@@ -215,7 +215,18 @@
   }
 
   // ---------------------------------------------------------------- 详情
+  function resetDetailTabs() {
+    document.querySelectorAll('#detailTabs button').forEach(function (x) {
+      x.classList.toggle('active', x.getAttribute('data-tab') === 'appointments');
+    });
+    ['tabAppointments', 'tabOrders', 'tabTickets'].forEach(function (pid) {
+      var el = document.getElementById(pid);
+      if (el) el.classList.toggle('active', pid === 'tabAppointments');
+    });
+  }
+
   function openDetail(id) {
+    resetDetailTabs();
     api('GET', '/v1/wx-users/' + encodeURIComponent(id)).then(function (j) {
       detailCache = j.data;
       renderDetail(detailCache);
