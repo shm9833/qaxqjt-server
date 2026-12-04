@@ -230,6 +230,16 @@ function stripHtml(html) {
     .replace(/&lt;/gi, '<')
     .replace(/&gt;/gi, '>')
     .replace(/&amp;/gi, '&')
+    .replace(/&ZeroWidthSpace;/gi, '')
+    .replace(/&#x([0-9a-f]+);/gi, (_, hex) => {
+      const code = parseInt(hex, 16);
+      return Number.isFinite(code) && code > 0 ? String.fromCodePoint(code) : '';
+    })
+    .replace(/&#(\d+);/g, (_, dec) => {
+      const code = parseInt(dec, 10);
+      return Number.isFinite(code) && code > 0 ? String.fromCodePoint(code) : '';
+    })
+    .replace(/[\u200B-\u200D\uFEFF\u00AD]/g, '')
     .replace(/[ \t]{2,}/g, ' ')
     .replace(/\n{3,}/g, '\n\n')
     .trim();
@@ -318,7 +328,9 @@ function extractText(headers, bodyBuf, depth) {
         plain += `\n${text}`;
       }
     });
-    return (plain.trim() || html.trim()).slice(0, MAX_BODY_CHARS);
+    // 纯文本与 HTML 同时存在时合并解析：部分客户端纯文本分支为空壳，机器码只在 HTML 中
+    const merged = [plain.trim(), html.trim()].filter(Boolean).join('\n');
+    return merged.slice(0, MAX_BODY_CHARS);
   }
 
   const decoded = decodeTransfer(bodyBuf, headers['content-transfer-encoding']);
@@ -331,7 +343,10 @@ function extractText(headers, bodyBuf, depth) {
 
 /** 从任意文本中抽取机器码（去分组、归一化） */
 function extractMachineCode(text) {
-  const src = String(text || '');
+  // 去掉零宽/软连字符与未解码的零宽实体，避免机器码被不可见字符打断
+  const src = String(text || '')
+    .replace(/&(?:#8203|#x200B|ZeroWidthSpace);/gi, '')
+    .replace(/[\u200B-\u200D\uFEFF\u00AD]/g, '');
   const grouped = src.match(RE_GROUPED);
   const plain = src.match(RE_PLAIN);
   const candidates = [...(grouped || []), ...(plain || [])];

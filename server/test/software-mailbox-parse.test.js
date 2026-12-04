@@ -174,6 +174,61 @@ test('parseMail 无机器码时 machineCode 为 null', () => {
   assert.strictEqual(mail.machineCode, null);
 });
 
+/* ---------------- 真实客户端格式兼容（回归） ---------------- */
+
+test('extractMachineCode 忽略零宽字符与零宽实体', () => {
+  const withZeroWidth = `机器码：${CODE_GROUPED.slice(0, 9)}\u200B${CODE_GROUPED.slice(9)}`;
+  assert.strictEqual(mailbox.extractMachineCode(withZeroWidth).machineCode, CODE);
+  const withEntity = `机器码：${CODE_GROUPED}&ZeroWidthSpace;`;
+  assert.strictEqual(mailbox.extractMachineCode(withEntity).machineCode, CODE);
+});
+
+test('parseMail 解码 HTML 数字实体中的零宽字符', () => {
+  const raw = buildMail([
+    'Message-ID: <zw@example.com>',
+    'From: a@b.com',
+    'Content-Type: text/html; charset=utf-8',
+    '',
+    `<div>机器码：${CODE_GROUPED.slice(0, 9)}&#8203;${CODE_GROUPED.slice(9)}</div>`,
+    '<div>谢谢</div>'
+  ]);
+  const mail = mailbox.parseMail(raw);
+  assert.strictEqual(mail.machineCode, CODE);
+});
+
+test('parseMail multipart 纯文本与 HTML 并存时，仅 HTML 含码也能解析', () => {
+  const raw = buildMail([
+    'Message-ID: <alt@example.com>',
+    'From: a@b.com',
+    'Content-Type: multipart/alternative; boundary="ALT"',
+    '',
+    '--ALT',
+    'Content-Type: text/plain; charset=utf-8',
+    '',
+    '请使用支持 HTML 的邮箱客户端查看本邮件。',
+    '--ALT',
+    'Content-Type: text/html; charset=utf-8',
+    '',
+    `<p>您的机器码：${CODE_GROUPED}</p>`,
+    '--ALT--'
+  ]);
+  const mail = mailbox.parseMail(raw);
+  assert.strictEqual(mail.machineCode, CODE);
+});
+
+test('parseMail 验证码类邮件不会误判为机器码', () => {
+  const raw = buildMail([
+    'Message-ID: <code6@example.com>',
+    'From: a@b.com',
+    'Subject: 找回密码验证码',
+    'Content-Type: text/plain; charset=utf-8',
+    '',
+    '您的验证码是 123456，10 分钟内有效。'
+  ]);
+  const mail = mailbox.parseMail(raw);
+  assert.strictEqual(mail.machineCode, null);
+});
+
 /* ---------------- 邮箱配置 ---------------- */
 
 test('mailboxConfig 默认指向 qaxqjt@163.com / imap.163.com:993', () => {
@@ -225,7 +280,10 @@ test('SOFTWARE_IMAP_ACCOUNTS 解析多个邮箱并继承缺省 host/port', () =>
     () => {
       const list = mailbox.mailboxAccounts();
       assert.strictEqual(list.length, 2);
-      assert.deepStrictEqual(list.map(a => a.id), ['main', 'ops']);
+      assert.deepStrictEqual(
+        list.map(a => a.id),
+        ['main', 'ops']
+      );
       assert.strictEqual(list[0].host, 'imap.163.com');
       assert.strictEqual(list[0].port, 993);
       assert.strictEqual(list[0].secure, true);
@@ -241,7 +299,10 @@ test('enabled=false 的邮箱被过滤', () => {
       { id: 'b', mailbox: 'b@163.com', password: 'pw', enabled: false }
     ]),
     () => {
-      assert.deepStrictEqual(mailbox.mailboxAccounts().map(a => a.id), ['a']);
+      assert.deepStrictEqual(
+        mailbox.mailboxAccounts().map(a => a.id),
+        ['a']
+      );
     }
   );
 });
@@ -261,7 +322,10 @@ test('id 重复时自动追加序号避免冲突', () => {
       { id: 'dup', mailbox: 'b@163.com', password: 'pw' }
     ]),
     () => {
-      assert.deepStrictEqual(mailbox.mailboxAccounts().map(a => a.id), ['dup', 'dup#2']);
+      assert.deepStrictEqual(
+        mailbox.mailboxAccounts().map(a => a.id),
+        ['dup', 'dup#2']
+      );
     }
   );
 });
@@ -273,7 +337,10 @@ test('configuredAccounts 只保留凭据完整的邮箱', () => {
       { id: 'b', mailbox: 'b@163.com', password: '' }
     ]),
     () => {
-      assert.deepStrictEqual(mailbox.configuredAccounts().map(a => a.id), ['a']);
+      assert.deepStrictEqual(
+        mailbox.configuredAccounts().map(a => a.id),
+        ['a']
+      );
       assert.strictEqual(mailbox.isImapConfigured(), true);
       assert.strictEqual(mailbox.isImapConfigured({ host: '', user: '', password: '' }), false);
     }
@@ -281,16 +348,13 @@ test('configuredAccounts 只保留凭据完整的邮箱', () => {
 });
 
 test('findAccount 支持 id / 邮箱地址 / 登录账号', () => {
-  withAccounts(
-    JSON.stringify([{ id: 'ops', mailbox: 'b@163.com', user: 'login-b', password: 'pw' }]),
-    () => {
-      assert.strictEqual(mailbox.findAccount('ops').mailbox, 'b@163.com');
-      assert.strictEqual(mailbox.findAccount('B@163.com').id, 'ops');
-      assert.strictEqual(mailbox.findAccount('login-b').id, 'ops');
-      assert.strictEqual(mailbox.findAccount('nope@163.com'), null);
-      assert.strictEqual(mailbox.findAccount(''), null);
-    }
-  );
+  withAccounts(JSON.stringify([{ id: 'ops', mailbox: 'b@163.com', user: 'login-b', password: 'pw' }]), () => {
+    assert.strictEqual(mailbox.findAccount('ops').mailbox, 'b@163.com');
+    assert.strictEqual(mailbox.findAccount('B@163.com').id, 'ops');
+    assert.strictEqual(mailbox.findAccount('login-b').id, 'ops');
+    assert.strictEqual(mailbox.findAccount('nope@163.com'), null);
+    assert.strictEqual(mailbox.findAccount(''), null);
+  });
 });
 
 test('mailboxConfig(account) 返回传入账号，mailboxConfig() 返回首个账号', () => {
