@@ -700,6 +700,15 @@ function __pLog(module,event,extra){
           if(txt===closeTexts[i]||(txt.length<=12&&txt.indexOf(closeTexts[i])>=0)){ isClose=true; break; }
         }
         if(!isClose) return;
+        // 真实业务按钮（自有 onclick / data-* 动作、弹窗自带按钮）不得拦截：
+        // 捕获阶段 stopPropagation 会让点击变成“无响应”，动态弹窗也可能因缺少 .modal 类而关不掉。
+        var _spBtn = el.closest ? el.closest('button,a,[role=button],input[type=button],input[type=submit]') : null;
+        var _spProbe = _spBtn || el;
+        if (_spProbe && _spProbe.getAttribute) {
+          var _spHints = ['onclick','data-act','data-action','data-appt-act','data-cust-act','data-admin-modal-close','data-admin-modal-cancel','data-admin-modal-action','data-modal-act','data-modal-close','data-close','data-dismiss','data-drawer-act'];
+          for (var _spI = 0; _spI < _spHints.length; _spI++) { if (_spProbe.hasAttribute(_spHints[_spI])) return; }
+          if (typeof _spProbe.onclick === 'function') return;
+        }
         // v20260929fix：若按钮已有 __bindBtn 自定义绑定（__ub=1），跳过 SuperPatch 兜底，
         // 让按钮自己的 capture handler 处理（避免 stopPropagation 阻断 operas addOperaCloseBtn 等）
         var _btnEl = el.closest ? el.closest('button, a, [role=button]') : null;
