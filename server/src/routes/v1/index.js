@@ -6,7 +6,7 @@
  */
 const Router = require('@koa/router');
 const { Joi, validate } = require('../../middleware/validate');
-const { requireRole } = require('../../middleware/auth');
+const { requireRole, requireAuth } = require('../../middleware/auth');
 const authCtrl = require('../../controllers/auth');
 const forgotCtrl = require('../../controllers/forgot');
 const accountsCtrl = require('../../controllers/accounts');
@@ -419,9 +419,10 @@ v1.post(
   accountsCtrl.create
 );
 // 当前账号自助资料（任意后台角色可用）
-v1.get('/accounts/me/profile', accountsCtrl.myProfile);
+v1.get('/accounts/me/profile', requireAuth(), accountsCtrl.myProfile);
 v1.patch(
   '/accounts/me/profile',
+  requireAuth(),
   validate({
     body: Joi.object({
       realName: Joi.string().min(2).max(50).allow('').optional(),
@@ -466,6 +467,7 @@ v1.delete('/accounts/:id', requireRole('super_admin'), accountsCtrl.remove);
 v1.post('/accounts/:id/reset-password', requireRole('super_admin'), accountsCtrl.resetPwd);
 v1.patch(
   '/accounts/me/password',
+  requireAuth(),
   validate({
     body: Joi.object({
       oldPassword: Joi.string().min(6).max(128).required(),
