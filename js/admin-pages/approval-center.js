@@ -984,6 +984,83 @@
         });
     }
 
+    /* ============================== 消息直达定位 ============================== */
+
+    function injectFocusStyle() {
+        if (document.getElementById('apvFocusStyle')) return;
+        var st = document.createElement('style');
+        st.id = 'apvFocusStyle';
+        st.textContent = '.apv-row-focus{outline:2px solid #d4af37;outline-offset:2px;background:#fff8e1 !important;transition:background .2s;}';
+        document.head.appendChild(st);
+    }
+
+    function highlightRow(row) {
+        if (!row) return;
+        injectFocusStyle();
+        row.classList.add('apv-row-focus');
+        try { row.scrollIntoView({ block: 'center', behavior: 'smooth' }); } catch (_) { try { row.scrollIntoView(); } catch (__) {} }
+        setTimeout(function () { row.classList.remove('apv-row-focus'); }, 6000);
+    }
+
+    function cleanUrl() {
+        try { window.history.replaceState(null, '', window.location.pathname); } catch (_) {}
+    }
+
+    /**
+     * 消息点击后定位：先在「待我审批」按 taskId / instanceId 命中并打开抽屉；
+     * 未命中则在约 10 秒后切到「审批进度」按 instanceId 继续定位。
+     */
+    function focusTarget(opts) {
+        opts = opts || {};
+        var instId = String(opts.instanceId || '');
+        var taskId = String(opts.taskId || '');
+        var bizType = String(opts.bizType || '');
+        var bizId = String(opts.bizId || '');
+        if (!instId && !bizId) return false;
+        switchSeg('todo');
+        var tries = 0;
+        var switched = false;
+        function scan() {
+            tries += 1;
+            var rows = document.querySelectorAll('#todoList [data-inst-id]');
+            for (var i = 0; i < rows.length; i += 1) {
+                var r = rows[i];
+                var hitTask = taskId && r.getAttribute('data-task-id') === taskId;
+                var hitInst = instId && r.getAttribute('data-inst-id') === instId;
+                if (hitTask || hitInst) {
+                    highlightRow(r);
+                    openDrawer(instId || r.getAttribute('data-inst-id'), taskId || r.getAttribute('data-task-id'));
+                    cleanUrl();
+                    return;
+                }
+            }
+            if (!switched && tries >= 20) {
+                switched = true;
+                state.prog.status = '';
+                state.prog.bizType = bizType;
+                state.prog.bizId = bizId;
+                switchSeg('progress');
+                loadProgress(1);
+            }
+            if (switched && instId) {
+                var pr = document.querySelectorAll('#progList [data-inst-id]');
+                for (var j = 0; j < pr.length; j += 1) {
+                    if (pr[j].getAttribute('data-inst-id') === instId) {
+                        highlightRow(pr[j]);
+                        openDrawer(instId, null);
+                        cleanUrl();
+                        return;
+                    }
+                }
+            }
+            if (tries < 40) setTimeout(scan, 500);
+        }
+        setTimeout(scan, 200);
+        return true;
+    }
+
+    window.ApprovalCenterFocus = focusTarget;
+
     /* ============================== 初始化 ============================== */
 
     function init() {
@@ -991,6 +1068,19 @@
         bind();
         refreshCount();
         loadTodo(1);
+
+        // 支持从消息通知直达：approval.html?instanceId=..&taskId=..&bizType=..&bizId=..
+        try {
+            var qs = new URLSearchParams(window.location.search || '');
+            var inst = qs.get('instanceId') || qs.get('inst') || '';
+            var task = qs.get('taskId') || '';
+            var bizType = qs.get('bizType') || '';
+            var bizId = qs.get('bizId') || '';
+            if (inst || bizId) {
+                focusTarget({ instanceId: inst, taskId: task, bizType: bizType, bizId: bizId });
+            }
+        } catch (_) {}
+
         state.timer = setInterval(function () {
             if (document.hidden) return;
             refreshCount();

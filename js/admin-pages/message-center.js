@@ -42,6 +42,69 @@
     try { if (window.Utils && typeof window.Utils.toast === 'function') { window.Utils.toast(msg, type || 'info'); } } catch (_) {}
   }
 
+  // 解析消息 payload，提取审批定位信息（instanceId / taskId / bizType / bizId）
+  function parsePayload(m) {
+    try {
+      if (!m || !m.payloadJson) return {};
+      return typeof m.payloadJson === 'string' ? JSON.parse(m.payloadJson) : m.payloadJson;
+    } catch (_) { return {}; }
+  }
+  function targetOf(m) {
+    if (!m) return null;
+    var p = parsePayload(m);
+    var type = String(m.type || '');
+    var pagePath = String(m.pagePath || '');
+    var isApproval = /^approval_/.test(type) || /approval\.html/i.test(pagePath) || !!p.flowCode;
+    if (isApproval) {
+      var target = {
+        kind: 'approval',
+        instanceId: p.instanceId || '',
+        taskId: p.taskId || '',
+        bizType: p.bizType || m.bizType || '',
+        bizId: p.bizId || m.bizId || ''
+      };
+      return (target.instanceId || target.bizId) ? target : null;
+    }
+    // 预约提交待审：直达订单预约管理的「预约管理」页签并按预约号过滤
+    if (m.bizType === 'appointment' || type === 'appointment_submitted' || p.appointmentNo) {
+      var kw = p.appointmentNo || m.bizId || '';
+      if (!kw) return null;
+      return { kind: 'appointment', bizId: m.bizId || '', keyword: kw };
+    }
+    // 其他带后台路径的消息，按 pagePath 直达
+    if (/^\/admin\//.test(pagePath)) {
+      return { kind: 'page', path: pagePath };
+    }
+    return null;
+  }
+  function goTarget(target) {    if (target.kind === 'appointment') {
+      var aq = ['tab=appointments', 'bizType=appointment', 'highlight=1'];
+      if (target.bizId) aq.push('id=' + encodeURIComponent(target.bizId));
+      if (target.keyword) aq.push('keyword=' + encodeURIComponent(target.keyword));
+      window.location.href = 'orders.html?' + aq.join('&');
+      return;
+    }
+    if (target.kind === 'page') {
+      window.location.href = target.path;
+      return;
+    }
+    var q = [];
+    if (target.instanceId) q.push('instanceId=' + encodeURIComponent(target.instanceId));
+    if (target.taskId) q.push('taskId=' + encodeURIComponent(target.taskId));
+    if (target.bizType) q.push('bizType=' + encodeURIComponent(target.bizType));
+    if (target.bizId) q.push('bizId=' + encodeURIComponent(target.bizId));
+    q.push('highlight=1');
+    var qs = q.join('&');
+    if (/approval\.html$/i.test(window.location.pathname || '')) {
+      if (typeof window.ApprovalCenterFocus === 'function') { window.ApprovalCenterFocus(target); return; }
+      window.location.href = window.location.pathname + '?' + qs;
+      return;
+    }
+    window.location.href = 'approval.html?' + qs;
+  }
+  // 供自动化测试与调试复用（纯函数，不触发跳转）
+  window.__QAXQJT_MSG_TARGET_OF__ = targetOf;
+
   function injectStyle() {
     if (document.getElementById(STYLE_ID)) return;
     var css = ''
@@ -138,7 +201,16 @@
       if (t.closest('[data-msg-close]')) { close(); return; }
       if (t.closest('[data-msg-readall]')) { markAll(); return; }
       var item = t.closest('[data-msg-id]');
-      if (item) markOne(item.getAttribute('data-msg-id'), item);
+      if (item) {
+        var id = item.getAttribute('data-msg-id');
+        var msg = null;
+        for (var i = 0; i < state.rows.length; i += 1) {
+          if (String(state.rows[i].id) === String(id)) { msg = state.rows[i]; break; }
+        }
+        markOne(id, item);
+        var target = targetOf(msg);
+        if (target) { close(); goTarget(target); }
+      }
     });
     if (panel.__qaxqjtMarkBound !== 1) {
       panel.__qaxqjtMarkBound = 1;

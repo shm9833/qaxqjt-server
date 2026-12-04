@@ -2973,6 +2973,38 @@ try{
         tbody.innerHTML = '<tr><td colspan="10" style="text-align:center;padding:30px;color:#dc2626;">⚠️ 加载预约失败：' + this._escape(e && e.message ? e.message : e) + '</td></tr>';
       }
     },
+    // 消息直达：按预约 id / 预约号定位行并高亮（配合 orders.html?tab=appointments&id=..&keyword=..）
+    _focusAppointment: function(id, keyword){
+      if (!document.getElementById('apptFocusStyle')) {
+        var st = document.createElement('style');
+        st.id = 'apptFocusStyle';
+        st.textContent = '.appt-row-focus{outline:2px solid #d4af37;outline-offset:2px;background:#fff8e1 !important;transition:background .2s;}';
+        document.head.appendChild(st);
+      }
+      var tries = 0;
+      function scan(){
+        tries += 1;
+        var tbody = document.getElementById('apptsMainTbody');
+        var row = null;
+        if (tbody && id) {
+          row = tbody.querySelector('tr[data-appt-row="' + String(id).replace(/"/g, '') + '"]');
+        }
+        if (!row && tbody && keyword) {
+          var trs = tbody.querySelectorAll('tr[data-appt-row]');
+          for (var i = 0; i < trs.length; i += 1) {
+            if ((trs[i].textContent || '').indexOf(keyword) >= 0) { row = trs[i]; break; }
+          }
+        }
+        if (row) {
+          row.classList.add('appt-row-focus');
+          try { row.scrollIntoView({ block: 'center', behavior: 'smooth' }); } catch (_) { try { row.scrollIntoView(); } catch (__) {} }
+          setTimeout(function(){ row.classList.remove('appt-row-focus'); }, 6000);
+          return;
+        }
+        if (tries < 20) setTimeout(scan, 400);
+      }
+      scan();
+    },
     _renderApptsTbody: function(rows, tbody){
       tbody.innerHTML = '';
       var self = this;
@@ -3281,6 +3313,25 @@ try{
     api.load();
     api.loadCustomers();
     api.loadAppointments();
+    // 消息直达：orders.html?tab=appointments&id=<预约ID>&keyword=<预约号>&highlight=1
+    try {
+      var _qs = new URLSearchParams(window.location.search || '');
+      if (_qs.get('tab') === 'appointments') {
+        var _apptBtn = document.querySelector('.tab-item[data-tab="appointments"]');
+        if (_apptBtn) _apptBtn.click();
+        var _kw = _qs.get('keyword') || '';
+        var _focusId = _qs.get('id') || '';
+        if (_kw) {
+          var _input = document.getElementById('apptFilterKeyword');
+          if (_input) _input.value = _kw;
+          api.state.apptFilter = api.state.apptFilter || {};
+          api.state.apptFilter.keyword = _kw;
+          api.state.apptPage = 1;
+          api.loadAppointments();
+        }
+        if (_kw || _focusId) setTimeout(function () { api._focusAppointment(_focusId, _kw); }, 500);
+      }
+    } catch (_) {}
     // 三端同步保障：切回「预约管理」tab 立即刷新；停留期间每 30s 定时校验一次，
     // 与小程序 booking 实时推送、前台网页提交形成「推送 + 定时校验」双保险。
     try {
