@@ -15,14 +15,15 @@
  */
 const prisma = require('../utils/prisma');
 const { success, parsePage, pagedSuccess } = require('../utils/response');
-const { nowMs } = require('../config');
 const { BusinessError } = require('../middleware/error-handler');
 const { audit } = require('../services/audit-service');
+const sync = require('../services/wx-user-sync');
+const secretBox = require('../utils/secret-box');
 
 const STATUS = ['active', 'disabled'];
 const PLATFORMS = ['miniapp', 'h5', 'app'];
 
-/** 公共用户字段（不含 sessionKey） */
+/** 公共用户字段（不含 sessionKey；身份证只回脱敏值） */
 function toUser(row) {
   return {
     id: row.id,
@@ -34,6 +35,20 @@ function toUser(row) {
     platform: row.platform || 'miniapp',
     status: row.status || 'active',
     remark: row.remark || '',
+    tags: sync.parseTags(row),
+    groupName: row.groupName || '',
+    idCardMasked: (() => {
+      if (!row.idCard) {
+        return '';
+      }
+      try {
+        return sync.maskIdCard(secretBox.decrypt(row.idCard));
+      } catch (_) {
+        return '******';
+      }
+    })(),
+    version: Number(row.version || 0),
+    sourceUpdatedAt: row.sourceUpdatedAt || null,
     disabledAt: row.disabledAt || null,
     disabledBy: row.disabledBy || null,
     lastLoginAt: row.lastLoginAt || null,
@@ -59,6 +74,14 @@ function buildWhere(query = {}) {
   const platform = String(query.platform || '').trim();
   if (platform) {
     where.platform = platform;
+  }
+  const tag = String(query.tag || '').trim();
+  if (tag) {
+    where.tagsJson = { contains: tag };
+  }
+  const group = String(query.group || '').trim();
+  if (group) {
+    where.groupName = group;
   }
 
   const from = String(query.fromDate || '').trim();
@@ -104,6 +127,11 @@ const list = async ctx => {
         platform: true,
         status: true,
         remark: true,
+        tagsJson: true,
+        groupName: true,
+        idCard: true,
+        version: true,
+        sourceUpdatedAt: true,
         disabledAt: true,
         disabledBy: true,
         lastLoginAt: true,
@@ -253,53 +281,51 @@ const update = async ctx => {
     throw new BusinessError('NOT_FOUND', '小程序用户不存在');
   }
 
-  const data = { ts: BigInt(nowMs()) };
-  const changed = [];
-
-  if (body.status !== undefined) {
-    const status = String(body.status || '');
-    if (!STATUS.includes(status)) {
-      throw new BusinessError('VALIDATION_ERROR', '状态仅支持 active / disabled');
+  const actor = (ctx.state.user && (ctx.state.user.username || ctx.state.user.sub)) || 'admin';
+  let result;
+  try {
+    result = await sync.recordChange({
+      userId: id,
+      fields: body,
+      source: 'admin',
+      actor,
+      action: body.status !== undefined ? 'status' : 'update'
+    });
+  } catch (err) {
+    if (err.code === 'VALIDATION_ERROR' || err.code === 'NOT_FOUND') {
+      throw new BusinessError(err.code, err.message);
     }
-    if ((existing.status || 'active') !== status) {
-      data.status = status;
-      if (status === 'disabled') {
-        data.disabledAt = new Date();
-        data.disabledBy = (ctx.state.user && (ctx.state.user.username || ctx.state.user.sub)) || 'admin';
-      } else {
-        data.disabledAt = null;
-        data.disabledBy = null;
-      }
-      changed.push({ field: 'status', from: existing.status || 'active', to: status });
-    }
+    throw err;
   }
 
-  if (body.remark !== undefined) {
-    const remark = String(body.remark || '')
-      .trim()
-      .slice(0, 200);
-    if ((existing.remark || '') !== remark) {
-      data.remark = remark || null;
-      changed.push({ field: 'remark', from: existing.remark || '', to: remark });
-    }
-  }
-
-  if (!changed.length) {
+  if (!result.changed) {
     return success(ctx, { user: toUser(existing), changed: 0 });
   }
 
-  const row = await prisma.ticketWxUserV1.update({ where: { id }, data });
+  // 同步应用一次，保证接口返回即为最新值；失败由后台 worker 继续重试
+  try {
+    await sync.processTask(result.taskId);
+  } catch (_) {
+    // 交由 worker 重试
+  }
 
+  const row = await prisma.ticketWxUserV1.findUnique({ where: { id } });
   await audit({
     ctx,
     module: 'wx_user',
-    action: body.status !== undefined ? 'WX_USER_STATUS' : 'WX_USER_REMARK',
+    action: body.status !== undefined ? 'WX_USER_STATUS' : 'WX_USER_UPDATE',
     targetType: 'ticket_wx_user',
     targetId: id,
-    detail: { openid: existing.openid, phone: existing.phone || '', changes: changed }
+    detail: {
+      openid: existing.openid,
+      phone: existing.phone || '',
+      fields: result.fields || [],
+      changeId: result.changeId,
+      taskId: result.taskId
+    }
   });
 
-  return success(ctx, { user: toUser(row), changed: changed.length });
+  return success(ctx, { user: toUser(row || existing), changed: result.changed, changeId: result.changeId });
 };
 
 /** CSV 转义：双引号包裹并转义内部双引号 */
@@ -320,15 +346,36 @@ const exportCsv = async ctx => {
       unionid: true,
       phone: true,
       nickname: true,
+      avatarUrl: true,
       platform: true,
       status: true,
       remark: true,
+      tagsJson: true,
+      groupName: true,
+      idCard: true,
+      version: true,
+      sourceUpdatedAt: true,
+      disabledAt: true,
+      disabledBy: true,
       lastLoginAt: true,
       createdAt: true
     }
   });
 
-  const header = ['用户ID', '手机号', '昵称', 'openid', 'unionid', '平台', '状态', '最近登录', '注册时间', '备注'];
+  const header = [
+    '用户ID',
+    '手机号',
+    '昵称',
+    'openid',
+    'unionid',
+    '平台',
+    '状态',
+    '标签',
+    '分组',
+    '最近登录',
+    '注册时间',
+    '备注'
+  ];
   const lines = [header.map(csvCell).join(',')];
   rows.forEach(r => {
     lines.push(
@@ -340,6 +387,8 @@ const exportCsv = async ctx => {
         r.unionid || '',
         r.platform || '',
         r.status === 'disabled' ? '已禁用' : '正常',
+        sync.parseTags(r).join(','),
+        r.groupName || '',
         r.lastLoginAt ? new Date(r.lastLoginAt).toISOString() : '',
         r.createdAt ? new Date(r.createdAt).toISOString() : '',
         r.remark || ''
@@ -362,4 +411,97 @@ const exportCsv = async ctx => {
   ctx.body = '\uFEFF' + lines.join('\r\n');
 };
 
-module.exports = { list, detail, update, exportCsv, STATUS, PLATFORMS };
+/** 导出数据（JSON）：前端用 SheetJS 生成 xlsx，避免服务端新增重型依赖 */
+const exportData = async ctx => {
+  const where = buildWhere(ctx.query);
+  const rows = await prisma.ticketWxUserV1.findMany({
+    where,
+    orderBy: [{ lastLoginAt: 'desc' }, { createdAt: 'desc' }],
+    take: 5000,
+    select: {
+      id: true,
+      openid: true,
+      unionid: true,
+      phone: true,
+      nickname: true,
+      avatarUrl: true,
+      platform: true,
+      status: true,
+      remark: true,
+      tagsJson: true,
+      groupName: true,
+      idCard: true,
+      version: true,
+      sourceUpdatedAt: true,
+      disabledAt: true,
+      disabledBy: true,
+      lastLoginAt: true,
+      createdAt: true
+    }
+  });
+  return success(ctx, { items: rows.map(toUser), total: rows.length });
+};
+
+/* ============================== 同步接口 ============================== */
+
+const syncMetrics = async ctx => {
+  return success(ctx, await sync.metrics());
+};
+
+const syncChanges = async ctx => {
+  const { page, pageSize } = parsePage(ctx.query);
+  return success(ctx, await sync.listChanges({ page, pageSize }));
+};
+
+const syncChangesSince = async ctx => {
+  const since = Number(ctx.query.since || 0);
+  return success(ctx, { since, items: await sync.changesSince(since) });
+};
+
+const syncConflicts = async ctx => {
+  const { page, pageSize } = parsePage(ctx.query);
+  return success(ctx, await sync.listConflicts({ page, pageSize }));
+};
+
+const syncRetry = async ctx => {
+  const taskId = ctx.request.body && ctx.request.body.taskId;
+  const result = await sync.retry({ taskId });
+  await audit({
+    ctx,
+    module: 'wx_user',
+    action: 'WX_USER_SYNC_RETRY',
+    targetType: 'ticket_wx_sync_task',
+    targetId: taskId || 'all_failed',
+    detail: result
+  });
+  return success(ctx, result);
+};
+
+const syncFull = async ctx => {
+  const actor = (ctx.state.user && (ctx.state.user.username || ctx.state.user.sub)) || 'admin';
+  const result = await sync.fullSync({ actor, source: 'admin' });
+  await audit({
+    ctx,
+    module: 'wx_user',
+    action: 'WX_USER_SYNC_FULL',
+    targetType: 'ticket_wx_user',
+    detail: result
+  });
+  return success(ctx, result);
+};
+
+module.exports = {
+  list,
+  detail,
+  update,
+  exportCsv,
+  exportData,
+  syncMetrics,
+  syncChanges,
+  syncChangesSince,
+  syncConflicts,
+  syncRetry,
+  syncFull,
+  STATUS,
+  PLATFORMS
+};

@@ -139,8 +139,11 @@
   function textOf(map, v) { return map[v] || (v || '—'); }
 
   // ---------------------------------------------------------------- 状态
-  var state = { page: 1, pageSize: 20, total: 0, pages: 1, keyword: '', status: '', platform: '', fromDate: '', toDate: '' };
+  var state = { page: 1, pageSize: 20, total: 0, pages: 1, keyword: '', status: '', platform: '', tag: '', group: '', fromDate: '', toDate: '' };
   var detailCache = null;
+  var profileTargetId = null;
+  var lastChangeTs = Date.now();
+  var changeTimer = null;
 
   function buildQuery(includePaging) {
     var q = [];
@@ -148,6 +151,8 @@
     if (state.keyword) q.push('keyword=' + encodeURIComponent(state.keyword));
     if (state.status) q.push('status=' + encodeURIComponent(state.status));
     if (state.platform) q.push('platform=' + encodeURIComponent(state.platform));
+    if (state.tag) q.push('tag=' + encodeURIComponent(state.tag));
+    if (state.group) q.push('group=' + encodeURIComponent(state.group));
     if (state.fromDate) q.push('fromDate=' + encodeURIComponent(state.fromDate));
     if (state.toDate) q.push('toDate=' + encodeURIComponent(state.toDate));
     return q.length ? '?' + q.join('&') : '';
@@ -157,6 +162,8 @@
     state.keyword = (document.getElementById('fKeyword').value || '').trim();
     state.status = document.getElementById('fStatus').value || '';
     state.platform = document.getElementById('fPlatform').value || '';
+    state.tag = (document.getElementById('fTag').value || '').trim();
+    state.group = (document.getElementById('fGroup').value || '').trim();
     state.fromDate = document.getElementById('fFromDate').value || '';
     state.toDate = document.getElementById('fToDate').value || '';
   }
@@ -164,7 +171,7 @@
   // ---------------------------------------------------------------- 列表
   function loadList() {
     var tbody = document.getElementById('wxTbody');
-    tbody.innerHTML = '<tr><td colspan="8" class="wx-empty">加载中…</td></tr>';
+    tbody.innerHTML = '<tr><td colspan="9" class="wx-empty">加载中…</td></tr>';
     api('GET', '/v1/wx-users' + buildQuery(true)).then(function (j) {
       var list = j.data || [];
       var meta = j.meta || {};
@@ -173,22 +180,27 @@
       renderList(list);
       renderPager();
     }).catch(function (e) {
-      tbody.innerHTML = '<tr><td colspan="8" class="wx-empty">加载失败：' + esc(e.message) + '</td></tr>';
+      tbody.innerHTML = '<tr><td colspan="9" class="wx-empty">加载失败：' + esc(e.message) + '</td></tr>';
     });
   }
 
   function renderList(list) {
     var tbody = document.getElementById('wxTbody');
     if (!list.length) {
-      tbody.innerHTML = '<tr><td colspan="8" class="wx-empty">暂无匹配的小程序用户</td></tr>';
+      tbody.innerHTML = '<tr><td colspan="9" class="wx-empty">暂无匹配的小程序用户</td></tr>';
       return;
     }
     var html = list.map(function (u) {
       var avatar = u.avatarUrl
         ? '<img class="wx-avatar" src="' + esc(u.avatarUrl) + '" alt="" onerror="this.style.display=\'none\'">'
         : '<div class="wx-avatar" style="display:flex;align-items:center;justify-content:center;color:#64748b;font-size:.8rem;">' + esc((u.nickname || '微').charAt(0)) + '</div>';
+      var tags = (u.tags && u.tags.length)
+        ? u.tags.map(function (t) { return '<span class="wx-tag">' + esc(t) + '</span>'; }).join('')
+        : '<span class="wx-tag-empty">—</span>';
+      if (u.groupName) tags += '<div class="wx-group">分组：' + esc(u.groupName) + '</div>';
       var actions = '<button class="btn btn-secondary btn-sm" data-act="detail" data-id="' + esc(u.id) + '">详情</button>';
       if (canWrite) {
+        actions += '<button class="btn btn-secondary btn-sm" data-act="profile" data-id="' + esc(u.id) + '">编辑</button>';
         actions += '<button class="btn btn-secondary btn-sm" data-act="remark" data-id="' + esc(u.id) + '">备注</button>';
         actions += u.status === 'disabled'
           ? '<button class="btn btn-primary btn-sm" data-act="enable" data-id="' + esc(u.id) + '">启用</button>'
@@ -199,6 +211,7 @@
         + '<td>' + esc(u.phone || '—') + '</td>'
         + '<td><span class="wx-badge platform">' + esc(platformText(u.platform)) + '</span></td>'
         + '<td>' + userStatusBadge(u.status) + '</td>'
+        + '<td>' + tags + '</td>'
         + '<td>' + fmtTime(u.lastLoginAt) + '</td>'
         + '<td>' + fmtTime(u.createdAt) + '</td>'
         + '<td title="' + esc(u.remark || '') + '">' + esc(u.remark || '—') + '</td>'
@@ -254,6 +267,10 @@
       kv('状态', u.status === 'disabled' ? '已禁用' : '正常'),
       kv('最近登录', fmtTime(u.lastLoginAt)),
       kv('注册时间', fmtTime(u.createdAt)),
+      kv('标签', (u.tags && u.tags.length) ? u.tags.join(' / ') : '—'),
+      kv('分组', u.groupName || '—'),
+      kv('身份证', u.idCardMasked || '—'),
+      kv('数据版本', 'v' + (u.version || 0)),
       kv('禁用时间', u.disabledAt ? fmtTime(u.disabledAt) : '—'),
       kv('禁用操作人', u.disabledBy || '—'),
       '<div><div class="k">openid</div><div class="v">' + esc(u.openid || '—') + '</div></div>',
@@ -294,8 +311,14 @@
     ) : '<div class="wx-empty">暂无电子票</div>';
 
     var btn = document.getElementById('btnToggleStatus');
-    if (!canWrite) { btn.style.display = 'none'; document.getElementById('btnEditRemark').style.display = 'none'; }
+    var btnProfile = document.getElementById('btnEditProfile');
+    if (!canWrite) {
+      btn.style.display = 'none';
+      document.getElementById('btnEditRemark').style.display = 'none';
+      if (btnProfile) btnProfile.style.display = 'none';
+    }
     else {
+      if (btnProfile) btnProfile.style.display = '';
       btn.style.display = '';
       btn.textContent = u.status === 'disabled' ? '启用用户' : '禁用用户';
       btn.className = u.status === 'disabled' ? 'btn btn-primary btn-sm' : 'btn btn-secondary btn-sm';
@@ -348,23 +371,189 @@
     }).catch(function (e) { window.showToast(e.message, 'error'); });
   }
 
-  // ---------------------------------------------------------------- 导出
-  function exportCsv() {
-    var url = apiUrl('/v1/wx-users/export' + buildQuery(false));
-    window.showToast('正在导出，请稍候…', 'info');
-    fetch(url, { headers: { 'Authorization': 'Bearer ' + getToken() } }).then(function (r) {
-      if (r.status === 401) { window.location.replace('login.html'); throw new Error('登录已过期'); }
-      if (!r.ok) throw new Error('导出失败（HTTP ' + r.status + '）');
-      var cd = r.headers.get('Content-Disposition') || '';
-      var m = /filename\*=UTF-8''([^;]+)/i.exec(cd);
-      var name = m ? decodeURIComponent(m[1]) : ('wx-users-' + new Date().toISOString().slice(0, 10) + '.csv');
-      return r.blob().then(function (blob) {
-        var a = document.createElement('a');
-        var objUrl = URL.createObjectURL(blob);
-        a.href = objUrl; a.download = name;
-        document.body.appendChild(a); a.click();
-        setTimeout(function () { URL.revokeObjectURL(objUrl); a.remove(); }, 500);
-        window.showToast('导出完成（最多 5000 条）', 'success');
+  // ---------------------------------------------------------------- 编辑资料
+  function openProfile(id) {
+    profileTargetId = id;
+    api('GET', '/v1/wx-users/' + encodeURIComponent(id)).then(function (j) {
+      var u = (j.data && j.data.user) || {};
+      document.getElementById('pfNickname').value = u.nickname || '';
+      document.getElementById('pfPhone').value = u.phone || '';
+      document.getElementById('pfIdCard').value = '';
+      document.getElementById('pfIdCard').placeholder = u.idCardMasked ? ('当前：' + u.idCardMasked + '，留空不修改') : '留空表示不修改（加密存储）';
+      document.getElementById('pfGroup').value = u.groupName || '';
+      document.getElementById('pfTags').value = (u.tags || []).join(', ');
+      document.getElementById('profileModal').classList.add('open');
+    }).catch(function (e) { window.showToast(e.message, 'error'); });
+  }
+
+  function saveProfile() {
+    if (!profileTargetId) return;
+    var payload = {
+      nickname: (document.getElementById('pfNickname').value || '').trim(),
+      phone: (document.getElementById('pfPhone').value || '').trim(),
+      groupName: (document.getElementById('pfGroup').value || '').trim(),
+      tags: (document.getElementById('pfTags').value || '').split(/[,，;；]/).map(function (s) { return s.trim(); }).filter(Boolean)
+    };
+    var idCard = (document.getElementById('pfIdCard').value || '').trim();
+    if (idCard) payload.idCard = idCard;
+    api('PATCH', '/v1/wx-users/' + encodeURIComponent(profileTargetId), payload).then(function () {
+      window.showToast('资料已保存并进入同步队列', 'success');
+      document.getElementById('profileModal').classList.remove('open');
+      loadList();
+      if (detailCache && detailCache.user && detailCache.user.id === profileTargetId) openDetail(profileTargetId);
+    }).catch(function (e) { window.showToast(e.message, 'error'); });
+  }
+
+  // ---------------------------------------------------------------- 同步监控
+  function bucketHtml(buckets, max) {
+    return (buckets || []).map(function (b) {
+      var pct = max ? Math.round((b.count / max) * 100) : 0;
+      return '<div class="sync-bucket"><span style="width:92px;">' + esc(b.label) + '</span>'
+        + '<div class="bar"><i style="width:' + pct + '%;"></i></div>'
+        + '<span style="width:52px;text-align:right;">' + b.count + ' 次</span></div>';
+    }).join('');
+  }
+
+  function openSyncPanel() {
+    document.getElementById('syncModal').classList.add('open');
+    loadSyncPanel();
+  }
+
+  function loadSyncPanel() {
+    api('GET', '/v1/wx-users/sync/metrics').then(function (j) {
+      var m = j.data || {};
+      var alert = document.getElementById('syncAlert');
+      if (m.alerting) {
+        alert.className = 'sync-alert show';
+        alert.textContent = '⚠️ 存在 ' + ((m.alerts && m.alerts.length) || 0) + ' 个同步失败任务，请检查失败原因并重试。';
+      } else {
+        alert.className = 'sync-alert';
+        alert.textContent = '';
+      }
+      document.getElementById('syncStats').innerHTML = [
+        card('同步成功率', (m.successRate || 0) + '%'),
+        card('待同步队列', (m.pending || 0) + ' 个'),
+        card('异常失败', (m.failed || 0) + ' 个'),
+        card('冲突记录', (m.conflicts || 0) + ' 条')
+      ].join('');
+      var lat = m.latency || {};
+      document.getElementById('syncLatencyHint').textContent = '平均 ' + (lat.avg || 0) + 'ms · P50 ' + (lat.p50 || 0) + 'ms · P90 ' + (lat.p90 || 0) + 'ms';
+      var maxCount = (lat.buckets || []).reduce(function (max, b) { return Math.max(max, b.count); }, 1);
+      document.getElementById('syncBuckets').innerHTML = bucketHtml(lat.buckets, maxCount);
+      var alerts = m.alerts || [];
+      document.getElementById('syncFailed').innerHTML = alerts.length ? table(
+        ['任务', '用户', '失败原因', '尝试次数', '时间', '操作'],
+        alerts.map(function (a) {
+          return [
+            esc(a.taskId),
+            esc(a.userId),
+            esc(a.error),
+            esc(a.attempts),
+            fmtTime(a.createdAt),
+            '<button class="btn btn-secondary btn-sm" data-act="retry-task" data-id="' + esc(a.taskId) + '">重试</button>'
+          ];
+        })
+      ) : '<div class="wx-empty">暂无失败任务</div>';
+    }).catch(function (e) { window.showToast(e.message, 'error'); });
+
+    api('GET', '/v1/wx-users/sync/conflicts?page=1&pageSize=10').then(function (j) {
+      var items = (j.data && j.data.items) || [];
+      document.getElementById('syncConflicts').innerHTML = items.length ? table(
+        ['用户', '字段', '服务端值', '同步值', '胜出', '时间'],
+        items.map(function (c) {
+          return [esc(c.nickname || c.openid || c.userId), esc(c.field), esc(c.localValue || '—'), esc(c.remoteValue || '—'),
+            esc(c.winner === 'local' ? '服务端' : '同步值'), fmtTime(c.createdAt)];
+        })
+      ) : '<div class="wx-empty">暂无冲突记录</div>';
+    }).catch(function () {});
+  }
+
+  function retryTask(taskId) {
+    api('POST', '/v1/wx-users/sync/retry', { taskId: taskId }).then(function () {
+      window.showToast('已重新加入同步队列', 'success');
+      loadSyncPanel();
+    }).catch(function (e) { window.showToast(e.message, 'error'); });
+  }
+
+  function retryAll() {
+    api('POST', '/v1/wx-users/sync/retry', {}).then(function (j) {
+      var n = (j.data && j.data.retried) || 0;
+      window.showToast('已重试 ' + n + ' 个失败任务', 'success');
+      loadSyncPanel();
+    }).catch(function (e) { window.showToast(e.message, 'error'); });
+  }
+
+  function fullSync() {
+    if (!window.confirm('全量同步将以服务端快照覆盖全部用户数据，确定继续？')) return;
+    window.showToast('全量同步任务已提交…', 'info');
+    api('POST', '/v1/wx-users/sync/full', {}).then(function (j) {
+      var d = j.data || {};
+      window.showToast('已排队 ' + (d.queued || 0) + ' 个用户（共 ' + (d.users || 0) + ' 个）', 'success');
+      loadSyncPanel();
+    }).catch(function (e) { window.showToast(e.message, 'error'); });
+  }
+
+  // ---------------------------------------------------------------- 变更监听（≤3 秒）
+  function startChangeWatcher() {
+    if (changeTimer) return;
+    changeTimer = setInterval(function () {
+      if (document.hidden) return;
+      api('GET', '/v1/wx-users/sync/changes-since?since=' + lastChangeTs).then(function (j) {
+        var items = (j.data && j.data.items) || [];
+        if (!items.length) return;
+        var latest = lastChangeTs;
+        var changed = false;
+        items.forEach(function (item) {
+          latest = Math.max(latest, Number(item.changeTs) || 0);
+          if (item.source !== 'admin' || item.action === 'full_sync') changed = true;
+        });
+        lastChangeTs = latest;
+        if (changed) {
+          loadList();
+          if (document.getElementById('detailModal').classList.contains('open') && detailCache && detailCache.user) {
+            openDetail(detailCache.user.id);
+          }
+        }
+      }).catch(function () { /* 网络抖动静默 */ });
+    }, 2500);
+  }
+
+  // ---------------------------------------------------------------- 导出 Excel
+  function exportExcel() {
+    if (typeof window.__qaEnsureXlsx !== 'function') {
+      window.showToast('导出组件未加载，请刷新页面后重试', 'error');
+      return;
+    }
+    window.showToast('正在准备导出…', 'info');
+    api('GET', '/v1/wx-users/export-data' + buildQuery(false)).then(function (j) {
+      var items = (j.data && j.data.items) || [];
+      if (!items.length) {
+        window.showToast('当前筛选无数据可导出', 'error');
+        return;
+      }
+      return window.__qaEnsureXlsx().then(function (XLSX) {
+        var rows = items.map(function (u) {
+          return {
+            '用户ID': u.id,
+            '昵称': u.nickname || '',
+            '手机号': u.phone || '',
+            'openid': u.openid || '',
+            'unionid': u.unionid || '',
+            '平台': platformText(u.platform),
+            '状态': u.status === 'disabled' ? '已禁用' : '正常',
+            '标签': (u.tags || []).join(','),
+            '分组': u.groupName || '',
+            '最近登录': fmtTime(u.lastLoginAt),
+            '注册时间': fmtTime(u.createdAt),
+            '备注': u.remark || ''
+          };
+        });
+        var sheet = XLSX.utils.json_to_sheet(rows);
+        var book = XLSX.utils.book_new();
+        XLSX.utils.book_append_sheet(book, sheet, '小程序用户');
+        var stamp = new Date().toISOString().slice(0, 10);
+        XLSX.writeFile(book, '小程序用户-' + stamp + '.xlsx');
+        window.showToast('已导出 ' + rows.length + ' 条', 'success');
       });
     }).catch(function (e) { window.showToast(e.message, 'error'); });
   }
@@ -375,7 +564,7 @@
       readFilters(); state.page = 1; loadList();
     });
     document.getElementById('btnReset').addEventListener('click', function () {
-      ['fKeyword', 'fFromDate', 'fToDate'].forEach(function (id) { document.getElementById(id).value = ''; });
+      ['fKeyword', 'fTag', 'fGroup', 'fFromDate', 'fToDate'].forEach(function (id) { document.getElementById(id).value = ''; });
       document.getElementById('fStatus').value = '';
       document.getElementById('fPlatform').value = '';
       readFilters(); state.page = 1; loadList();
@@ -386,7 +575,20 @@
     document.getElementById('btnRefresh').addEventListener('click', function () { loadList(); });
     document.getElementById('btnExport').addEventListener('click', function () {
       if (!canWrite) { window.showToast('当前角色无导出权限', 'error'); return; }
-      readFilters(); exportCsv();
+      readFilters(); exportExcel();
+    });
+    document.getElementById('btnSyncPanel').addEventListener('click', openSyncPanel);
+    document.getElementById('btnFullSync').addEventListener('click', function () {
+      if (!canWrite) { window.showToast('当前角色无全量同步权限', 'error'); return; }
+      fullSync();
+    });
+    document.getElementById('btnSyncFullFromPanel').addEventListener('click', function () {
+      if (!canWrite) { window.showToast('当前角色无全量同步权限', 'error'); return; }
+      fullSync();
+    });
+    document.getElementById('btnRetryAll').addEventListener('click', function () {
+      if (!canWrite) { window.showToast('当前角色无重试权限', 'error'); return; }
+      retryAll();
     });
     document.getElementById('pgPrev').addEventListener('click', function () {
       if (state.page > 1) { state.page--; loadList(); }
@@ -401,9 +603,18 @@
       var id = btn.getAttribute('data-id');
       var act = btn.getAttribute('data-act');
       if (act === 'detail') openDetail(id);
+      else if (act === 'profile') openProfile(id);
       else if (act === 'remark') openRemark(id);
       else if (act === 'disable') setStatus(id, 'disabled');
       else if (act === 'enable') setStatus(id, 'active');
+      else if (act === 'retry-task') retryTask(id);
+    });
+
+    document.getElementById('syncFailed').addEventListener('click', function (e) {
+      var btn = e.target.closest('button[data-act="retry-task"]');
+      if (!btn) return;
+      if (!canWrite) { window.showToast('当前角色无重试权限', 'error'); return; }
+      retryTask(btn.getAttribute('data-id'));
     });
 
     document.getElementById('btnToggleStatus').addEventListener('click', function () {
@@ -413,6 +624,10 @@
     document.getElementById('btnEditRemark').addEventListener('click', function () {
       if (detailCache && detailCache.user) openRemark(detailCache.user.id);
     });
+    document.getElementById('btnEditProfile').addEventListener('click', function () {
+      if (detailCache && detailCache.user) openProfile(detailCache.user.id);
+    });
+    document.getElementById('btnSaveProfile').addEventListener('click', saveProfile);
     document.getElementById('btnSaveRemark').addEventListener('click', saveRemark);
 
     document.getElementById('detailTabs').addEventListener('click', function (e) {
@@ -436,6 +651,12 @@
   }
 
   // ---------------------------------------------------------------- 启动
+  window.__qaxAdminRefreshBound = true;
+  window.addEventListener('qax:admin-refresh', function () {
+    loadList();
+    if (document.getElementById('syncModal').classList.contains('open')) loadSyncPanel();
+  });
   bind();
   loadList();
+  startChangeWatcher();
 })();

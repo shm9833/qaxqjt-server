@@ -181,7 +181,9 @@ function generateTempPassword() {
   const sets = ['ABCDEFGHJKLMNPQRSTUVWXYZ', 'abcdefghijkmnopqrstuvwxyz', '23456789', '!@#$%^&*_-+=?'];
   const chars = sets.map(s => s[crypto.randomInt(s.length)]);
   const all = sets.join('');
-  while (chars.length < 16) chars.push(all[crypto.randomInt(all.length)]);
+  while (chars.length < 16) {
+    chars.push(all[crypto.randomInt(all.length)]);
+  }
   for (let i = chars.length - 1; i > 0; i--) {
     const j = crypto.randomInt(i + 1);
     const t = chars[i];
@@ -214,6 +216,42 @@ const resetPwd = async ctx => {
   });
   ctx.set('Cache-Control', 'no-store');
   return success(ctx, { id: row.id, forcePwdChange: true, temporaryPassword: tempPassword });
+};
+
+/** 当前登录账号：读取个人资料 */
+const myProfile = async ctx => {
+  const meId = ctx.state.user.sub;
+  const row = await prisma.accountsV2.findUnique({ where: { id: meId } });
+  if (!row) {
+    throw new BusinessError('NOT_FOUND', '账号不存在');
+  }
+  return success(ctx, _stripPwd(row));
+};
+
+/** 当前登录账号：修改个人资料（不允许改角色/状态/密码） */
+const updateMyProfile = async ctx => {
+  const meId = ctx.state.user.sub;
+  const b = ctx.request.body || {};
+  const patch = {};
+  ['realName', 'phone', 'email', 'avatarUrl'].forEach(k => {
+    if (b[k] !== undefined) {
+      patch[k] = b[k] === '' ? null : b[k];
+    }
+  });
+  if (!Object.keys(patch).length) {
+    throw new BusinessError('VALIDATION_ERROR', '没有可更新的字段');
+  }
+  patch.updatedAt = new Date();
+  patch.ts = BigInt(nowMs());
+  const row = await prisma.accountsV2.update({ where: { id: meId }, data: patch });
+  await audit({
+    ctx,
+    module: 'iam',
+    action: 'ACCOUNT_UPDATE_MY_PROFILE',
+    targetId: meId,
+    detail: Object.keys(patch)
+  });
+  return success(ctx, _stripPwd(row));
 };
 
 const changeMyPwd = async ctx => {
@@ -254,4 +292,4 @@ function _stripPwd(r) {
   return rest;
 }
 
-module.exports = { list, create, detail, update, remove, resetPwd, changeMyPwd };
+module.exports = { list, create, detail, update, remove, resetPwd, myProfile, updateMyProfile, changeMyPwd };

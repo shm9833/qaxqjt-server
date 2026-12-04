@@ -1122,7 +1122,7 @@ VALUES
   ('acc_superadmin_001', 'admin',
    '$2b$12$EixZaYVK1fsbw1ZfbX3OXePaWxn96p36WQoeG6Lruj3vjPGga31lW' /* 占位必换！ */,
    '超级管理员-24小时内强制修改密码', 'super_admin', '13993839833',
-   'admin@qaxqjt.cn', 'active', TRUE, 'sys_init', EXTRACT(EPOCH FROM now())::BIGINT*1000)
+   'admin@qinxian-opera.com', 'active', TRUE, 'sys_init', EXTRACT(EPOCH FROM now())::BIGINT*1000)
 ON CONFLICT (id) DO UPDATE SET
   updated_at = CURRENT_TIMESTAMP(0),
   force_pwd_change = TRUE;

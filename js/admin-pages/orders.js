@@ -184,6 +184,130 @@
       /* ★ FIX: 派工单取消后添加 toast 反馈，解决"取消无显示"问题 */
       try { (window.QinApp&&QinApp.Utils?QinApp.Utils.toast:function(m){console.info(m);})('派工单已取消，未保存更改','info'); } catch(_){}
     }
+    // ================= 派工单打印（独立模板，不整页打印） =================
+    function _pdEscape(s){
+      return String(s == null ? '' : s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+    }
+    function _pdParse(o){
+      var people = [], remark = '';
+      try {
+        var raw = o && o.internalRemark;
+        if (raw) {
+          var j = JSON.parse(raw);
+          if (j && j.type === 'dispatch') {
+            people = Array.isArray(j.people) ? j.people : [];
+            remark = j.remark || '';
+          } else {
+            remark = String(raw).slice(0, 500);
+          }
+        }
+      } catch(_){}
+      return { people: people, remark: remark };
+    }
+    function _pdBuildHtml(o){
+      var d = _pdParse(o);
+      var no = o.orderNo || o.id || '';
+      var peopleRows = d.people.length
+        ? d.people.map(function(p, i){
+          return '<tr><td>' + (i + 1) + '</td><td>' + _pdEscape(p.name) + '</td><td>' + _pdEscape(p.groupName || p.group || '') +
+            '</td><td>' + _pdEscape(p.role || '') + '</td><td>' + _pdEscape(p.note || '') + '</td></tr>';
+        }).join('')
+        : '<tr><td colspan="5" style="text-align:center;color:#94a3b8;">尚未派工</td></tr>';
+      return '<!DOCTYPE html><html lang="zh-CN"><head><meta charset="utf-8"><title>派工单 ' + _pdEscape(no) + '</title>' +
+        '<style>@page{size:A4;margin:14mm;}body{font-family:"SimSun","Microsoft YaHei",serif;color:#111;font-size:13px;}' +
+        'h1{text-align:center;font-size:20px;letter-spacing:2px;margin:0 0 4px;}' +
+        '.sub{text-align:center;font-size:12px;color:#555;margin-bottom:14px;}' +
+        'table{width:100%;border-collapse:collapse;}td,th{border:1px solid #333;padding:6px 8px;font-size:12px;}' +
+        'th{background:#f2f2f2;} .kv td{border:none;padding:4px 0;font-size:13px;} .kv td:nth-child(odd){width:90px;color:#555;}' +
+        '.sign{display:flex;justify-content:space-between;margin-top:34px;font-size:13px;}' +
+        '.foot{margin-top:10px;font-size:11px;color:#777;text-align:right;}</style></head><body>' +
+        '<h1>演出派工单</h1><div class="sub">秦安县秦剧团文化演出有限公司</div>' +
+        '<table class="kv"><tr><td>订单号</td><td>' + _pdEscape(no) + '</td><td>客户</td><td>' + _pdEscape(o.customerName || '—') + '</td></tr>' +
+        '<tr><td>联系电话</td><td>' + _pdEscape(o.customerPhone || o.contactPhone || o.phone || '—') + '</td><td>演出日期</td><td>' +
+        _pdEscape(o.performanceStartDate ? String(o.performanceStartDate).slice(0, 10) : '—') + '</td></tr>' +
+        '<tr><td>演出地点</td><td>' + _pdEscape(o.venueFullAddress || o.venueName || '—') + '</td><td>场次</td><td>' +
+        _pdEscape((o.performanceCount || 1) + ' 场') + '</td></tr>' +
+        '<tr><td>演出剧目</td><td colspan="3">' + _pdEscape(o.operaName || o.playName || o.requirement || '—') + '</td></tr></table>' +
+        '<p style="margin:14px 0 6px;font-weight:700;">演职人员（共 ' + d.people.length + ' 人）</p>' +
+        '<table><thead><tr><th style="width:40px;">序号</th><th style="width:110px;">姓名</th><th style="width:150px;">行当/组别</th><th style="width:130px;">角色</th><th>备注</th></tr></thead><tbody>' +
+        peopleRows + '</tbody></table>' +
+        '<p style="margin:12px 0 0;">派工备注：' + _pdEscape(d.remark || '—') + '</p>' +
+        '<div class="sign"><span>派工负责人签字：____________</span><span>演员代表签字：____________</span><span>日期：____年__月__日</span></div>' +
+        '<div class="foot">打印时间：' + new Date().toLocaleString('zh-CN') + '</div></body></html>';
+    }
+    function _pdPrint(html){
+      var frame = document.createElement('iframe');
+      frame.style.cssText = 'position:fixed;right:0;bottom:0;width:0;height:0;border:0;';
+      document.body.appendChild(frame);
+      var doc = frame.contentWindow.document;
+      doc.open(); doc.write(html); doc.close();
+      var fired = false;
+      function firePrint(){
+        if (fired) return;
+        fired = true;
+        try { frame.contentWindow.focus(); frame.contentWindow.print(); } catch(_){}
+        setTimeout(function(){ try { frame.remove(); } catch(_){} }, 1500);
+      }
+      frame.onload = firePrint;
+      // 部分浏览器不触发 iframe.onload（document.write 后），兜底延时打印
+      setTimeout(firePrint, 300);
+    }
+    async function printDispatchById(id){
+      try {
+        var o = await QAXQJT_API.get((QAXQJT_PATHS.ORDERS_BY_ID || function (i) { return '/v1/orders/' + i; })(encodeURIComponent(id)));
+        if (!o) { (window.QinApp && QinApp.Utils ? QinApp.Utils.toast : alert)('未找到订单', 'error'); return; }
+        _pdPrint(_pdBuildHtml(o));
+      } catch(e) {
+        (window.QinApp && QinApp.Utils ? QinApp.Utils.toast : alert)('加载订单失败：' + (e && e.message ? e.message : e), 'error');
+      }
+    }
+    function openPrintPicker(){
+      var trs = Array.prototype.slice.call(document.querySelectorAll('#ordersMainTbody tr[data-order-id]'));
+      var list = trs.map(function(tr){
+        var tds = tr.querySelectorAll('td');
+        return {
+          id: tr.getAttribute('data-order-id'),
+          no: tds.length ? (tds[0].innerText || '').trim() : '',
+          cust: tds.length > 1 ? (tds[1].innerText || '').trim() : '',
+          date: tds.length > 5 ? (tds[5].innerText || '').trim() : ''
+        };
+      }).filter(function(x){ return x.id; });
+      if (!list.length) {
+        (window.QinApp && QinApp.Utils ? QinApp.Utils.toast : alert)('当前列表暂无可打印的订单', 'info');
+        return;
+      }
+      var old = document.getElementById('pdPickOverlay');
+      if (old) old.remove();
+      var ov = document.createElement('div');
+      ov.id = 'pdPickOverlay';
+      ov.style.cssText = 'position:fixed;inset:0;background:rgba(15,23,42,.55);z-index:9998;display:flex;align-items:center;justify-content:center;padding:20px;';
+      ov.innerHTML = '<div style="background:#fff;border-radius:14px;width:100%;max-width:560px;max-height:80vh;display:flex;flex-direction:column;overflow:hidden;">' +
+        '<div style="padding:14px 18px;border-bottom:1px solid #e5e7eb;font-weight:700;">选择要打印的订单（派工单）</div>' +
+        '<div style="padding:10px 16px;overflow:auto;flex:1;">' +
+        list.map(function(x, i){
+          return '<label style="display:flex;align-items:center;gap:10px;padding:9px 8px;border-bottom:1px dashed #eee;font-size:.86rem;cursor:pointer;">' +
+            '<input type="radio" name="pdPick" value="' + _pdEscape(x.id) + '"' + (i === 0 ? ' checked' : '') + ' />' +
+            '<span style="font-weight:600;min-width:130px;">' + _pdEscape(x.no) + '</span>' +
+            '<span style="flex:1;">' + _pdEscape(x.cust) + '</span><span style="color:#94a3b8;">' + _pdEscape(x.date) + '</span></label>';
+        }).join('') + '</div>' +
+        '<div style="padding:12px 16px;border-top:1px solid #e5e7eb;display:flex;justify-content:flex-end;gap:10px;">' +
+        '<button type="button" class="btn btn-secondary btn-sm" data-pd-cancel>取消</button>' +
+        '<button type="button" class="btn btn-primary btn-sm" data-pd-confirm>🖨️ 打印</button></div></div>';
+      document.body.appendChild(ov);
+      function close(){ ov.remove(); }
+      ov.addEventListener('click', function(e){ if (e.target === ov) close(); });
+      ov.querySelector('[data-pd-cancel]').addEventListener('click', close);
+      ov.querySelector('[data-pd-confirm]').addEventListener('click', function(){
+        var picked = ov.querySelector('input[name="pdPick"]:checked');
+        if (!picked) return;
+        close();
+        printDispatchById(picked.value);
+      });
+    }
+
+    // 暴露给后段初始化块（_bootStrap 与本节可能处于不同闭包作用域）
+    window.__qaxOpenPrintPicker = openPrintPicker;
+
     document.addEventListener('click', function(e){
       var t=e.target;
       while(t && t!==document){
@@ -3452,6 +3576,149 @@ try{
           }, true);
         }
       });
+    } catch(_){}
+    // 预约日历视图（按日/周）
+    function _calEsc(s) {
+      return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+    }
+    var apptCal = { mode: 'week', cursor: new Date() };
+    function _calDayKey(v) {
+      if (!v) return '';
+      var d = new Date(v);
+      if (isNaN(d.getTime())) return String(v).slice(0, 10);
+      return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+    }
+    function _calWeekStart(d) {
+      var x = new Date(d.getFullYear(), d.getMonth(), d.getDate());
+      var off = (x.getDay() + 6) % 7;
+      x.setDate(x.getDate() - off);
+      return x;
+    }
+    async function renderApptCalendar() {
+      var grid = document.getElementById('apptCalendarGrid');
+      var rangeEl = document.getElementById('apptCalRange');
+      if (!grid) return;
+      grid.style.gridTemplateColumns = apptCal.mode === 'day' ? '1fr' : 'repeat(7,minmax(0,1fr))';
+      grid.innerHTML = '<div style="grid-column:1/-1;padding:20px;text-align:center;color:#94a3b8;">加载预约日程…</div>';
+      var st = (window.__ordersApi && window.__ordersApi.state) || {};
+      var f = st.apptFilter || {};
+      var qs = ['page=1', 'pageSize=200'];
+      if (f.keyword) qs.push('keyword=' + encodeURIComponent(f.keyword));
+      if (f.status) qs.push('status=' + encodeURIComponent(f.status));
+      if (f.packageType) qs.push('packageType=' + encodeURIComponent(f.packageType));
+      if (f.callbackStatus) qs.push('callbackStatus=' + encodeURIComponent(f.callbackStatus));
+      if (f.includeArchived) qs.push('includeArchived=1');
+      var res;
+      try {
+        res = await QAXQJT_API.get('/v1/appointments?' + qs.join('&'));
+      } catch (e) {
+        grid.innerHTML = '<div style="grid-column:1/-1;padding:20px;text-align:center;color:#dc2626;">日历加载失败：' + _calEsc(e.message) + '</div>';
+        return;
+      }
+      var rows = Array.isArray(res) ? res : ((res && (res.data || res.items)) || []);
+      var start = apptCal.mode === 'day' ? new Date(apptCal.cursor.getFullYear(), apptCal.cursor.getMonth(), apptCal.cursor.getDate()) : _calWeekStart(apptCal.cursor);
+      var days = apptCal.mode === 'day' ? 1 : 7;
+      var byDay = {};
+      rows.forEach(function(a){
+        var key = _calDayKey(a.preferredStartDate || a.preferred_start_date);
+        if (!key) return;
+        (byDay[key] = byDay[key] || []).push(a);
+      });
+      var TYPE = { temple_fair: '庙会包场', cultural_tourism: '文旅演出', campus_tour: '校园巡演', custom: '定制场次' };
+      var STATUS = { pending: '待确认', confirmed: '已确认', rejected: '已驳回', cancelled: '已取消', converted: '已转订单' };
+      var html = '';
+      for (var i = 0; i < days; i += 1) {
+        var d = new Date(start.getFullYear(), start.getMonth(), start.getDate() + i);
+        var key = _calDayKey(d);
+        var list = byDay[key] || [];
+        var today = _calDayKey(new Date()) === key;
+        html += '<div class="appt-cal-day' + (today ? ' is-today' : '') + '">' +
+          '<div class="appt-cal-day-head"><span>' + (d.getMonth() + 1) + '月' + d.getDate() + '日</span>' +
+          '<span style="color:#94a3b8;">周' + '日一二三四五六'.charAt(d.getDay()) + '</span></div>' +
+          (list.length ? list.map(function(a){
+            return '<div class="appt-cal-item" data-cal-appt="' + _calEsc(a.id || '') + '">' +
+              '<b>' + _calEsc(a.customerName || '—') + '</b><br>' +
+              '<span>' + _calEsc(TYPE[a.packageType] || a.packageType || '') + ' · ' + (a.performanceCount || 1) + ' 场</span><br>' +
+              '<span>' + _calEsc(STATUS[a.status] || a.status || '') + '</span></div>';
+          }).join('') : '<div class="appt-cal-empty">无预约</div>') + '</div>';
+      }
+      grid.innerHTML = html;
+      var end = new Date(start.getFullYear(), start.getMonth(), start.getDate() + days - 1);
+      if (rangeEl) rangeEl.textContent = _calDayKey(start) + ' 至 ' + _calDayKey(end) + ' · 共 ' + rows.length + ' 条';
+      grid.querySelectorAll('[data-cal-appt]').forEach(function(card){
+        card.addEventListener('click', function(){
+          var row = rows.filter(function(a){ return String(a.id) === card.getAttribute('data-cal-appt'); })[0];
+          if (!row) return;
+          setApptView('list');
+          var kw = document.getElementById('apptFilterKeyword');
+          if (kw && row.appointmentNo) kw.value = row.appointmentNo;
+          var apply = document.getElementById('apptFilterApplyBtn');
+          if (apply) apply.click();
+        });
+      });
+    }
+    function setApptView(view) {
+      var cal = view === 'calendar';
+      var calView = document.getElementById('apptCalendarView');
+      var tableWrap = document.getElementById('apptTableWrap');
+      var pager = document.getElementById('apptsPager');
+      var toolbar = document.getElementById('apptCalToolbar');
+      if (calView) calView.style.display = cal ? '' : 'none';
+      if (tableWrap) tableWrap.style.display = cal ? 'none' : '';
+      if (pager) pager.style.display = cal ? 'none' : '';
+      if (toolbar) toolbar.style.display = cal ? 'flex' : 'none';
+      if (cal) renderApptCalendar();
+    }
+    try {
+      var btnCal = document.getElementById('apptViewCalendar');
+      var btnList = document.getElementById('apptViewList');
+      if (btnCal && !btnCal.__calBound) {
+        btnCal.__calBound = 1;
+        btnCal.addEventListener('click', function(){ setApptView('calendar'); });
+      }
+      if (btnList && !btnList.__calBound) {
+        btnList.__calBound = 1;
+        btnList.addEventListener('click', function(){ setApptView('list'); });
+      }
+      var calMode = document.getElementById('apptCalMode');
+      if (calMode && !calMode.__calBound) {
+        calMode.__calBound = 1;
+        calMode.addEventListener('change', function(){ apptCal.mode = this.value; apptCal.cursor = new Date(); renderApptCalendar(); });
+      }
+      var calPrev = document.getElementById('apptCalPrev');
+      var calNext = document.getElementById('apptCalNext');
+      var calToday = document.getElementById('apptCalToday');
+      if (calPrev && !calPrev.__calBound) {
+        calPrev.__calBound = 1;
+        calPrev.addEventListener('click', function(){ apptCal.cursor.setDate(apptCal.cursor.getDate() - (apptCal.mode === 'day' ? 1 : 7)); renderApptCalendar(); });
+      }
+      if (calNext && !calNext.__calBound) {
+        calNext.__calBound = 1;
+        calNext.addEventListener('click', function(){ apptCal.cursor.setDate(apptCal.cursor.getDate() + (apptCal.mode === 'day' ? 1 : 7)); renderApptCalendar(); });
+      }
+      if (calToday && !calToday.__calBound) {
+        calToday.__calBound = 1;
+        calToday.addEventListener('click', function(){ apptCal.cursor = new Date(); renderApptCalendar(); });
+      }
+    } catch(_){}
+
+    // 打印派工单：选择指定订单 → 独立模板打印（不再整页 window.print）
+    try {
+      var pdBtn = document.getElementById('spPrintDispatchBtn');
+      if (pdBtn && !pdBtn.__pdBound) {
+        pdBtn.__pdBound = 1;
+        pdBtn.__superPatchBound = 1;
+        pdBtn.__ts3Done = 1;
+        pdBtn.setAttribute('data-real-bound', '1');
+        pdBtn.addEventListener('click', function(e){
+          e.preventDefault();
+          e.stopImmediatePropagation();
+          e.stopPropagation();
+          if (typeof window.__qaxOpenPrintPicker === 'function') {
+            window.__qaxOpenPrintPicker();
+          }
+        }, true);
+      }
     } catch(_){}
     /* 真实统计卡片：GET /v1/orders/stats（v20261129b 统一走 _loadStats，跟随筛选） */
     try { window.__ordersApi._loadStats({}); } catch(_){}

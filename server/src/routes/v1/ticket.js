@@ -443,6 +443,19 @@ module.exports = v1 => {
     requireRole(WRITE_ROLES),
     admin.setSessionStatus
   );
+  // 座位池：按场次/场馆布局生成或补齐（幂等，不覆盖已售/锁定座位）
+  v1.post(
+    '/ticket/sessions/:id/generate-seats',
+    validate({
+      body: Joi.object({
+        layout: Joi.object().optional()
+      })
+    }),
+    requireRole(WRITE_ROLES),
+    admin.generateSeats
+  );
+  // 后台座位图：含购票客户详情（手机号脱敏）
+  v1.get('/ticket/sessions/:id/seat-map', requireRole(READ_ROLES), admin.seatMap);
 
   v1.get(
     '/ticket/orders',
@@ -485,9 +498,21 @@ module.exports = v1 => {
   );
   v1.get(
     '/ticket/check-in/logs',
-    validate({ query: Joi.object({ sessionId: Joi.string().allow('').optional() }) }),
+    validate({
+      query: Joi.object({
+        sessionId: Joi.string().allow('').optional(),
+        result: Joi.string().valid('success', 'duplicate', 'invalid', 'revoked').allow('').optional()
+      })
+    }),
     requireRole(READ_ROLES),
     admin.checkInLogs
+  );
+  // 撤销核销（仅成功记录可撤销，追加 revoked 日志）
+  v1.post(
+    '/ticket/check-in/:id/revoke',
+    validate({ body: Joi.object({ reason: Joi.string().allow('').max(200).optional() }) }),
+    requireRole(WRITE_ROLES),
+    admin.revokeCheckIn
   );
 
   v1.get(
@@ -497,6 +522,11 @@ module.exports = v1 => {
         period: Joi.string()
           .allow('')
           .pattern(/^\d{4}-\d{2}$/)
+          .optional(),
+        dimension: Joi.string().valid('day', 'week', 'month').optional(),
+        date: Joi.string()
+          .allow('')
+          .pattern(/^\d{4}-\d{2}-\d{2}$/)
           .optional()
       })
     }),

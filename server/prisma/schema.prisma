@@ -1528,6 +1528,7 @@ model TicketVenueV1 {
   facilitiesJson String?  @map("facilities_json") // [{name,desc}]
   transportJson  String?  @map("transport_json") // [{type,line,tip}]
   arrivalGuide   String?  @map("arrival_guide")
+  layoutJson     String?  @map("layout_json") // 场馆座位布局：{ stage, areas:[{code,name,ticketTypeName,rows:[{label,count}]}] }
   capacity       Int      @default(0) @map("capacity")
   status         String   @default("active")
   remark         String?
@@ -1788,6 +1789,11 @@ model TicketWxUserV1 {
   platform    String    @default("miniapp") // miniapp / h5 / app
   status      String    @default("active") // active / disabled（后台禁用后禁止登录）
   remark      String?   // 后台备注（仅内部可见）
+  idCard      String?   @map("id_card") // 身份证号密文（AES-256-GCM，enc:v1: 前缀），仅后台脱敏展示
+  tagsJson    String?   @map("tags_json") // 标签数组 JSON，如 ["VIP","回头客"]
+  groupName   String?   @map("group_name") // 用户分组
+  version     Int       @default(0) // 乐观锁版本，每次同步应用自增
+  sourceUpdatedAt DateTime? @map("source_updated_at") // 最后修改时间戳，冲突裁决依据
   disabledAt  DateTime? @map("disabled_at")
   disabledBy  String?   @map("disabled_by")
   createdAt   DateTime  @default(now()) @map("created_at")
@@ -1798,7 +1804,69 @@ model TicketWxUserV1 {
   @@index([unionid], map: "idx_twx_unionid")
   @@index([phone], map: "idx_twx_phone")
   @@index([status], map: "idx_twx_status")
+  @@index([groupName], map: "idx_twx_group")
   @@map("ticket_wx_users")
+}
+
+// 用户数据变更日志（字段级增量同步的唯一事实来源）
+model TicketWxUserChangeV1 {
+  id         String    @id
+  userId     String    @map("user_id")
+  openid     String
+  source     String    @default("admin") // admin / miniapp / system
+  actor      String?   // 操作人（后台用户名或微信 openid）
+  action     String    @default("update") // update / status / full_sync
+  patchJson  String?   @map("patch_json") // 仅变更字段；敏感字段为密文
+  beforeJson String?   @map("before_json") // 变更前字段快照（敏感字段为密文）
+  checksum   String?   // MD5(规范化载荷)，防篡改
+  changeTs   BigInt    @map("change_ts") // 变更来源时间戳（毫秒），冲突裁决
+  appliedAt  DateTime? @map("applied_at")
+  createdAt  DateTime  @default(now()) @map("created_at")
+  ts         BigInt    @map("_ts")
+
+  @@index([userId, createdAt], map: "idx_twxc_user_created")
+  @@index([createdAt], map: "idx_twxc_created")
+  @@map("ticket_wx_user_changes_v1")
+}
+
+// 同步任务队列（失败重试 + 服务重启恢复 + 耗时统计）
+model TicketWxSyncTaskV1 {
+  id          String    @id
+  changeId    String?   @map("change_id")
+  userId      String    @map("user_id")
+  mode        String    @default("incremental") // incremental / full
+  status      String    @default("pending") // pending / processing / success / failed
+  attempts    Int       @default(0)
+  maxAttempts Int       @default(3) @map("max_attempts")
+  nextRetryAt DateTime? @map("next_retry_at")
+  lastError   String?   @map("last_error")
+  latencyMs   Int?      @map("latency_ms")
+  createdAt   DateTime  @default(now()) @map("created_at")
+  updatedAt   DateTime  @updatedAt @map("updated_at")
+  finishedAt  DateTime? @map("finished_at")
+  ts          BigInt    @map("_ts")
+
+  @@index([status, nextRetryAt], map: "idx_twxt_status_retry")
+  @@index([userId], map: "idx_twxt_user")
+  @@map("ticket_wx_sync_tasks_v1")
+}
+
+// 同步冲突记录（最后写入时间戳优先，保留双方值供回溯）
+model TicketWxSyncConflictV1 {
+  id          String   @id
+  userId      String   @map("user_id")
+  changeId    String?  @map("change_id")
+  field       String
+  localValue  String?  @map("local_value")
+  remoteValue String?  @map("remote_value")
+  winner      String   // local / remote
+  reason      String?  // last_write_wins / tie_server_wins / remote_newer
+  resolvedBy  String?  @map("resolved_by")
+  createdAt   DateTime @default(now()) @map("created_at")
+  ts          BigInt   @map("_ts")
+
+  @@index([userId, createdAt], map: "idx_twxf_user_created")
+  @@map("ticket_wx_sync_conflicts_v1")
 }
 
 // 订阅消息授权 / 发送记录（授权结果留痕 + 开演提醒去重）

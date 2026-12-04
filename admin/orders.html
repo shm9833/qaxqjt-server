@@ -654,7 +654,7 @@
             <button class="btn btn-secondary" id="spExportOrdersBtn">
               📥 导出Excel
             </button>
-            <button class="btn btn-gold" id="spPrintDispatchBtn" onclick="window.print()">
+            <button class="btn btn-gold" id="spPrintDispatchBtn">
               🖨️ 打印派工单
             </button>
           </div>
@@ -924,6 +924,16 @@
 
         <!-- v20261004 P2-1：预约管理 tab（接通 GET /v1/appointments 列表 + POST /v1/appointments/:id/transition 状态流转） -->
         <div class="tab-content" id="tab-appointments">
+          <style>
+            .appt-cal-day { background:#fff; border:1px solid #e5e7eb; border-radius:10px; padding:8px; min-height:120px; }
+            .appt-cal-day.is-today { border-color:#d4af37; box-shadow:0 0 0 2px rgba(212,175,55,.15); }
+            .appt-cal-day-head { font-size:.78rem; font-weight:600; color:#475569; margin-bottom:6px; display:flex; justify-content:space-between; }
+            .appt-cal-item { background:#f0fdfa; border-left:3px solid #0f766e; border-radius:6px; padding:5px 7px; margin-bottom:5px; font-size:.74rem; line-height:1.35; cursor:pointer; }
+            .appt-cal-item b { color:#0f172a; font-weight:600; }
+            .appt-cal-item span { color:#64748b; }
+            .appt-cal-empty { color:#cbd5e1; font-size:.74rem; text-align:center; padding-top:16px; }
+            @media (max-width: 900px) { #apptCalendarGrid { grid-template-columns:repeat(2,minmax(0,1fr)) !important; } }
+          </style>
           <div class="admin-card">
             <div class="admin-card-body">
               <div class="admin-filter-bar">
@@ -971,7 +981,26 @@
                 </div>
               </div>
 
-              <div class="table-wrapper">
+              <div class="admin-filter-bar" style="align-items:center;">
+                <div class="form-group" style="flex-direction:row;gap:8px;align-items:center;">
+                  <button class="btn btn-secondary btn-sm" id="apptViewList" type="button">📋 列表视图</button>
+                  <button class="btn btn-secondary btn-sm" id="apptViewCalendar" type="button">🗓️ 日历视图</button>
+                </div>
+                <div class="form-group" id="apptCalToolbar" style="display:none;flex-direction:row;gap:8px;align-items:center;">
+                  <select class="form-control" id="apptCalMode" style="width:90px;">
+                    <option value="week">按周</option>
+                    <option value="day">按日</option>
+                  </select>
+                  <button class="btn btn-secondary btn-sm" id="apptCalPrev" type="button">‹ 上一页</button>
+                  <button class="btn btn-secondary btn-sm" id="apptCalToday" type="button">今天</button>
+                  <button class="btn btn-secondary btn-sm" id="apptCalNext" type="button">下一页 ›</button>
+                  <span id="apptCalRange" style="font-size:.82rem;color:#64748b;"></span>
+                </div>
+              </div>
+              <div id="apptCalendarView" style="display:none;margin-bottom:16px;">
+                <div id="apptCalendarGrid" style="display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:8px;"></div>
+              </div>
+              <div class="table-wrapper" id="apptTableWrap">
                 <table>
                   <thead>
                     <tr>
@@ -1174,6 +1203,7 @@
   <script src="../js/api-request.js?v=20261126a"></script>
   <script src="../js/admin-global-search.js?v=20261126a"></script>
 <script src="../js/app.js?v=20261129e"></script>
+<script src="../js/admin-top-actions.js?v=20261205a"></script>
   <script src="../js/tooltip.js?v=20261126a"></script>
 <script src="../js/admin-notifications.js?v=20261126a"></script>
   <script src="../js/pagination.js?v=20261126a"></script>
@@ -1418,7 +1448,7 @@
     </div>
   </div>
 
-  <script src="../js/admin-pages/orders.js?v=20261204c"></script>
+  <script src="../js/admin-pages/orders.js?v=20261205a"></script>
   <script src="../js/admin-pages/order-roster.js?v=20261126a"></script>
 
   <!-- S-通用后台补丁：去抖锁 + __closeAnyModal + 查询重置真重置 + ESC 关弹窗 + 侧边栏死链修复 + 空 a[href=#] 禁跳 -->

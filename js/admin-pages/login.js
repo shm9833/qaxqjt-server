@@ -378,6 +378,18 @@
               var el=document.getElementById(id); if(el) el.textContent = dynPwd;
             });
             if (tipsBox) { tipsBox.style.display=''; tipsBox.title='演示模式有效期：'+now.getHours()+':00 - '+now.getHours()+':59'; }
+            // 若后端鉴权可达，隐藏动态演示密码，避免与后端初始化密码不一致造成 401 误导
+            try {
+              var probeUrl = (window.QAXQJT_API_CONFIG && typeof window.QAXQJT_API_CONFIG.resolveUrl === 'function')
+                ? window.QAXQJT_API_CONFIG.resolveUrl('/v1/healthz')
+                : '/api/v1/healthz';
+              fetch(probeUrl, { method: 'GET', cache: 'no-store' }).then(function(r){ return r.ok ? r.json() : null; }).then(function(j){
+                if (j && j.ok && tipsBox) {
+                  tipsBox.innerHTML = '<strong>已连接后端鉴权服务</strong><br/>' +
+                    '<span style="color:#64748b;font-size:12px;">请使用管理员初始化密码登录；动态演示密码仅在纯静态演示模式（后端不可达）下生效。</span>';
+                }
+              }).catch(function(){});
+            } catch (_probe) {}
           } else {
             // 生产模式：隐藏演示提示
             if (tipsBox) tipsBox.style.display = 'none';

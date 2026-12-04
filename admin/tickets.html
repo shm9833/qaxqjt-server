@@ -13,6 +13,7 @@
   <link rel="icon" type="image/svg+xml" href="../favicon.svg">
   <title>演出票务管理 - 秦安县秦剧团文化演出有限公司云端预约管理系统 {year}</title>
   <link rel="stylesheet" href="../css/style.css?v=20261126a">
+  <link rel="stylesheet" href="../js/components/venue-seat-map/venue-seat-map.css?v=20261205b">
   <style>
     html, body { overflow-x: hidden !important; max-width: 100vw !important; width: 100%; }
     * { box-sizing: border-box; }
@@ -387,11 +388,12 @@
                   <th>地址</th>
                   <th style="width:200px;">联系人</th>
                   <th style="width:90px;">容量</th>
+                  <th style="width:110px;">座位布局</th>
                   <th style="width:80px;">状态</th>
                   <th style="width:90px;">操作</th>
                 </tr>
               </thead>
-              <tbody id="venueTbody"><tr><td colspan="6" class="lc-empty">加载中…</td></tr></tbody>
+              <tbody id="venueTbody"><tr><td colspan="7" class="lc-empty">加载中…</td></tr></tbody>
             </table>
           </div>
         </div>
@@ -441,6 +443,13 @@
             <input type="text" id="ciPayload" placeholder="粘贴观众电子票核销码（QAXT1.xxx）" style="min-width:420px;" />
             <input type="text" id="ciGate" placeholder="闸口/入口（可选）" style="min-width:140px;" />
             <button class="btn btn-primary btn-sm" id="btnCheckin">✅ 核销</button>
+            <select id="ciResultFilter">
+              <option value="">全部结果</option>
+              <option value="success">成功</option>
+              <option value="duplicate">重复核销</option>
+              <option value="invalid">状态异常</option>
+              <option value="revoked">已撤销</option>
+            </select>
             <button class="btn btn-secondary btn-sm" id="btnRefreshLogs">刷新记录</button>
           </div>
           <div class="lc-keybar" id="ciResult">核销结果将在此显示</div>
@@ -448,22 +457,31 @@
             <table>
               <thead>
                 <tr>
-                  <th style="width:230px;">电子票号</th>
+                  <th style="width:210px;">电子票号</th>
                   <th>场次</th>
-                  <th style="width:180px;">操作人</th>
-                  <th style="width:180px;">核销时间</th>
+                  <th style="width:110px;">结果</th>
+                  <th style="width:160px;">操作人</th>
+                  <th style="width:170px;">核销时间</th>
+                  <th style="width:90px;">操作</th>
                 </tr>
               </thead>
-              <tbody id="checkinLogTbody"><tr><td colspan="4" class="lc-empty">加载中…</td></tr></tbody>
+              <tbody id="checkinLogTbody"><tr><td colspan="6" class="lc-empty">加载中…</td></tr></tbody>
             </table>
           </div>
         </div>
 
         <div class="tk-panel" id="panel-finance">
           <div class="lc-filters">
+            <select id="fDimension">
+              <option value="month">按月</option>
+              <option value="week">按周</option>
+              <option value="day">按日</option>
+            </select>
+            <input type="date" id="fDate" />
             <input type="month" id="fPeriod" />
             <button class="btn btn-primary btn-sm" id="btnFinanceLoad">查询汇总</button>
             <button class="btn btn-secondary btn-sm" id="btnReconcile">生成月度对账</button>
+            <button class="btn btn-secondary btn-sm" id="btnFinanceExport">⬇️ 导出对账报表</button>
             <span class="tk-sub">收入分录与财务台账（凭证类别：演出票务收入）同源，可直接进入财务模块对账</span>
           </div>
           <div class="lc-keybar" id="fReconcileState">对账状态加载中…</div>
@@ -517,6 +535,12 @@
           <div class="full"><label>场地设施（每行一条：名称|说明）</label><textarea id="vFacilities" rows="3" placeholder="停车场|可停放 80 辆车&#10;无障碍通道|设轮椅专用入口"></textarea></div>
           <div class="full"><label>交通方式（每行一条：类型|线路|提示）</label><textarea id="vTransport" rows="3" placeholder="公交|1 路 / 5 路|文化馆站下车步行 200 米&#10;自驾|导航“秦安县文化馆”|剧场西门停车场"></textarea></div>
           <div class="full"><label>到场指引</label><textarea id="vArrival" rows="2" placeholder="检票口位于场馆西门，请提前 30 分钟到场"></textarea></div>
+          <div class="full">
+            <label>座位布局模板（区域 / 排数 / 每排座位 / 绑定票种）</label>
+            <div id="vLayoutAreas"></div>
+            <button type="button" class="btn btn-secondary btn-sm" id="btnAddLayoutArea" style="margin-top:8px;">➕ 添加区域</button>
+            <p class="tk-sub" style="margin:6px 0 0;">保存后，新建场次时点击「载入场馆布局」即可按此模板生成座位池。</p>
+          </div>
           <div class="lc-form-err" id="vErr"></div>
         </div>
       </div>
@@ -585,7 +609,10 @@
         </div>
         <div class="tk-sec-title">
           <h3>票种与票池座位（库存 = 排数 × 每排座位）</h3>
-          <button class="btn btn-secondary btn-sm" id="btnAddType">➕ 添加票种</button>
+          <span>
+            <button class="btn btn-secondary btn-sm" id="btnUseVenueLayout">📋 载入场馆布局</button>
+            <button class="btn btn-secondary btn-sm" id="btnAddType">➕ 添加票种</button>
+          </span>
         </div>
         <div id="sTypes"></div>
         <div class="lc-form-err" id="ssErr"></div>
@@ -635,14 +662,17 @@
     </div>
   </div>
 
-  <!-- 票池座位图弹窗 -->
+  <!-- 票池座位图弹窗（VenueSeatMap 真实场馆组件） -->
   <div class="lc-modal-backdrop" id="seatMapModal">
-    <div class="lc-modal" style="max-width:900px;">
+    <div class="lc-modal" style="max-width:1180px;width:96vw;">
       <div class="lc-modal-head">
         <h3>票池座位图</h3>
         <button class="lc-modal-close" data-close="seatMapModal">✕</button>
       </div>
-      <div class="lc-modal-body" id="seatMapBody"><div class="lc-empty">加载中…</div></div>
+      <div class="lc-modal-body">
+        <div class="lc-keybar" id="seatDetail">点击座位查看对应购票客户（手机号已脱敏）</div>
+        <div id="seatMapBody"><div class="lc-empty">加载中…</div></div>
+      </div>
       <div class="lc-modal-foot">
         <button class="btn btn-secondary btn-sm" data-close="seatMapModal">关闭</button>
       </div>
@@ -654,6 +684,8 @@
   <script src="../js/api-request.js?v=20261126a"></script>
   <script src="../js/admin-global-search.js?v=20261126a"></script>
   <script src="../js/app.js?v=20261129a"></script>
-  <script src="../js/admin-pages/tickets.js?v=20261126a"></script>
+  <script src="../js/admin-top-actions.js?v=20261205a"></script>
+  <script src="../js/components/venue-seat-map/venue-seat-map.js?v=20261205b"></script>
+  <script src="../js/admin-pages/tickets.js?v=20261205b"></script>
 </body>
 </html>

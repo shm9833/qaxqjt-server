@@ -418,6 +418,20 @@ v1.post(
   requireRole('super_admin'),
   accountsCtrl.create
 );
+// 当前账号自助资料（任意后台角色可用）
+v1.get('/accounts/me/profile', accountsCtrl.myProfile);
+v1.patch(
+  '/accounts/me/profile',
+  validate({
+    body: Joi.object({
+      realName: Joi.string().min(2).max(50).allow('').optional(),
+      phone: Joi.string().allow('').max(20).optional(),
+      email: Joi.string().email().allow('').optional(),
+      avatarUrl: Joi.string().allow('').max(500).optional()
+    }).min(1)
+  }),
+  accountsCtrl.updateMyProfile
+);
 v1.get('/accounts/:id', requireRole(['super_admin', 'ops', 'director']), accountsCtrl.detail);
 v1.patch(
   '/accounts/:id',
@@ -2217,6 +2231,8 @@ const wxUserQuery = Joi.object({
   keyword: Joi.string().allow('').max(80).optional(),
   status: Joi.string().valid('active', 'disabled', 'all').allow('').optional(),
   platform: Joi.string().valid('miniapp', 'h5', 'app').allow('').optional(),
+  tag: Joi.string().allow('').max(20).optional(),
+  group: Joi.string().allow('').max(40).optional(),
   fromDate: Joi.string().allow('').max(30).optional(),
   toDate: Joi.string().allow('').max(30).optional()
 });
@@ -2227,15 +2243,42 @@ v1.get(
   requireRole(WX_USER_READ_ROLES),
   wxUsersCtrl.list
 );
-// 导出需先于 /:id 注册，避免被动态路由吞掉
+// 静态路径必须先于 /:id 注册，避免被动态路由吞掉
 v1.get('/wx-users/export', validate({ query: wxUserQuery }), requireRole(WX_USER_WRITE_ROLES), wxUsersCtrl.exportCsv);
+v1.get(
+  '/wx-users/export-data',
+  validate({ query: wxUserQuery }),
+  requireRole(WX_USER_WRITE_ROLES),
+  wxUsersCtrl.exportData
+);
+v1.get('/wx-users/sync/metrics', requireRole(WX_USER_READ_ROLES), wxUsersCtrl.syncMetrics);
+v1.get(
+  '/wx-users/sync/changes',
+  validate({ paginate: true }),
+  requireRole(WX_USER_READ_ROLES),
+  wxUsersCtrl.syncChanges
+);
+v1.get('/wx-users/sync/changes-since', requireRole(WX_USER_READ_ROLES), wxUsersCtrl.syncChangesSince);
+v1.get(
+  '/wx-users/sync/conflicts',
+  validate({ paginate: true }),
+  requireRole(WX_USER_READ_ROLES),
+  wxUsersCtrl.syncConflicts
+);
+v1.post('/wx-users/sync/retry', requireRole(WX_USER_WRITE_ROLES), wxUsersCtrl.syncRetry);
+v1.post('/wx-users/sync/full', requireRole(WX_USER_WRITE_ROLES), wxUsersCtrl.syncFull);
 v1.get('/wx-users/:id', requireRole(WX_USER_READ_ROLES), wxUsersCtrl.detail);
 v1.patch(
   '/wx-users/:id',
   validate({
     body: Joi.object({
       status: Joi.string().valid('active', 'disabled').optional(),
-      remark: Joi.string().allow('').max(200).optional()
+      remark: Joi.string().allow('').max(200).optional(),
+      nickname: Joi.string().allow('').max(64).optional(),
+      phone: Joi.string().allow('').max(20).optional(),
+      idCard: Joi.string().allow('').max(20).optional(),
+      tags: Joi.array().items(Joi.string().max(20)).max(10).optional(),
+      groupName: Joi.string().allow('').max(40).optional()
     }).min(1)
   }),
   requireRole(WX_USER_WRITE_ROLES),

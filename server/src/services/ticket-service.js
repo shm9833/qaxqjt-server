@@ -1224,6 +1224,50 @@ async function checkIn(qrPayload, { operator, gate } = {}) {
   return result;
 }
 
+/**
+ * 管理端：撤销核销（异常处理）
+ * 仅允许对 result=success 的记录撤销；票状态回到 valid，并追加一条 result=revoked 的核销日志。
+ */
+async function revokeCheckIn(checkInId, { operator, reason } = {}) {
+  const log = await prisma.ticketCheckInV1.findUnique({ where: { id: String(checkInId || '') } });
+  if (!log) {
+    throw new BusinessError('TICKET_CHECKIN_NOT_FOUND', '核销记录不存在');
+  }
+  if (log.result !== 'success') {
+    throw new BusinessError('TICKET_CHECKIN_NOT_REVOCABLE', '仅成功核销记录可撤销');
+  }
+  const ticket = await prisma.ticketETicketV1.findUnique({ where: { ticketNo: log.ticketNo } });
+  if (!ticket) {
+    throw new BusinessError('TICKET_NOT_FOUND', '电子票不存在');
+  }
+  if (ticket.status !== 'used') {
+    throw new BusinessError('TICKET_CHECKIN_NOT_REVOCABLE', '该票当前不是已核销状态');
+  }
+  const now = new Date();
+  return txRun(async tx => {
+    const updated = await tx.ticketETicketV1.update({
+      where: { id: ticket.id },
+      data: { status: 'valid', usedAt: null, checkedBy: null, gate: null, ts: BigInt(nowMs()) }
+    });
+    await tx.ticketCheckInV1.create({
+      data: {
+        id: newId('tci', 12),
+        ticketNo: log.ticketNo,
+        orderId: log.orderId,
+        sessionId: log.sessionId,
+        checkedAt: now,
+        operator: operator || 'admin',
+        gate: null,
+        method: 'manual',
+        result: 'revoked',
+        remark: String(reason || '后台撤销核销').slice(0, 200),
+        ts: BigInt(nowMs())
+      }
+    });
+    return updated;
+  });
+}
+
 /** 管理端：场馆创建/更新 */
 async function upsertVenue(input) {
   const data = {
@@ -1245,6 +1289,12 @@ async function upsertVenue(input) {
     remark: input.remark || null,
     ts: BigInt(nowMs())
   };
+  // 场馆座位布局模板：未传则保留原值，避免编辑基础信息时误清空
+  if (input.layout !== undefined) {
+    data.layoutJson = input.layout ? JSON.stringify(input.layout) : null;
+  } else if (input.layoutJson !== undefined) {
+    data.layoutJson = input.layoutJson ? String(input.layoutJson) : null;
+  }
   if (!data.name || !data.address) {
     throw new BusinessError('TICKET_VENUE_INVALID', '场馆名称与地址不能为空');
   }
@@ -1273,7 +1323,124 @@ async function getVenueDetail(venueId) {
     facilities: parseJson(venue.facilitiesJson, []),
     transport: parseJson(venue.transportJson, []),
     arrivalGuide: venue.arrivalGuide || '',
+    layout: parseJson(venue.layoutJson, null),
     capacity: venue.capacity
+  };
+}
+
+/**
+ * 管理端：按场馆/场次布局生成或补齐座位池（幂等）
+ * 规则：
+ *   - 已存在的座位（任意状态）不修改、不删除；
+ *   - 仅补插缺失座位；
+ *   - totalSeats 以实际座位总数为准。
+ */
+async function generateSeats(sessionId, { layout } = {}) {
+  const session = await prisma.ticketSessionV1.findUnique({ where: { id: sessionId } });
+  if (!session) {
+    throw new BusinessError('TICKET_SESSION_NOT_FOUND', '场次不存在');
+  }
+  let finalLayout = layout || parseJson(session.layoutJson, null);
+  if (!finalLayout && session.venueId) {
+    const venue = await prisma.ticketVenueV1.findUnique({ where: { id: session.venueId } });
+    finalLayout = venue ? parseJson(venue.layoutJson, null) : null;
+  }
+  if (!finalLayout || !Array.isArray(finalLayout.areas) || !finalLayout.areas.length) {
+    throw new BusinessError('TICKET_LAYOUT_EMPTY', '该场次与场馆均未配置座位布局');
+  }
+  const types = await prisma.ticketTypeV1.findMany({ where: { sessionId } });
+  const rows = buildSeatRows(finalLayout, types).map(seat => ({ ...seat, sessionId }));
+  const existing = await prisma.ticketSeatV1.findMany({
+    where: { sessionId },
+    select: { areaCode: true, rowLabel: true, seatNo: true }
+  });
+  const existedKeys = new Set(existing.map(s => seatKey(s)));
+  const missing = rows.filter(seat => !existedKeys.has(seatKey(seat)));
+  if (missing.length) {
+    await prisma.ticketSeatV1.createMany({ data: missing });
+  }
+  const total = existing.length + missing.length;
+  await prisma.ticketSessionV1.update({
+    where: { id: sessionId },
+    data: {
+      layoutJson: JSON.stringify(finalLayout),
+      totalSeats: total,
+      rowVersion: { increment: 1 },
+      ts: BigInt(nowMs())
+    }
+  });
+  realtime.bump('seat', { sessionId, created: missing.length });
+  return { sessionId, created: missing.length, existed: existing.length, total };
+}
+
+/** 管理端：座位图（含购票客户信息，手机号脱敏） */
+async function adminSeatMap(sessionId) {
+  const session = await prisma.ticketSessionV1.findUnique({ where: { id: sessionId } });
+  if (!session) {
+    throw new BusinessError('TICKET_SESSION_NOT_FOUND', '场次不存在');
+  }
+  const seats = await prisma.ticketSeatV1.findMany({
+    where: { sessionId },
+    orderBy: [{ areaCode: 'asc' }, { rowLabel: 'asc' }, { seatNo: 'asc' }]
+  });
+  const orderIds = Array.from(new Set(seats.map(s => s.orderId).filter(Boolean)));
+  const orders = orderIds.length
+    ? await prisma.ticketOrderV1.findMany({
+        where: { id: { in: orderIds } },
+        select: {
+          id: true,
+          orderNo: true,
+          customerName: true,
+          phone: true,
+          status: true,
+          paidAmount: true,
+          paidAt: true
+        }
+      })
+    : [];
+  const orderMap = new Map(orders.map(o => [o.id, o]));
+  const types = await prisma.ticketTypeV1.findMany({ where: { sessionId } });
+  const typeMap = new Map(types.map(t => [t.id, t]));
+  const maskPhone = phone => {
+    const text = String(phone || '');
+    return /^\d{11}$/.test(text) ? text.slice(0, 3) + '****' + text.slice(-4) : text ? '******' : '';
+  };
+  return {
+    session: {
+      id: session.id,
+      sessionNo: session.sessionNo,
+      startAt: session.startAt,
+      status: session.status,
+      layout: parseJson(session.layoutJson, null),
+      rowVersion: session.rowVersion
+    },
+    stats: await seatStats(sessionId),
+    seats: seats.map(s => {
+      const order = s.orderId ? orderMap.get(s.orderId) : null;
+      const type = s.ticketTypeId ? typeMap.get(s.ticketTypeId) : null;
+      return {
+        id: s.id,
+        key: seatKey(s),
+        areaCode: s.areaCode,
+        areaName: s.areaName || s.areaCode,
+        row: s.rowLabel,
+        no: s.seatNo,
+        label: s.seatLabel,
+        status: s.status,
+        ticketTypeName: type ? type.name : '',
+        price: type ? Number(type.price) : 0,
+        order: order
+          ? {
+              orderNo: order.orderNo,
+              customerName: order.customerName,
+              phoneMasked: maskPhone(order.phone),
+              status: order.status,
+              paidAmount: Number(order.paidAmount || 0),
+              paidAt: order.paidAt
+            }
+          : null
+      };
+    })
   };
 }
 
@@ -1586,7 +1753,13 @@ async function createSession(input) {
   if (Number.isNaN(startAt.getTime()) || Number.isNaN(endAt.getTime())) {
     throw new BusinessError('TICKET_SESSION_TIME', '场次时间格式不正确');
   }
-  const layout = input.layout || { areas: [] };
+  let layout = input.layout || null;
+  // 未显式传布局时，优先使用所选场馆的布局模板
+  if ((!layout || !Array.isArray(layout.areas) || !layout.areas.length) && input.venueId) {
+    const venue = await prisma.ticketVenueV1.findUnique({ where: { id: input.venueId } });
+    layout = venue ? parseJson(venue.layoutJson, null) : null;
+  }
+  layout = layout || { areas: [] };
   const types = Array.isArray(input.ticketTypes) ? input.ticketTypes : [];
   if (!types.length) {
     throw new BusinessError('TICKET_TYPE_EMPTY', '请至少配置一个票种');
@@ -1695,17 +1868,43 @@ async function listOrders({ status, phone, eventId, sessionId, page = 1, pageSiz
 }
 
 /** 财务：票务收入汇总（直接读财务分录，保证与台账同源） */
-async function financeSummary(period) {
+async function financeSummary(period, { dimension = 'month', date } = {}) {
   const where = {};
-  if (period) {
-    const [y, m] = String(period).split('-').map(Number);
-    if (!y || !m) {
-      throw new BusinessError('TICKET_PERIOD_INVALID', '对账周期格式应为 YYYY-MM');
+  const TZ_OFFSET = 8 * 3600 * 1000;
+  let rangeFrom = null;
+  let rangeTo = null;
+  const parseYmd = text => {
+    const [y, m, d] = String(text || '')
+      .split('-')
+      .map(Number);
+    if (!y || !m || !d) {
+      throw new BusinessError('TICKET_PERIOD_INVALID', '日期格式应为 YYYY-MM-DD');
     }
-    where.createdAt = {
-      gte: new Date(Date.UTC(y, m - 1, 1) - 8 * 3600 * 1000),
-      lt: new Date(Date.UTC(y, m, 1) - 8 * 3600 * 1000)
-    };
+    return { y, m, d };
+  };
+
+  const hasRange = Boolean(period || date) || dimension !== 'month';
+  if (hasRange) {
+    if (dimension === 'day') {
+      const { y, m, d } = parseYmd(date || new Date(Date.now() + TZ_OFFSET).toISOString().slice(0, 10));
+      rangeFrom = new Date(Date.UTC(y, m - 1, d) - TZ_OFFSET);
+      rangeTo = new Date(Date.UTC(y, m - 1, d + 1) - TZ_OFFSET);
+    } else if (dimension === 'week') {
+      const { y, m, d } = parseYmd(date || new Date(Date.now() + TZ_OFFSET).toISOString().slice(0, 10));
+      const base = new Date(Date.UTC(y, m - 1, d));
+      const offset = (base.getUTCDay() + 6) % 7; // 周一为一周起点
+      rangeFrom = new Date(Date.UTC(y, m - 1, d - offset) - TZ_OFFSET);
+      rangeTo = new Date(rangeFrom.getTime() + 7 * 24 * 3600 * 1000);
+    } else {
+      const monthText = period || String(date || '').slice(0, 7);
+      const [y, m] = String(monthText).split('-').map(Number);
+      if (!y || !m) {
+        throw new BusinessError('TICKET_PERIOD_INVALID', '对账周期格式应为 YYYY-MM');
+      }
+      rangeFrom = new Date(Date.UTC(y, m - 1, 1) - TZ_OFFSET);
+      rangeTo = new Date(Date.UTC(y, m, 1) - TZ_OFFSET);
+    }
+    where.createdAt = { gte: rangeFrom, lt: rangeTo };
   }
   const rows = await prisma.ticketFinanceEntryV1.findMany({ where, orderBy: { createdAt: 'desc' }, take: 5000 });
   const gross = round2(rows.reduce((s, r) => s + Number(r.amount), 0));
@@ -1725,6 +1924,9 @@ async function financeSummary(period) {
   }
   return {
     period: period || 'all',
+    dimension: hasRange ? dimension : 'all',
+    rangeFrom: rangeFrom || null,
+    rangeTo: rangeTo || null,
     orderCount: rows.length,
     grossAmount: gross,
     feeAmount: fee,
@@ -1796,6 +1998,7 @@ async function reconcile(period) {
 module.exports = {
   TYPE_LABEL,
   isValidIdCard,
+  buildSeatRows,
   releaseExpiredHolds,
   expirePendingOrders,
   seatStats,
@@ -1815,6 +2018,9 @@ module.exports = {
   checkIn,
   upsertVenue,
   getVenueDetail,
+  generateSeats,
+  adminSeatMap,
+  revokeCheckIn,
   createEvent,
   updateEvent,
   updateEventStatus,

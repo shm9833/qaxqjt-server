@@ -18,7 +18,14 @@ const settings = [
   ['set_troupe_name', 'troupeName', '秦安县秦剧团文化演出有限公司', 'troupe', '剧团全称（合同/发票/公开页显示）', true],
   ['set_troupe_phone', 'troupePhone', '13993839833', 'troupe', '对外联系电话', true],
   ['set_troupe_address', 'troupeAddress', '甘肃省天水市秦安县陇城镇张沟村', 'troupe', '注册地址', true],
-  ['set_troupe_tax', 'troupeTaxNo', '91620522MA1234567X（请替换为真实18位）', 'finance', '开票抬头统一社会信用代码', false],
+  [
+    'set_troupe_tax',
+    'troupeTaxNo',
+    '91620522MA1234567X（请替换为真实18位）',
+    'finance',
+    '开票抬头统一社会信用代码',
+    false
+  ],
   ['set_troupe_legal', 'troupeLegalPerson', '张维民', 'troupe', '法人姓名', false],
   ['set_fin_double_above', 'financeDoubleCheckAbove', '10000', 'finance', '单笔凭证>=此金额强制双人复核(M-15)', false],
   ['set_booking_sms_verify', 'bookingSmsVerifyRequired', '1', 'booking', '公开预约是否强制短信验手机号(S-8)', false],
@@ -87,13 +94,14 @@ async function main() {
       realName: '超级管理员-首次登录强制改密码',
       role: 'super_admin',
       phone: '13993839833',
-      email: 'admin@qaxqjt.cn',
+      email: 'admin@qinxian-opera.com',
       forcePwdChange: true,
       status: 'active',
       createdBy: 'sys_init',
       ts: BigInt(now)
     },
-    update: { forcePwdChange: true, ts: BigInt(now) }
+    // 已存在的 admin 不重置改密标记：避免每次 seed 重复强制改密
+    update: { ts: BigInt(now) }
   });
   await prisma.userRole.upsert({
     where: { accountId_roleId: { accountId: 'acc_superadmin_001', roleId: 'role_super' } },
@@ -109,7 +117,14 @@ async function main() {
     ['acc_qa_ops_001', 'qa_ops', 'ops', 'role_ops', '测试账号-运营调度', '13900000001'],
     ['acc_qa_director_001', 'qa_director', 'director', 'role_director', '测试账号-团长', '13900000002'],
     ['acc_qa_maker_001', 'qa_fin_maker', 'finance_maker', 'role_finance_maker', '测试账号-财务制单', '13900000003'],
-    ['acc_qa_checker_001', 'qa_fin_checker', 'finance_checker', 'role_finance_checker', '测试账号-财务复核', '13900000004'],
+    [
+      'acc_qa_checker_001',
+      'qa_fin_checker',
+      'finance_checker',
+      'role_finance_checker',
+      '测试账号-财务复核',
+      '13900000004'
+    ],
     ['acc_qa_finview_001', 'qa_fin_view', 'finance_view', 'role_finance_view', '测试账号-财务只读', '13900000005'],
     ['acc_qa_staff_001', 'qa_staff', 'staff', 'role_staff', '测试账号-普通员工', '13900000006']
   ];

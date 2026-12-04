@@ -18,7 +18,8 @@ async function listVenues(ctx) {
     rows.map(v => ({
       ...v,
       facilities: v.facilitiesJson ? JSON.parse(v.facilitiesJson) : [],
-      transport: v.transportJson ? JSON.parse(v.transportJson) : []
+      transport: v.transportJson ? JSON.parse(v.transportJson) : [],
+      layout: v.layoutJson ? JSON.parse(v.layoutJson) : null
     }))
   );
 }
@@ -178,12 +179,43 @@ async function checkInLogs(ctx) {
   if (ctx.query.sessionId) {
     where.sessionId = ctx.query.sessionId;
   }
+  if (ctx.query.result) {
+    where.result = ctx.query.result;
+  }
   const rows = await prisma.ticketCheckInV1.findMany({ where, orderBy: { checkedAt: 'desc' }, take: 100 });
   success(ctx, rows);
 }
 
+/** 撤销核销（异常处理）：仅成功记录可撤销 */
+async function revokeCheckIn(ctx) {
+  const body = ctx.request.body || {};
+  const ticket = await service.revokeCheckIn(ctx.params.id, {
+    operator: (ctx.state.user && (ctx.state.user.accountId || ctx.state.user.username)) || 'admin',
+    reason: body.reason
+  });
+  success(ctx, { ticketNo: ticket.ticketNo, status: ticket.status });
+}
+
+/** 场次座位池：按场次/场馆布局生成或补齐（幂等） */
+async function generateSeats(ctx) {
+  const body = ctx.request.body || {};
+  const data = await service.generateSeats(ctx.params.id, { layout: body.layout });
+  success(ctx, data);
+}
+
+/** 后台座位图：含购票客户详情（手机号脱敏） */
+async function seatMap(ctx) {
+  success(ctx, await service.adminSeatMap(ctx.params.id));
+}
+
 async function financeSummary(ctx) {
-  success(ctx, await service.financeSummary(ctx.query.period));
+  success(
+    ctx,
+    await service.financeSummary(ctx.query.period, {
+      dimension: ctx.query.dimension || 'month',
+      date: ctx.query.date
+    })
+  );
 }
 
 async function financeReconcile(ctx) {
@@ -232,6 +264,9 @@ module.exports = {
   cancelOrder,
   checkIn,
   checkInLogs,
+  revokeCheckIn,
+  generateSeats,
+  seatMap,
   financeSummary,
   financeReconcile,
   financeStatus,

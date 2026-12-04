@@ -1,0 +1,242 @@
+/* ==========================================================================
+   VenueSeatMap · 真实场馆座位席组件样式
+   纯 CSS，无外部依赖；桌面为左图右栏，窄屏自动上下堆叠。
+   ========================================================================== */
+
+.vsm-app {
+  --vsm-primary: #0f4c81;
+  --vsm-gold: #d4af37;
+  --vsm-gold-dark: #a8841d;
+  --vsm-bg: #f8fafc;
+  --vsm-border: #e2e8f0;
+  --vsm-text: #0f172a;
+  --vsm-muted: #64748b;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 300px;
+  gap: 16px;
+  width: 100%;
+  box-sizing: border-box;
+  color: var(--vsm-text);
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Microsoft YaHei", sans-serif;
+}
+.vsm-app *, .vsm-app *::before, .vsm-app *::after { box-sizing: border-box; }
+
+/* ---------------- 左侧主区 ---------------- */
+.vsm-main {
+  min-width: 0;
+  background: #fff;
+  border: 1px solid var(--vsm-border);
+  border-radius: 14px;
+  overflow: hidden;
+}
+.vsm-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 14px 18px;
+  border-bottom: 1px solid var(--vsm-border);
+  background: linear-gradient(180deg, #ffffff, #f8fafc);
+}
+.vsm-title { font-size: 1.02rem; font-weight: 700; color: var(--vsm-primary); }
+.vsm-sub { font-size: .76rem; color: var(--vsm-muted); margin-top: 2px; }
+.vsm-head-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+
+.vsm-btn {
+  border: 1px solid var(--vsm-border);
+  background: #fff;
+  color: #334155;
+  border-radius: 8px;
+  padding: 6px 12px;
+  font-size: .8rem;
+  cursor: pointer;
+  transition: .18s ease;
+  font-family: inherit;
+}
+.vsm-btn:hover { border-color: var(--vsm-primary); color: var(--vsm-primary); }
+.vsm-btn.is-primary {
+  background: var(--vsm-primary);
+  border-color: var(--vsm-primary);
+  color: #fff;
+}
+.vsm-btn.is-primary:hover { background: #0d4069; color: #fff; }
+.vsm-btn:disabled { opacity: .5; cursor: not-allowed; }
+
+/* 画布：窄屏横向滚动，保证座位不被压扁 */
+.vsm-canvas {
+  position: relative;
+  overflow: auto;
+  background:
+    radial-gradient(circle at 50% 0%, rgba(212, 175, 55, .10), transparent 55%),
+    #fbfaf7;
+  padding: 10px;
+}
+.vsm-canvas svg { display: block; width: 100%; min-width: 640px; height: auto; }
+
+/* ---------------- 座位与图形 ---------------- */
+.vsm-seat { cursor: pointer; outline: none; }
+.vsm-seat rect {
+  stroke: rgba(15, 23, 42, .18);
+  stroke-width: 1;
+  transition: fill .15s ease, stroke .15s ease, transform .15s ease;
+  transform-box: fill-box;
+  transform-origin: center;
+}
+.vsm-seat text {
+  font-size: 13px;
+  fill: #334155;
+  pointer-events: none;
+  user-select: none;
+  font-family: inherit;
+}
+.vsm-seat:hover rect { stroke: #0f172a; stroke-width: 2; transform: translateY(-1.5px); }
+.vsm-seat:focus-visible rect { stroke: #0f172a; stroke-width: 2.5; }
+
+.vsm-seat.is-available rect { fill: #dbeafe; }
+.vsm-seat.is-available:hover rect { fill: #bfdbfe; }
+.vsm-seat.is-vip.is-available rect { fill: #fde68a; }
+.vsm-seat.is-vip.is-available:hover rect { fill: #fcd34d; }
+.vsm-seat.is-selected rect { fill: var(--vsm-gold); stroke: var(--vsm-gold-dark); stroke-width: 2; }
+.vsm-seat.is-selected text { fill: #4a3512; font-weight: 700; }
+.vsm-seat.is-sold rect { fill: #cbd5e1; stroke: #94a3b8; }
+.vsm-seat.is-sold text { fill: #64748b; }
+.vsm-seat.is-held rect { fill: #fdba74; stroke: #fb923c; }
+.vsm-seat.is-disabled rect { fill: #e2e8f0; stroke: #cbd5e1; }
+.vsm-seat.is-disabled text { fill: #cbd5e1; }
+.vsm-seat.is-disabled { cursor: not-allowed; }
+.vsm-seat.is-sold, .vsm-seat.is-held { cursor: help; }
+
+.vsm-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px 18px;
+  padding: 12px 18px;
+  border-top: 1px solid var(--vsm-border);
+  background: #fff;
+  font-size: .76rem;
+  color: var(--vsm-muted);
+}
+.vsm-legend-item { display: inline-flex; align-items: center; gap: 6px; }
+.vsm-dot {
+  width: 14px; height: 14px; border-radius: 4px;
+  border: 1px solid rgba(15, 23, 42, .2);
+}
+.vsm-dot.available { background: #dbeafe; }
+.vsm-dot.vip { background: #fde68a; }
+.vsm-dot.selected { background: var(--vsm-gold); }
+.vsm-dot.sold { background: #cbd5e1; }
+.vsm-dot.held { background: #fdba74; }
+.vsm-dot.disabled { background: #e2e8f0; }
+
+/* SVG 内文字（区域/排号/通道/尺寸） */
+.vsm-svg-label { font-size: 22px; fill: #475569; font-family: inherit; }
+.vsm-svg-label-strong { font-size: 26px; font-weight: 700; fill: #334155; font-family: inherit; }
+.vsm-svg-tiny { font-size: 15px; fill: #64748b; font-family: inherit; }
+.vsm-svg-stage { font-size: 46px; font-weight: 700; letter-spacing: 10px; fill: #fff8e1; font-family: inherit; }
+.vsm-svg-dim { font-size: 20px; fill: #94a3b8; font-family: inherit; }
+
+/* 悬浮提示 */
+.vsm-tip {
+  position: fixed;
+  z-index: 10050;
+  max-width: 260px;
+  padding: 8px 11px;
+  border-radius: 9px;
+  background: rgba(15, 23, 42, .94);
+  color: #f8fafc;
+  font-size: .74rem;
+  line-height: 1.5;
+  pointer-events: none;
+  opacity: 0;
+  transform: translateY(4px);
+  transition: opacity .12s ease, transform .12s ease;
+  box-shadow: 0 8px 24px rgba(2, 6, 23, .28);
+}
+.vsm-tip.show { opacity: 1; transform: translateY(0); }
+.vsm-tip b { color: #fde68a; }
+
+/* ---------------- 右侧详情栏 ---------------- */
+.vsm-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+}
+.vsm-card {
+  background: #fff;
+  border: 1px solid var(--vsm-border);
+  border-radius: 14px;
+  overflow: hidden;
+}
+.vsm-card-head {
+  padding: 11px 14px;
+  font-size: .82rem;
+  font-weight: 700;
+  color: #334155;
+  border-bottom: 1px solid var(--vsm-border);
+  background: #f8fafc;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+.vsm-card-body { padding: 12px 14px; }
+
+.vsm-detail-empty { color: #94a3b8; font-size: .78rem; line-height: 1.7; }
+.vsm-kv { display: flex; justify-content: space-between; gap: 10px; font-size: .79rem; padding: 4px 0; }
+.vsm-kv span:first-child { color: var(--vsm-muted); flex-shrink: 0; }
+.vsm-kv span:last-child { text-align: right; font-weight: 600; }
+.vsm-badge {
+  display: inline-block;
+  padding: 1px 8px;
+  border-radius: 999px;
+  font-size: .7rem;
+  font-weight: 600;
+}
+.vsm-badge.available { background: #dbeafe; color: #1d4ed8; }
+.vsm-badge.selected { background: #fef3c7; color: #92400e; }
+.vsm-badge.sold { background: #e2e8f0; color: #475569; }
+.vsm-badge.held { background: #ffedd5; color: #c2410c; }
+.vsm-badge.disabled { background: #f1f5f9; color: #94a3b8; }
+
+.vsm-selected-list { display: flex; flex-direction: column; gap: 7px; max-height: 210px; overflow: auto; }
+.vsm-selected-item {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  padding: 7px 9px; border: 1px solid var(--vsm-border); border-radius: 9px;
+  font-size: .77rem; background: #fffdf5;
+}
+.vsm-selected-item b { color: #92400e; }
+.vsm-selected-item button {
+  border: 0; background: transparent; color: #94a3b8; cursor: pointer; font-size: .9rem;
+}
+.vsm-selected-item button:hover { color: #dc2626; }
+.vsm-total {
+  display: flex; justify-content: space-between; align-items: baseline;
+  padding-top: 10px; margin-top: 10px; border-top: 1px dashed var(--vsm-border);
+  font-size: .8rem; color: var(--vsm-muted);
+}
+.vsm-total b { font-size: 1.15rem; color: #b45309; }
+.vsm-rule-hint { font-size: .72rem; color: #94a3b8; line-height: 1.6; margin-top: 8px; }
+
+/* 组件内 toast */
+.vsm-toast {
+  position: fixed; left: 50%; top: 22px; transform: translateX(-50%) translateY(-8px);
+  z-index: 10060; background: rgba(15, 23, 42, .95); color: #fff;
+  padding: 9px 16px; border-radius: 9px; font-size: .8rem; opacity: 0;
+  transition: .2s ease; pointer-events: none; max-width: 80vw;
+}
+.vsm-toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+.vsm-toast.error { background: rgba(153, 27, 27, .96); }
+
+/* ---------------- 响应式 ---------------- */
+@media (max-width: 980px) {
+  .vsm-app { grid-template-columns: 1fr; }
+  .vsm-panel { flex-direction: row; flex-wrap: wrap; }
+  .vsm-card { flex: 1 1 280px; }
+  .vsm-canvas svg { min-width: 560px; }
+}
+@media (max-width: 560px) {
+  .vsm-head { flex-direction: column; align-items: flex-start; }
+  .vsm-canvas { padding: 4px; }
+  .vsm-canvas svg { min-width: 520px; }
+  .vsm-panel { flex-direction: column; }
+}

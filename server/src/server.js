@@ -27,6 +27,7 @@ const {
 } = require('./services/notify');
 const { startWorker: startRetentionWorker, stopWorker: stopRetentionWorker } = require('./services/data-retention');
 const { startCallbackWorker, stopCallbackWorker } = require('./services/callback-worker');
+const { startWorker: startWxUserSyncWorker, stopWorker: stopWxUserSyncWorker } = require('./services/wx-user-sync');
 const {
   startTimeoutWorker: startApprovalTimeoutWorker,
   stopTimeoutWorker: stopApprovalTimeoutWorker
@@ -47,6 +48,7 @@ const shutdown = async signal => {
   stopNotifyRetryWorker();
   stopCallbackWorker();
   stopApprovalTimeoutWorker();
+  stopWxUserSyncWorker();
   stopRetentionWorker();
   realtimeGateway.stop();
   const prisma = require('./utils/prisma');
@@ -90,6 +92,8 @@ const server = app.listen(PORT, HOST, async () => {
   startCallbackWorker();
   // 审批节点超时：按节点 timeout 执行提醒/自动通过/自动驳回/升级（每 60 秒）
   startApprovalTimeoutWorker();
+  // 小程序用户双端同步：恢复中断任务 + 每秒消费任务队列（失败退避重试）
+  startWxUserSyncWorker();
   // 实时同步：恢复域版本号并启动 WebSocket 网关（默认 127.0.0.1:3002/ws）
   // PM2 cluster 下仅 0 号 worker 持有 WS 端口；其余 worker 的变更通过 DB 版本号 + 客户端 1s 轮询兜底
   try {

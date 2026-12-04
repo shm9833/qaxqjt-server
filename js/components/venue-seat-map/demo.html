@@ -1,0 +1,205 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>真实场馆座位席模拟 · VenueSeatMap</title>
+  <link rel="stylesheet" href="./venue-seat-map.css" />
+  <style>
+    :root { color-scheme: light; }
+    body {
+      margin: 0;
+      background: #f1f5f9;
+      color: #0f172a;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Microsoft YaHei", sans-serif;
+    }
+    .demo-wrap { max-width: 1320px; margin: 0 auto; padding: 22px 18px 48px; }
+    .demo-head { margin-bottom: 16px; }
+    .demo-head h1 { margin: 0 0 6px; font-size: 1.25rem; color: #0f4c81; letter-spacing: .5px; }
+    .demo-head p { margin: 0; color: #64748b; font-size: .84rem; line-height: 1.7; }
+    .demo-controls {
+      display: flex; flex-wrap: wrap; gap: 14px 22px; align-items: center;
+      background: #fff; border: 1px solid #e2e8f0; border-radius: 12px;
+      padding: 12px 16px; margin: 14px 0;
+      font-size: .8rem; color: #475569;
+    }
+    .demo-controls label { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; }
+    .demo-controls input[type="number"] {
+      width: 58px; height: 30px; border: 1px solid #d1d5db; border-radius: 7px; padding: 0 8px; font-size: .8rem;
+    }
+    .demo-controls input[type="checkbox"] { width: 15px; height: 15px; accent-color: #0f4c81; }
+    .demo-controls .sep { width: 1px; height: 22px; background: #e2e8f0; }
+    .demo-result {
+      display: none; margin-top: 14px; padding: 11px 15px; border-radius: 10px;
+      background: #ecfdf5; border: 1px solid #a7f3d0; color: #065f46; font-size: .82rem;
+    }
+    .demo-result.show { display: block; }
+    .demo-foot { margin-top: 18px; color: #94a3b8; font-size: .74rem; line-height: 1.8; }
+  </style>
+</head>
+<body>
+  <div class="demo-wrap">
+    <div class="demo-head">
+      <h1>秦安县大剧院 · 主厅座位席</h1>
+      <p>
+        按真实场馆尺寸 24m × 23.5m 以 1:1 比例绘制（viewBox 单位 = 厘米）；含舞台、贵宾区、普通区、楼座、通道、台阶、排号与座号。
+        支持可选 / 已选 / 已售 / 锁定 / 不可用状态，选座规则可实时调整。
+      </p>
+    </div>
+
+    <div class="demo-controls">
+      <label>最多选 <input type="number" id="ruleMax" value="4" min="1" max="8" /> 座</label>
+      <label><input type="checkbox" id="ruleContiguous" checked /> 同排连续</label>
+      <label><input type="checkbox" id="ruleSameSection" checked /> 不可跨区</label>
+      <span class="sep"></span>
+      <label><input type="checkbox" data-area="vip" checked /> 贵宾区</label>
+      <label><input type="checkbox" data-area="a" checked /> A 区</label>
+      <label><input type="checkbox" data-area="b" checked /> B 区</label>
+      <label><input type="checkbox" data-area="c" checked /> C 区</label>
+      <label><input type="checkbox" data-area="balcony" checked /> 楼座</label>
+      <span class="sep"></span>
+      <button type="button" id="simulateSold" style="border:1px solid #d1d5db;background:#fff;border-radius:8px;padding:6px 12px;font-size:.8rem;cursor:pointer;">
+        🎲 模拟实时售出 3 座
+      </button>
+    </div>
+
+    <div id="seatMap"></div>
+    <div class="demo-result" id="result"></div>
+
+    <div class="demo-foot">
+      组件入口：<code>new VenueSeatMap(container, data, options)</code> ·
+      可由后台「场馆布局」接口输出的 <code>areas/rows</code> 转换为本组件数据结构 ·
+      当前演示数据为本地生成的场馆样例，不写入数据库。
+    </div>
+  </div>
+
+  <script src="./venue-seat-map.js"></script>
+  <script>
+    /* ===================== 场馆数据（1:1，单位 cm） ===================== */
+    const venue = {
+      meta: { name: '秦安县大剧院 · 主厅', width: 2400, depth: 2350, unit: 'cm' },
+      // 舞台收窄、加深，形成 16m × 3.4m 的镜框式台口，与 24m 宽观众厅更协调
+      stage: { x: 400, y: 60, width: 1600, height: 340, label: '舞　台' },
+      aisles: [
+        { x: 735, y: 500, width: 70, height: 690, label: '左侧通道', vertical: true },
+        { x: 1595, y: 500, width: 70, height: 690, label: '右侧通道', vertical: true },
+        { x: 140, y: 1200, width: 2120, height: 40, label: '横向通道' }
+      ],
+      steps: [
+        { x: 72, y: 430, width: 86, height: 760, label: '台阶', count: 14 },
+        { x: 2242, y: 430, width: 86, height: 760, label: '台阶', count: 14 }
+      ],
+      sections: [
+        {
+          id: 'vip', name: '贵宾区', kind: 'vip', price: 380, color: '#d97706',
+          // 弧形前区：5 排 × 16 座，向两侧逐列后弯（bow=40cm），环绕台口
+          x: 821, y: 470, rowCount: 5, seatsPerRow: 16,
+          seatW: 38, seatH: 28, seatGap: 8, rowGap: 48, bow: 40,
+          aisleAfter: [7], aisleGap: 30, numbering: 'center', rowLabelType: 'letter'
+        },
+        {
+          id: 'a', name: 'A 区', kind: 'normal', price: 280, color: '#2563eb',
+          x: 223, y: 500, rowCount: 10, seatsPerRow: 12,
+          seatW: 34, seatH: 26, seatGap: 8, rowGap: 46, bow: 0,
+          numbering: 'seq', rowLabelType: 'letter'
+        },
+        {
+          id: 'b', name: 'B 区', kind: 'normal', price: 280, color: '#2563eb',
+          x: 1681, y: 500, rowCount: 10, seatsPerRow: 12,
+          seatW: 34, seatH: 26, seatGap: 8, rowGap: 46, bow: 0,
+          numbering: 'seq', rowLabelType: 'letter'
+        },
+        {
+          id: 'c', name: 'C 区', kind: 'normal', price: 180, color: '#0f766e',
+          x: 799, y: 1295, rowCount: 10, seatsPerRow: 20,
+          seatW: 32, seatH: 24, seatGap: 7, rowGap: 42, bow: 6,
+          aisleAfter: [10], aisleGap: 30, numbering: 'center', rowLabelType: 'number'
+        },
+        {
+          id: 'balcony', name: '楼座', kind: 'balcony', price: 120, color: '#7c3aed',
+          x: 723, y: 1985, rowCount: 5, seatsPerRow: 26,
+          seatW: 30, seatH: 22, seatGap: 6, rowGap: 36, bow: 12,
+          aisleAfter: [13], aisleGap: 24, numbering: 'center', rowLabelType: 'letter'
+        }
+      ]
+    };
+
+    /* 演示用确定性状态：约 28% 已售、5% 锁定、3% 不可用 */
+    const CUSTOMERS = ['王建国', '李秀兰', '张海涛', '刘彩霞', '陈志强', '杨小梅', '赵永刚'];
+    const statusMap = {};
+    const orderMap = {};
+    let seed = 20261205;
+    const rand = () => {
+      seed = (seed * 9301 + 49297) % 233280;
+      return seed / 233280;
+    };
+    venue.sections.forEach(sec => {
+      for (let r = 0; r < sec.rowCount; r += 1) {
+        for (let c = 0; c < sec.seatsPerRow; c += 1) {
+          const id = sec.id + '-r' + r + '-c' + c;
+          const v = rand();
+          if (sec.id === 'vip' && r === 0) {
+            statusMap[id] = 'sold';
+          } else if (v < 0.28) {
+            statusMap[id] = 'sold';
+          } else if (v < 0.33) {
+            statusMap[id] = 'held';
+          } else if (v < 0.36) {
+            statusMap[id] = 'disabled';
+          }
+          if (statusMap[id] === 'sold') {
+            orderMap[id] = {
+              orderNo: 'ORD-DEMO-' + String(1000 + Math.floor(rand() * 8000)),
+              customerName: CUSTOMERS[Math.floor(rand() * CUSTOMERS.length)],
+              paidAt: '2026-12-0' + (1 + Math.floor(rand() * 5))
+            };
+          }
+        }
+      }
+    });
+    venue.statusMap = statusMap;
+    venue.orderMap = orderMap;
+
+    /* ===================== 初始化组件 ===================== */
+    const result = document.getElementById('result');
+    const map = new VenueSeatMap(document.getElementById('seatMap'), venue, {
+      rules: { maxSelect: 4, contiguous: true, sameSectionOnly: true, allowedSections: null },
+      onConfirm: (seats, total) => {
+        const text = seats.map(s => `${s.sectionName} ${s.rowLabel}排${s.no}号`).join('、');
+        result.className = 'demo-result show';
+        result.innerHTML = `✅ 已确认 ${seats.length} 个座位：${text}，合计 <b>¥${total.toLocaleString('zh-CN')}</b>（演示环境不落单）`;
+        result.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+      }
+    });
+
+    /* ===================== 规则面板 ===================== */
+    const maxInput = document.getElementById('ruleMax');
+    const contiguous = document.getElementById('ruleContiguous');
+    const sameSection = document.getElementById('ruleSameSection');
+    const areaBoxes = Array.from(document.querySelectorAll('[data-area]'));
+
+    function applyRules() {
+      const allowed = areaBoxes.filter(b => b.checked).map(b => b.dataset.area);
+      map.setRules({
+        maxSelect: Number(maxInput.value) || 4,
+        contiguous: contiguous.checked,
+        sameSectionOnly: sameSection.checked,
+        allowedSections: allowed.length === areaBoxes.length ? null : allowed
+      });
+    }
+    [maxInput, contiguous, sameSection].forEach(elx => elx.addEventListener('change', applyRules));
+    areaBoxes.forEach(b => b.addEventListener('change', applyRules));
+
+    /* 模拟实时售出：随机把 3 个可选座位置为已售 */
+    document.getElementById('simulateSold').addEventListener('click', () => {
+      const available = map.seats.filter(s => s.status === 'available');
+      const picked = [];
+      while (picked.length < 3 && available.length) {
+        picked.push(available.splice(Math.floor(Math.random() * available.length), 1)[0]);
+      }
+      picked.forEach(s => map.setSeatStatus(s.id, 'sold'));
+      map.clearSelection();
+    });
+  </script>
+</body>
+</html>
