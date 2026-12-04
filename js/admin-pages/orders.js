@@ -2945,8 +2945,11 @@ try{
     loadAppointments: async function(){
       var tbody = document.getElementById('apptsMainTbody');
       if (!tbody) return;
+      var st = this.state;
+      // 序号守卫：深链与快速切换筛选会并发多次请求，只渲染最后一次，避免旧响应覆盖新结果
+      var seq = (st.apptSeq || 0) + 1;
+      st.apptSeq = seq;
       try {
-        var st = this.state;
         var q = { page: st.apptPage || 1, pageSize: st.apptPageSize || 10 };
         if (st.apptFilter) {
           if (st.apptFilter.keyword) q.keyword = st.apptFilter.keyword;
@@ -2957,6 +2960,7 @@ try{
         }
         var self = this;
         var env = await this._envFetch((QAXQJT_PATHS.APPOINTMENTS || '/v1/appointments') + this._qs(q));
+        if (seq !== st.apptSeq) return;
         var rows = Array.isArray(env.data) ? env.data : [];
         var meta = env.meta || {};
         st.apptPage = meta.page || q.page;
@@ -2969,6 +2973,7 @@ try{
           onSize: function(n){ st.apptPageSize = n; st.apptPage = 1; self.loadAppointments(); }
         });
       } catch(e) {
+        if (seq !== st.apptSeq) return;
         console.warn('[__ordersApi.loadAppointments] 失败', e);
         tbody.innerHTML = '<tr><td colspan="10" style="text-align:center;padding:30px;color:#dc2626;">⚠️ 加载预约失败：' + this._escape(e && e.message ? e.message : e) + '</td></tr>';
       }
@@ -3310,28 +3315,36 @@ try{
     api._bindApptDelegation();
     api._bindApptFilterBar();
     api._bindCustomerDeleg();
-    api.load();
-    api.loadCustomers();
-    api.loadAppointments();
     // 消息直达：orders.html?tab=appointments&id=<预约ID>&keyword=<预约号>&highlight=1
+    // 先落过滤条件再统一首次加载，避免「默认条件请求」与「关键字请求」并发乱序覆盖
+    var _kw = '', _focusId = '';
     try {
       var _qs = new URLSearchParams(window.location.search || '');
       if (_qs.get('tab') === 'appointments') {
         var _apptBtn = document.querySelector('.tab-item[data-tab="appointments"]');
         if (_apptBtn) _apptBtn.click();
-        var _kw = _qs.get('keyword') || '';
-        var _focusId = _qs.get('id') || '';
+        _kw = _qs.get('keyword') || '';
+        _focusId = _qs.get('id') || '';
         if (_kw) {
           var _input = document.getElementById('apptFilterKeyword');
           if (_input) _input.value = _kw;
+        }
+        if (_kw || _focusId) {
           api.state.apptFilter = api.state.apptFilter || {};
           api.state.apptFilter.keyword = _kw;
+          // 深链定位按「全部状态」查：目标记录不因默认 pending 过滤而查不到
+          api.state.apptFilter.status = '';
+          var _statusSel = document.getElementById('apptFilterStatus');
+          if (_statusSel) _statusSel.value = '';
           api.state.apptPage = 1;
-          api.loadAppointments();
         }
-        if (_kw || _focusId) setTimeout(function () { api._focusAppointment(_focusId, _kw); }, 500);
       }
     } catch (_) {}
+    api.load();
+    api.loadCustomers();
+    api.loadAppointments().then(function () {
+      if (_kw || _focusId) api._focusAppointment(_focusId, _kw);
+    }).catch(function () {});
     // 三端同步保障：切回「预约管理」tab 立即刷新；停留期间每 30s 定时校验一次，
     // 与小程序 booking 实时推送、前台网页提交形成「推送 + 定时校验」双保险。
     try {
