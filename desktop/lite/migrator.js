@@ -522,6 +522,7 @@ function ensureSchema(options) {
       pruneBackups(backupDir);
       return {
         ok: true,
+        freshInstall,
         fromSchemaVersion: fromVersion,
         toSchemaVersion: toVersion,
         backupFile: null,
