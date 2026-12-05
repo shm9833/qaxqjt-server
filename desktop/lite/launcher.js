@@ -177,6 +177,15 @@ async function main() {
     console.warn('[launcher] 未找到数据库迁移器 lite/migrator.js，跳过结构检查');
   }
 
+  // 运行时版本必须与安装包一致，避免后台“系统版本”仍显示内置旧值
+  try {
+    const pkg = JSON.parse(fs.readFileSync(path.join(ctx.appRoot, 'version.json'), 'utf8'));
+    const pkgVersion = String((pkg && pkg.version) || '').trim();
+    if (/^\d+\.\d+\.\d+$/.test(pkgVersion)) process.env.APP_VERSION = `V${pkgVersion}`;
+  } catch (_) {
+    /* version.json 缺失时沿用服务端默认值 */
+  }
+
   require(path.join(ctx.appRoot, 'server', 'src', 'server.js'));
 
   const ok = await waitHealthy(ctx.port, 60000);
