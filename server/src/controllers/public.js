@@ -11,6 +11,8 @@ const { BusinessError } = require('../middleware/error-handler');
 
 // ========== 公开剧目（仅 active）==========
 const plays = async ctx => {
+  // 剧目封面需后台更新后即时生效：禁用强缓存，避免浏览器/边缘节点沿用旧列表
+  ctx.set('Cache-Control', 'no-cache, must-revalidate');
   const where = { status: 'active' };
   const genre = (ctx.query.genre || '').trim();
   if (genre) {
@@ -37,7 +39,8 @@ const plays = async ctx => {
       images: true, // 轮播图/剧照 JSON（生产库已有数据），前端解析为绝对 URL 数组
       synopsis: true,
       castSummary: true,
-      difficultyLevel: true
+      difficultyLevel: true,
+      updatedAt: true // 供前端拼接封面缓存版本参数
     }
   });
   return success(ctx, rows, { total: rows.length });

@@ -496,11 +496,140 @@
     </div>
   </footer>
 
+  <!-- 首页首次访问 · 功能简介弹窗（记录选择后不再重复弹出） -->
+  <style>
+    body.site-intro-lock { overflow: hidden; }
+    .site-intro-mask {
+      position: fixed; inset: 0; z-index: 9999;
+      display: flex; align-items: center; justify-content: center;
+      padding: 20px;
+      background: rgba(10, 30, 50, 0.55);
+      -webkit-backdrop-filter: blur(3px); backdrop-filter: blur(3px);
+      opacity: 0; transition: opacity .22s ease;
+    }
+    .site-intro-mask[hidden] { display: none; }
+    .site-intro-mask.is-open { opacity: 1; }
+    .site-intro-dialog {
+      width: min(560px, 100%);
+      background: linear-gradient(180deg, #fffdf8 0%, #fffaf0 100%);
+      border: 1px solid rgba(201, 169, 98, .45);
+      border-radius: 18px;
+      box-shadow: 0 24px 60px rgba(10, 58, 101, .28);
+      padding: 28px 26px 22px;
+      transform: translateY(14px) scale(.98);
+      opacity: 0; transition: transform .24s ease, opacity .24s ease;
+      max-height: 86vh; overflow-y: auto;
+    }
+    .site-intro-mask.is-open .site-intro-dialog { transform: none; opacity: 1; }
+    .site-intro-badge {
+      display: inline-block; padding: 4px 12px; border-radius: 999px;
+      background: rgba(201, 169, 98, .18); color: #8a6d2f;
+      font-size: .76rem; font-weight: 700; letter-spacing: .06em; margin-bottom: 12px;
+    }
+    .site-intro-dialog h3 {
+      margin: 0 0 8px; color: var(--primary-dark, #0A3A65);
+      font-size: 1.35rem; line-height: 1.4;
+    }
+    .site-intro-sub { margin: 0 0 18px; color: #64748b; font-size: .92rem; }
+    .site-intro-list { list-style: none; margin: 0 0 22px; padding: 0; display: grid; gap: 10px; }
+    .site-intro-list li {
+      position: relative; padding: 11px 14px 11px 40px;
+      background: #fff; border: 1px solid rgba(201, 169, 98, .28);
+      border-radius: 10px; color: var(--text-light, #2C3E50);
+      font-size: .92rem; line-height: 1.55;
+    }
+    .site-intro-list li::before {
+      content: "✓"; position: absolute; left: 14px; top: 11px;
+      width: 18px; height: 18px; border-radius: 50%;
+      background: linear-gradient(135deg, var(--primary, #0F4C81), var(--primary-light, #1E6FB5));
+      color: #fff; font-size: .72rem; line-height: 18px; text-align: center; font-weight: 700;
+    }
+    .site-intro-list b { color: var(--primary-dark, #0A3A65); margin-right: 6px; }
+    .site-intro-actions { display: flex; gap: 12px; justify-content: flex-end; }
+    .site-intro-btn {
+      padding: 10px 22px; border-radius: 10px; font-size: .95rem; font-weight: 600;
+      cursor: pointer; transition: transform .18s ease, box-shadow .18s ease, background .18s ease;
+    }
+    .site-intro-btn:hover { transform: translateY(-1px); }
+    .site-intro-btn-primary {
+      border: 1px solid var(--primary, #0F4C81);
+      background: linear-gradient(135deg, var(--primary, #0F4C81), var(--primary-light, #1E6FB5));
+      color: #fff; box-shadow: 0 8px 20px rgba(15, 76, 129, .22);
+    }
+    .site-intro-btn-ghost { border: 1px solid #cbd5e1; background: #fff; color: #475569; }
+    @media (max-width: 480px) {
+      .site-intro-actions { flex-direction: column-reverse; }
+      .site-intro-btn { width: 100%; }
+    }
+  </style>
+  <div class="site-intro-mask" id="siteIntroMask" hidden aria-hidden="true">
+    <div class="site-intro-dialog" role="dialog" aria-modal="true" aria-labelledby="siteIntroTitle">
+      <span class="site-intro-badge">秦腔云端预约</span>
+      <h3 id="siteIntroTitle">欢迎使用秦安县秦剧团云端预约系统</h3>
+      <p class="site-intro-sub">在线选场、预约与购票，一站式了解剧团演出服务</p>
+      <ul class="site-intro-list">
+        <li><b>剧目浏览</b>传统本戏、折子戏与演出阵容</li>
+        <li><b>在线预约</b>选择日期、场次与人数，提交后专人 30 分钟内回访</li>
+        <li><b>在线购票</b>选座支付、电子票与扫码验票</li>
+        <li><b>到馆服务</b>场馆地址导航、演出资讯与常见问题</li>
+      </ul>
+      <div class="site-intro-actions">
+        <button type="button" class="site-intro-btn site-intro-btn-primary" id="siteIntroAgree">已阅读并同意</button>
+        <button type="button" class="site-intro-btn site-intro-btn-ghost" id="siteIntroSkip">暂不查看</button>
+      </div>
+    </div>
+  </div>
+  <script>
+  (function () {
+    var KEY = 'qaxqjt_home_intro_v1';
+    function seen() { try { return !!localStorage.getItem(KEY); } catch (_) { return false; } }
+    function mark(choice) {
+      try {
+        localStorage.setItem(KEY, JSON.stringify({ choice: choice, ts: Date.now() }));
+      } catch (_) {}
+    }
+    function ready(fn) {
+      if (document.readyState !== 'loading') { fn(); }
+      else { document.addEventListener('DOMContentLoaded', fn); }
+    }
+    ready(function () {
+      if (seen()) return;
+      var mask = document.getElementById('siteIntroMask');
+      if (!mask) return;
+      var lastFocus = null;
+      function open() {
+        lastFocus = document.activeElement;
+        mask.hidden = false;
+        mask.setAttribute('aria-hidden', 'false');
+        requestAnimationFrame(function () { mask.classList.add('is-open'); });
+        document.body.classList.add('site-intro-lock');
+        var agree = document.getElementById('siteIntroAgree');
+        if (agree && agree.focus) setTimeout(function () { agree.focus(); }, 60);
+      }
+      function close(choice) {
+        mark(choice);
+        mask.classList.remove('is-open');
+        mask.setAttribute('aria-hidden', 'true');
+        document.body.classList.remove('site-intro-lock');
+        setTimeout(function () { mask.hidden = true; }, 220);
+        try { if (lastFocus && lastFocus.focus) lastFocus.focus(); } catch (_) {}
+      }
+      document.getElementById('siteIntroAgree').addEventListener('click', function () { close('agreed'); });
+      document.getElementById('siteIntroSkip').addEventListener('click', function () { close('skipped'); });
+      mask.addEventListener('click', function (e) { if (e.target === mask) close('skipped'); });
+      document.addEventListener('keydown', function (e) {
+        if (e.key === 'Escape' && !mask.hidden) close('skipped');
+      });
+      setTimeout(open, 350);
+    });
+  })();
+  </script>
+
   <script src="js/year-lite.js?v=20261126a"></script>
   <script src="js/api-config.js?v=20261126a"></script>
   <script src="js/api-request.js?v=20261126a"></script>
   <script src="js/app.js?v=20261129e"></script>
-  <script src="js/real-public.js?v=20261126a"></script>
+  <script src="js/real-public.js?v=20261205a"></script>
   <script src="js/qr-recognize.js?v=20261128a"></script>
   <script src="js/news-detail.js?v=20261126a"></script>
   <!-- 🔧 D块前台×按钮兜底：弹窗右上角×按钮无onclick时，document级委托强制关闭最近 modal -->

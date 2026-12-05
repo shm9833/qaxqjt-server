@@ -32,19 +32,45 @@
     return A.get(path, { query: query || {}, showErrorToast: false, timeoutMs: 12000 });
   }
 
-  // 剧目海报：优先用缩略图（images JSON 中 type=posterThumb 项），否则用 posterUrl，否则文生图兜底
+  // 剧目封面：posterUrl 为后台维护的权威封面（上传主海报时同步更新），
+  // 仅在缺失时回退到 images 中的封面类图片；并附加版本参数避免旧缓存。
+  function _coverTs(v) {
+    if (typeof v === 'number') return isFinite(v) && v > 0 ? v : 0;
+    if (typeof v === 'string' && v) {
+      var t = Date.parse(v);
+      if (!isNaN(t)) return t;
+      var n = Number(v);
+      if (isFinite(n) && n > 0) return n;
+    }
+    return 0;
+  }
+  function _withCoverVersion(url, ver) {
+    if (!url || !ver) return url;
+    if (!/^https?:\/\//i.test(url) && url.indexOf('/uploads/') !== 0) return url;
+    return url + (url.indexOf('?') >= 0 ? '&' : '?') + 'v=' + ver;
+  }
   function posterUrl(p) {
+    var latest = 0;
+    var fallback = null;
     if (p && p.images) {
       try {
         var arr = typeof p.images === 'string' ? JSON.parse(p.images) : p.images;
         if (Array.isArray(arr)) {
           for (var i = 0; i < arr.length; i++) {
-            if (arr[i] && arr[i].type === 'posterThumb' && arr[i].url) return arr[i].url;
+            var it = arr[i];
+            if (!it || !it.url) continue;
+            if (it.type !== 'posterThumb' && it.type !== 'poster') continue;
+            // 兼容历史字段 at（ISO 字符串）与新字段 uploadedAt（毫秒）
+            var ts = _coverTs(it.uploadedAt || it.at);
+            if (!fallback || ts >= latest) { fallback = it; latest = ts; }
           }
         }
       } catch (_) {}
     }
-    if (p && p.posterUrl) return p.posterUrl;
+    var playTs = _coverTs(p && p.updatedAt);
+    // posterUrl 是后台「主海报」的唯一权威来源：有值即优先，确保更新后立即生效
+    if (p && p.posterUrl) return _withCoverVersion(p.posterUrl, playTs || latest);
+    if (fallback) return _withCoverVersion(fallback.url, latest);
     return posterFallback(p);
   }
 
