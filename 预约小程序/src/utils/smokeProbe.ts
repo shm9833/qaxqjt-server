@@ -25,6 +25,10 @@ function readArm(): ProbeArm | null {
   }
 }
 
+/** 选择器支持 `a|b` 语法：同组内任一元素存在即视为满足 */
+const hasAny = (group: string, counts: Record<string, number>) =>
+  group.split('|').some((sel) => (counts[sel] || 0) > 0)
+
 function finishProbe(arm: ProbeArm, counts: Record<string, number>) {
   const result: ProbeResult = {
     runId: arm.runId,
@@ -33,7 +37,7 @@ function finishProbe(arm: ProbeArm, counts: Record<string, number>) {
     elapsedMs: Date.now() - arm.at,
     settleMs: arm.delayMs,
     counts,
-    ok: arm.selectors.every((sel) => (counts[sel] || 0) > 0)
+    ok: arm.selectors.every((group) => hasAny(group, counts))
   }
   try {
     Taro.setStorageSync(SMOKE_RESULT_PREFIX + arm.runId, result)
@@ -62,22 +66,38 @@ export function runPageProbe(route: string, selectors: string[]) {
   if (Date.now() - arm.at > PROBE_TIMEOUT_MS * 2) return
 
   const delay = arm.delayMs || PROBE_DELAY_MS
-  setTimeout(() => {
+  const started = Date.now()
+  const flat: string[] = []
+  selectors.forEach((group) => {
+    group.split('|').forEach((sel) => {
+      if (!flat.includes(sel)) flat.push(sel)
+    })
+  })
+  const poll = () => {
     try {
       const query = Taro.createSelectorQuery()
-      selectors.forEach((sel) => query.selectAll(sel).boundingClientRect())
+      flat.forEach((sel) => query.selectAll(sel).boundingClientRect())
       query.exec((res) => {
         const counts: Record<string, number> = {}
-        selectors.forEach((sel, index) => {
+        flat.forEach((sel, index) => {
           const rects = res && res[index]
           counts[sel] = Array.isArray(rects) ? rects.length : 0
         })
-        finishProbe(arm, counts)
+        const satisfied = arm.selectors.every((group) =>
+          group.split('|').some((sel) => (counts[sel] || 0) > 0)
+        )
+        // 数据渲染可能晚于固定延迟：未满足时轮询，直到超时前回传
+        if (satisfied || Date.now() - started >= PROBE_TIMEOUT_MS - 1200) {
+          finishProbe(arm, counts)
+        } else {
+          setTimeout(poll, 250)
+        }
       })
     } catch {
       finishProbe(arm, {})
     }
-  }, delay)
+  }
+  setTimeout(poll, delay)
 }
 
 /** 页面接入探针的 hook（需在组件顶层调用） */

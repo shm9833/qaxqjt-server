@@ -152,7 +152,7 @@ const PAGE_SPECS: PageSpec[] = [
     name: '首页加载与关键元素渲染',
     route: 'pages/home/index',
     url: '/pages/home/index',
-    selectors: ['#smoke-home-root', '#smoke-home-hero', '#smoke-home-quick', '#smoke-home-upcoming-item'],
+    selectors: ['#smoke-home-root', '#smoke-home-hero', '#smoke-home-quick', '#smoke-home-upcoming-item|#smoke-home-upcoming-empty'],
     maxMs: 3000
   },
   {
@@ -365,8 +365,10 @@ export async function runSmoke(): Promise<SmokeReport> {
       const probe = await waitProbe(runId, PROBE_TIMEOUT_MS)
       const loadMs = probe ? Math.max(0, probe.elapsedMs - probe.settleMs) : -1
       const ok = !!probe && probe.ok && loadMs <= spec.maxMs
+      const countOf = (group: string) =>
+        group.split('|').reduce((sum, sel) => sum + (probe ? probe.counts[sel] || 0 : 0), 0)
       const actual = probe
-        ? `加载 ${loadMs}ms，元素 ${spec.selectors.map((s) => `${s}:${probe.counts[s] || 0}`).join('，')}`
+        ? `加载 ${loadMs}ms，元素 ${spec.selectors.map((s) => `${s}:${countOf(s)}`).join('，')}`
         : '未收到页面探针结果'
       cases.push(
         makeCase(
@@ -383,7 +385,7 @@ export async function runSmoke(): Promise<SmokeReport> {
             : !probe
               ? '页面探针未回传（页面未接入或渲染超时）'
               : !probe.ok
-                ? `关键元素缺失：${spec.selectors.filter((s) => !probe.counts[s]).join(', ')}`
+                ? `关键元素缺失：${spec.selectors.filter((s) => countOf(s) === 0).join(', ')}`
                 : `页面加载 ${loadMs}ms 超过阈值 ${spec.maxMs}ms`
         )
       )

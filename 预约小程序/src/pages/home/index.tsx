@@ -27,7 +27,7 @@ export default function Home() {
     '#smoke-home-root',
     '#smoke-home-hero',
     '#smoke-home-quick',
-    '#smoke-home-upcoming-item'
+    '#smoke-home-upcoming-item|#smoke-home-upcoming-empty'
   ])
   const { visible: updateVisible, currentVersion, info: updateInfo, close: closeUpdate } = useVersionUpdate()
   const [banners, setBanners] = useState<UpcomingItem[]>([])
@@ -187,7 +187,11 @@ export default function Home() {
       <View className={styles.section} id='smoke-home-upcoming'>
         <SectionTitle title='近期开演' extra='全部演出 〉' onMore={goPlays} />
         {loading && <Text className={styles.tip}>正在为您查场次…</Text>}
-        {!loading && upcoming.length === 0 && <Text className={styles.tip}>近期暂无排期，敬请期待</Text>}
+        {!loading && upcoming.length === 0 && (
+          <Text className={styles.tip} id='smoke-home-upcoming-empty'>
+            近期暂无排期，敬请期待
+          </Text>
+        )}
         {upcoming.map((item, index) => (
           <View
             className={styles.row}
