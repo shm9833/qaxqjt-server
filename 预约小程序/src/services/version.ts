@@ -41,16 +41,25 @@ export const SKIP_VERSION_KEY = 'update_skip_version'
 /** 自动检测开关：'0' 表示用户已关闭 */
 export const AUTO_CHECK_KEY = 'update_auto_check'
 
+type JsonRecord = Record<string, unknown>
+
+/** 仅接受普通对象，其余类型（null/数组/基础类型）一律视为无效 */
+function asRecord(value: unknown): JsonRecord | null {
+  return value && typeof value === 'object' && !Array.isArray(value) ? (value as JsonRecord) : null
+}
+
 /** 解析响应：兼容 {data:{...}} 包装与直接返回的单条版本对象 */
-function pickEntry(raw: any, platform: VersionPlatform): any {
-  if (!raw || typeof raw !== 'object') return null
-  const source = raw.data && typeof raw.data === 'object' ? raw.data : raw
-  if (source[platform]) return source[platform]
+function pickEntry(raw: unknown, platform: VersionPlatform): JsonRecord | null {
+  const root = asRecord(raw)
+  if (!root) return null
+  const source = asRecord(root.data) || root
+  const nested = asRecord(source[platform])
+  if (nested) return nested
   if (typeof source.latestVersion === 'string') return source
   return null
 }
 
-function normalizeInfo(raw: any, platform: VersionPlatform): VersionInfo | null {
+function normalizeInfo(raw: unknown, platform: VersionPlatform): VersionInfo | null {
   const entry = pickEntry(raw, platform)
   if (!entry || typeof entry.latestVersion !== 'string' || !entry.latestVersion) return null
   return {
@@ -61,7 +70,7 @@ function normalizeInfo(raw: any, platform: VersionPlatform): VersionInfo | null 
     important: entry.important === true,
     releasedAt: typeof entry.releasedAt === 'string' ? entry.releasedAt : '',
     changelog: Array.isArray(entry.changelog)
-      ? entry.changelog.filter((line: unknown) => typeof line === 'string' && line)
+      ? entry.changelog.filter((line): line is string => typeof line === 'string' && line !== '')
       : [],
     downloadUrl: typeof entry.downloadUrl === 'string' ? entry.downloadUrl : '',
     sha256: typeof entry.sha256 === 'string' ? entry.sha256 : '',
