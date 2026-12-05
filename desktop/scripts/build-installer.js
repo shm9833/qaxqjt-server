@@ -330,6 +330,30 @@ function stage(schemaManifest) {
     'utf8'
   );
 
+  // 本地服务端版本配置必须与安装包一致，避免“装的是新版、后台仍显示旧版”
+  const localVersionsFile = path.join(payload, 'server', 'config', 'app-versions.json');
+  if (!fs.existsSync(localVersionsFile)) fail('安装包缺少 server/config/app-versions.json');
+  const localVersions = JSON.parse(fs.readFileSync(localVersionsFile, 'utf8'));
+  const releasedAt = new Date().toISOString();
+  for (const platform of ['desktop', 'admin']) {
+    const entry = localVersions && localVersions[platform];
+    if (!entry) fail(`server/config/app-versions.json 缺少 ${platform} 配置`);
+    entry.latestVersion = VERSION;
+    entry.releasedAt = releasedAt;
+    if (platform === 'desktop') {
+      entry.downloadUrl = `https://api.qaxqjt.cn/downloads/qaxqjt-setup-${VERSION}.exe`;
+      entry.size = 0;
+      entry.sha256 = '';
+    }
+  }
+  fs.writeFileSync(localVersionsFile, JSON.stringify(localVersions, null, 2) + '\n', 'utf8');
+  const stamped = JSON.parse(fs.readFileSync(localVersionsFile, 'utf8'));
+  for (const platform of ['desktop', 'admin']) {
+    if (!stamped[platform] || stamped[platform].latestVersion !== VERSION) {
+      fail(`安装包内版本配置标记失败：${platform}.latestVersion=${stamped[platform] && stamped[platform].latestVersion}，期望 ${VERSION}`);
+    }
+  }
+
   return { stageDir, payload };
 }
 
