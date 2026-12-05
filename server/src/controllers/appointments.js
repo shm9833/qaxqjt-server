@@ -318,29 +318,9 @@ const _createOnce = async (ctx, b, isPublic, idemKey) => {
     throw new BusinessError('VALIDATION_ERROR', `packageType 仅允许：${VALID_PKGS.join('/')}`);
   }
 
-  // 3. 客户：phone 复用老客户 or 新建
+  // 3. 客户：phone 复用老客户；新客户在下方事务内建档，
+  //    避免占名额/落单失败时残留孤儿客户（无效客户数据）
   let customer = await prisma.customersV1.findFirst({ where: { phone: b.phone } });
-  if (!customer) {
-    customer = await prisma.customersV1.create({
-      data: {
-        id: idByCtx('customer', 12, nanoid),
-        customerType: b.customerType || (b.organization ? 'organization' : 'personal'),
-        customerName: b.customerName,
-        organization: b.organization || null,
-        contactPerson: b.contactPerson || b.customerName,
-        phone: b.phone,
-        backupPhone: b.backupPhone || null,
-        email: b.email || null,
-        region: b.region || null,
-        address: b.address || null,
-        sourceChannel: b.sourceChannel || (isPublic ? 'website' : 'manual'),
-        firstContactDate: new Date(),
-        createdBy: ctx.state.user?.sub || 'public_booking',
-        status: 'active',
-        ts: BigInt(nowMs())
-      }
-    });
-  }
 
   // 4.1 公开预约防重复：同手机号 + 同场次已有待确认/已确认预约时直接拒绝
   //     小程序本地去重只覆盖同一台设备，清缓存 / 换设备后仍会重复占名额
@@ -367,6 +347,27 @@ const _createOnce = async (ctx, b, isPublic, idemKey) => {
   const createdAt = new Date();
   const callbackDueAt = new Date(createdAt.getTime() + SUBMIT_NOTICE.callbackMinutes * 60 * 1000);
   const appointment = await prisma.$transaction(async tx => {
+    if (!customer) {
+      customer = await tx.customersV1.create({
+        data: {
+          id: idByCtx('customer', 12, nanoid),
+          customerType: b.customerType || (b.organization ? 'organization' : 'personal'),
+          customerName: b.customerName,
+          organization: b.organization || null,
+          contactPerson: b.contactPerson || b.customerName,
+          phone: b.phone,
+          backupPhone: b.backupPhone || null,
+          email: b.email || null,
+          region: b.region || null,
+          address: b.address || null,
+          sourceChannel: b.sourceChannel || (isPublic ? 'website' : 'manual'),
+          firstContactDate: new Date(),
+          createdBy: ctx.state.user?.sub || 'public_booking',
+          status: 'active',
+          ts: BigInt(nowMs())
+        }
+      });
+    }
     if (scheduleId) {
       await _reserveTickets(tx, scheduleId, ticketCount);
     }
