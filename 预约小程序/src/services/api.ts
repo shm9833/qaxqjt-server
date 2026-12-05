@@ -208,10 +208,21 @@ export function invalidateCatalog(): void {
 async function fetchCatalog(): Promise<Play[]> {
   const now = Date.now()
   if (catalogCache && now - catalogCache.at < CATALOG_TTL) return catalogCache.list
-  const [playRows, scheduleRows] = await Promise.all([
-    request<ApiPlay[]>('/plays/public', { query: { pageSize: 200 } }),
+  // 剧目是必需数据；排期失败时降级为空场次，避免整页“加载失败”
+  const [playResult, scheduleResult] = await Promise.all([
+    request<ApiPlay[]>('/plays/public', { query: { pageSize: 200 } })
+      .then((rows) => ({ ok: true as const, rows }))
+      .catch((err: Error) => ({ ok: false as const, err })),
     request<ApiSchedule[]>('/schedules/public')
+      .then((rows) => ({ ok: true as const, rows }))
+      .catch((err: Error) => ({ ok: false as const, err }))
   ])
+  if (!playResult.ok) throw playResult.err
+  const playRows = playResult.rows
+  const scheduleRows = scheduleResult.ok ? scheduleResult.rows : []
+  if (!scheduleResult.ok) {
+    console.warn('[api] 排期接口不可用，先展示剧目列表：', scheduleResult.err.message)
+  }
   const byPlayId = new Map<string, Session[]>()
   const byPlayTitle = new Map<string, Session[]>()
   scheduleRows.forEach((row) => {
@@ -230,7 +241,8 @@ async function fetchCatalog(): Promise<Play[]> {
   const list = playRows.map((row) =>
     toPlay(row, byPlayId.get(row.id) || byPlayTitle.get(row.title) || [])
   )
-  catalogCache = { at: now, list }
+  // 排期缺失时不写缓存，下次进入页面会重新尝试补齐场次
+  if (scheduleResult.ok) catalogCache = { at: now, list }
   return list
 }
 

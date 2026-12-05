@@ -59,19 +59,27 @@ export async function request<T>(path: string, options: RequestOptions = {}): Pr
   if (token) header.Authorization = `Bearer ${token}`
   let body: ApiEnvelope<T> | undefined
   let statusCode = 0
-  try {
-    const res = await Taro.request({
-      url,
-      method,
-      data,
-      timeout: REQUEST_TIMEOUT,
-      header,
-      dataType: 'json'
-    })
-    body = res.data as ApiEnvelope<T> | undefined
-    statusCode = res.statusCode
-  } catch {
-    throw new ApiError('网络连接失败，请检查网络后重试', 'NETWORK_ERROR')
+  // GET 为幂等请求，弱网瞬时失败时自动重试一次；写操作不重试，避免重复提交
+  const maxAttempts = method === 'GET' ? 2 : 1
+  for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
+    try {
+      const res = await Taro.request({
+        url,
+        method,
+        data,
+        timeout: REQUEST_TIMEOUT,
+        header,
+        dataType: 'json'
+      })
+      body = res.data as ApiEnvelope<T> | undefined
+      statusCode = res.statusCode
+      break
+    } catch {
+      if (attempt >= maxAttempts) {
+        throw new ApiError('网络连接失败，请检查网络后重试', 'NETWORK_ERROR')
+      }
+      await new Promise((resolve) => setTimeout(resolve, 300))
+    }
   }
   if (statusCode === 401) {
     // token 过期/失效：清理本地会话，交由页面重新登录
