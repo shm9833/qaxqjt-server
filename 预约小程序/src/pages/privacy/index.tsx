@@ -127,23 +127,35 @@ export default function Privacy() {
         <View className={styles.item}>
           <Text className={styles.itemName}>删除范围</Text>
           <Text className={styles.itemPurpose}>
-            预约记录、手机号、微信标识、姓名与证件信息、票券归属及登录状态。
+            预约记录、手机号、微信标识、姓名与证件信息、票券归属、评价内容及登录状态。
           </Text>
         </View>
         <View className={styles.item}>
           <Text className={styles.itemName}>申请方式</Text>
           <Text className={styles.itemPurpose}>
-            拨打 {PHONE} 联系客服，或在小程序「我的 → 隐私与授权」撤回授权后，通过客服提交删除申请（需用预约手机号核验身份）。
+            方式一：拨打客服电话 {PHONE}（工作日 9:00-18:00）提出删除申请；方式二：在小程序「我的 → 隐私与授权」撤回授权后，通过客服提交删除申请。
+          </Text>
+        </View>
+        <View className={styles.item}>
+          <Text className={styles.itemName}>身份核验</Text>
+          <Text className={styles.itemPurpose}>
+            为保护数据安全，我们需核验预约手机号及预约编号（或短信验证码），核验通过后方可删除，防止他人冒名操作。
           </Text>
         </View>
         <View className={styles.item}>
           <Text className={styles.itemName}>处理时限</Text>
           <Text className={styles.itemPurpose}>
-            核验身份后 15 个工作日内完成删除，并通过电话或短信告知处理结果。
+            核验通过后 15 个工作日内完成删除；情况复杂需延长的，最长不超过 30 个工作日，并会提前告知您。
+          </Text>
+        </View>
+        <View className={styles.item}>
+          <Text className={styles.itemName}>处理结果</Text>
+          <Text className={styles.itemPurpose}>
+            删除完成后通过电话或短信告知。删除后不可恢复，相关订单、票券、评价将一并删除；如有未完成的演出预约，需先处理完毕。
           </Text>
         </View>
         <Text className={styles.note}>
-          删除后不可恢复；法律法规要求留存的交易与财务记录，将在法定期限内仅作必要留存，期满后删除或匿名化处理。
+          法律法规要求留存的交易、财务及发票记录，将在法定期限内仅作必要留存，期满后删除或匿名化处理。如对处理结果有异议，可再次致电客服或向监管部门投诉。
         </Text>
       </Card>
 
@@ -164,7 +176,7 @@ export default function Privacy() {
         返回
       </Button>
 
-      <Text className={styles.footer}>隐私政策版本 v1.1 · 更新日期 2026-12-05</Text>
+      <Text className={styles.footer}>隐私政策版本 v1.2 · 更新日期 2026-12-05</Text>
     </PageShell>
   )
 }
