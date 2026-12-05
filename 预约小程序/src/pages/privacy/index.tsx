@@ -123,6 +123,30 @@ export default function Privacy() {
         </View>
       </Card>
 
+      <Card title='数据删除'>
+        <View className={styles.item}>
+          <Text className={styles.itemName}>删除范围</Text>
+          <Text className={styles.itemPurpose}>
+            预约记录、手机号、微信标识、姓名与证件信息、票券归属及登录状态。
+          </Text>
+        </View>
+        <View className={styles.item}>
+          <Text className={styles.itemName}>申请方式</Text>
+          <Text className={styles.itemPurpose}>
+            拨打 {PHONE} 联系客服，或在小程序「我的 → 隐私与授权」撤回授权后，通过客服提交删除申请（需用预约手机号核验身份）。
+          </Text>
+        </View>
+        <View className={styles.item}>
+          <Text className={styles.itemName}>处理时限</Text>
+          <Text className={styles.itemPurpose}>
+            核验身份后 15 个工作日内完成删除，并通过电话或短信告知处理结果。
+          </Text>
+        </View>
+        <Text className={styles.note}>
+          删除后不可恢复；法律法规要求留存的交易与财务记录，将在法定期限内仅作必要留存，期满后删除或匿名化处理。
+        </Text>
+      </Card>
+
       <Card title='联系我们'>
         <View className={styles.rightRow}>
           <Text className={styles.rightLabel}>预约咨询电话</Text>
@@ -140,7 +164,7 @@ export default function Privacy() {
         返回
       </Button>
 
-      <Text className={styles.footer}>隐私政策版本 v1.0 · 更新日期 2026-11-21</Text>
+      <Text className={styles.footer}>隐私政策版本 v1.1 · 更新日期 2026-12-05</Text>
     </PageShell>
   )
 }
