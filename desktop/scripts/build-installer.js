@@ -126,6 +126,11 @@ Section "MainSection" SEC_MAIN
   WriteRegDWORD HKCU "\${UNINST_KEY}" "NoModify" 1
   WriteRegDWORD HKCU "\${UNINST_KEY}" "NoRepair" 1
   WriteRegDWORD HKCU "\${UNINST_KEY}" "EstimatedSize" 210000
+
+  ; 覆盖安装完成后自动启动，避免升级后服务处于停止状态
+  Sleep 500
+  IfFileExists "$INSTDIR\\lite\\start.vbs" 0 +2
+    Exec '"$SYSDIR\\wscript.exe" "$INSTDIR\\lite\\start.vbs"'
 SectionEnd
 
 Section "防火墙例外（推荐）" SEC_FW
