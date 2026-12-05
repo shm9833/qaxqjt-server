@@ -534,7 +534,14 @@ async function tick() {
       await processTask(task.id);
     }
   } catch (err) {
-    logger.warn({ err: err.message }, '[wx-user-sync] 队列轮询失败');
+    const msg = String((err && err.message) || '');
+    // 旧版桌面库缺少该表时停止轮询，避免每秒刷屏；升级数据库结构后重启即可恢复
+    if ((err && err.code === 'P2021') || /does not exist/i.test(msg)) {
+      logger.warn({ err: msg }, '[wx-user-sync] 数据表缺失，已停止队列轮询');
+      stopWorker();
+      return;
+    }
+    logger.warn({ err: msg }, '[wx-user-sync] 队列轮询失败');
   } finally {
     running = false;
   }

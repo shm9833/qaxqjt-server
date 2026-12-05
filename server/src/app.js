@@ -22,6 +22,7 @@ const { errorHandler } = require('./middleware/error-handler');
 const { requestLog } = require('./middleware/request-log');
 const { jwtAuth, requireAuth, corsOrigin } = require('./middleware/auth');
 const serveUploads = require('./middleware/serve-uploads');
+const serveDownloads = require('./middleware/serve-downloads');
 const v1Router = require('./routes/v1');
 
 const app = new Koa();
@@ -83,6 +84,9 @@ if (!isDev) {
 }
 
 // 8. JWT 解析：passthrough + requireAuth 两阶段
+// 8.4 桌面版安装包下载（公开只读，必须在鉴权前）
+app.use(serveDownloads({ prefix: '/downloads' }));
+
 app.use(jwtAuth());
 app.use(requireAuth({ allowAnonymous: true }));
 
