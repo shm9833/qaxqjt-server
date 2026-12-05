@@ -323,6 +323,19 @@ function stage(schemaManifest) {
   }
 
   fs.writeFileSync(path.join(payload, 'web', 'activation-readme.txt'), readme(), 'utf8');
+
+  // 包内静态下载页版本号必须与构建版本一致，避免页面滞后显示旧版本
+  const downloadPageFile = path.join(payload, 'web', 'download.html');
+  if (fs.existsSync(downloadPageFile)) {
+    let html = fs.readFileSync(downloadPageFile, 'utf8');
+    html = html.replace(/(<span>当前版本<\/span><strong>)v\d+\.\d+\.\d+(<\/strong>)/, `$1v${VERSION}$2`);
+    html = html.replace(/qaxqjt-setup-\d+\.\d+\.\d+\.exe/g, `qaxqjt-setup-${VERSION}.exe`);
+    fs.writeFileSync(downloadPageFile, html, 'utf8');
+    if (!new RegExp(`<span>当前版本</span><strong>v${VERSION}</strong>`).test(html)) {
+      fail(`包内下载页版本标记失败：期望 v${VERSION}`);
+    }
+  }
+
   // 安装版本标识：供桌面端联网更新检查读取本地版本；schemaVersion 供支持排查
   fs.writeFileSync(
     path.join(payload, 'version.json'),
