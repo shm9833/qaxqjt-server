@@ -45,14 +45,14 @@
       var saved = global.localStorage && global.localStorage.getItem('qaxqjt_api_base_url');
       if (saved) return String(saved).replace(/\/+$/, '');
     } catch (_) {}
-    return (global.location && global.location.origin) || '';
+    return '';
   }
 
   function endpoint() {
     if (typeof CFG.resolveUrl === 'function') {
       try { return CFG.resolveUrl('/v1/realtime/version'); } catch (_) {}
     }
-    return apiBase() + '/v1/realtime/version';
+    return apiBase() ? apiBase() + '/v1/realtime/version' : '/api/v1/realtime/version';
   }
 
   function wsUrl() {

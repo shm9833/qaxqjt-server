@@ -72,7 +72,7 @@
         var cfg = global.QAXQJT_API_CONFIG;
         var endpoint = (cfg && typeof cfg.resolveUrl === 'function')
             ? cfg.resolveUrl('/v1/analytics/events')
-            : ((cfg && cfg.BASE || '') + '/v1/analytics/events');
+            : (cfg && cfg.BASE ? cfg.BASE + '/v1/analytics/events' : '/api/v1/analytics/events');
 
         var payload = {
             events: queue,

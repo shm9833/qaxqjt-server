@@ -16,8 +16,14 @@
       var s = global.localStorage && global.localStorage.getItem('qaxqjt_api_base_url');
       if (s) return String(s).replace(/\/+$/, '');
     } catch (_) {}
-    // 同源相对：生产 HTTP / EdgeOne HTTPS / 本地预览均自动适配，避免硬编码协议导致 ERR_CONNECTION_REFUSED
-    return (global.location && global.location.origin) ? global.location.origin : '';
+    // 未配置显式 API 域名时返回空串，由 fetchMap 统一补 /api 同源反代前缀
+    return '';
+  }
+
+  var MAP_VERSION = 0;
+  function versionUrl(u, ver) {
+    if (!u || !ver || /^data:/i.test(u)) return u;
+    return u + (u.indexOf('?') >= 0 ? '&' : '?') + 'v=' + encodeURIComponent(ver);
   }
 
   function fetchMap() {
@@ -31,6 +37,7 @@
       if (!r.ok) throw new Error('http-' + r.status);
       return r.json();
     }).then(function (j) {
+      MAP_VERSION = Number((j && j.data && j.data.updatedAt) || (j && j.updatedAt) || 0) || 0;
       return (j && j.data && j.data.map) || (j && j.map) || {};
     }).catch(function () { return {}; });
   }
@@ -43,7 +50,7 @@
     var imgs = document.querySelectorAll('img[data-asset-key]');
     for (var i = 0; i < imgs.length; i++) {
       var u = map[imgs[i].getAttribute('data-asset-key')];
-      if (u) imgs[i].src = u;
+      if (u) imgs[i].src = versionUrl(u, MAP_VERSION);
     }
     // 2) [data-asset-key-bg] 背景图（保留原有渐变层，仅替换 url(...) 部分）
     var bgs = document.querySelectorAll('[data-asset-key-bg]');
@@ -52,7 +59,7 @@
       var u2 = map[el.getAttribute('data-asset-key-bg')];
       if (!u2) continue;
       var cur = (el.style && el.style.backgroundImage) || '';
-      var nu = 'url(' + quoteUrl(u2) + ')';
+      var nu = 'url(' + quoteUrl(versionUrl(u2, MAP_VERSION)) + ')';
       if (/url\((['"]?)[\s\S]*?\1\)/.test(cur)) {
         el.style.backgroundImage = cur.replace(/url\((['"]?)[\s\S]*?\1\)/, nu);
       } else {
@@ -63,7 +70,7 @@
     var fv = map['site.global.favicon'];
     if (fv) {
       var link = document.querySelector('link[rel="icon"]');
-      if (link) link.href = fv;
+      if (link) link.href = versionUrl(fv, MAP_VERSION);
     }
     // 4) [data-asset-text] 纯文本位（如客服微信号/公众号名，site.text.*）
     var txts = document.querySelectorAll('[data-asset-text]');
