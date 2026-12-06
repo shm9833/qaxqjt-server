@@ -61,7 +61,12 @@
     }
     var base = apiBase();
     if (/^https?:\/\//i.test(base)) {
-      return base.replace(/^http/i, 'ws').replace(/\/+$/, '') + '/ws';
+      var bh = base.replace(/^https?:\/\//i, '').split('/')[0].split(':')[0];
+      // www 静态站不承载 WS，必须回到 API 域名，避免反复握手失败
+      if (!/(^|\.)qaxqjt\.(cn|com)$/i.test(bh) && !/edgeone|pages/i.test(bh)) {
+        return base.replace(/^http/i, 'ws').replace(/\/+$/, '') + '/ws';
+      }
+      return 'wss://api.qaxqjt.cn/ws';
     }
     var host = (global.location && global.location.hostname) || '';
     // 静态站（EdgeOne Pages）不承载 WS，统一回到 API 域名

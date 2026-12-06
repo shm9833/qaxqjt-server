@@ -68,9 +68,11 @@
         var queue = getQueue();
         if (queue.length === 0) return;
 
-        // 检查是否有后端 API 可用
-        var apiBase = global.QAXQJT_API_CONFIG && global.QAXQJT_API_CONFIG.BASE || '';
-        var endpoint = apiBase + '/v1/analytics/events';
+        // 检查是否有后端 API 可用（EdgeOne 静态站需走 /api 反代）
+        var cfg = global.QAXQJT_API_CONFIG;
+        var endpoint = (cfg && typeof cfg.resolveUrl === 'function')
+            ? cfg.resolveUrl('/v1/analytics/events')
+            : ((cfg && cfg.BASE || '') + '/v1/analytics/events');
 
         var payload = {
             events: queue,

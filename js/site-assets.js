@@ -21,7 +21,12 @@
   }
 
   function fetchMap() {
-    var url = apiBase() + '/v1/site-assets/public?t=' + Date.now();
+    // EdgeOne 静态站只反代 /api，直接拼 /v1 会 404；统一交给 API 解析器处理
+    var cfg = global.QAXQJT_API_CONFIG;
+    var base = (cfg && typeof cfg.resolveUrl === 'function')
+      ? cfg.resolveUrl('/v1/site-assets/public')
+      : (apiBase() ? apiBase() + '/v1/site-assets/public' : '/api/v1/site-assets/public');
+    var url = base + '?t=' + Date.now();
     return fetch(url, { credentials: 'omit', cache: 'no-store' }).then(function (r) {
       if (!r.ok) throw new Error('http-' + r.status);
       return r.json();
