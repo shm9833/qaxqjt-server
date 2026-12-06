@@ -19,6 +19,34 @@ const { hashPassword, verifyPassword } = require('../utils/crypto');
 const { BusinessError } = require('../middleware/error-handler');
 const { audit } = require('../services/audit-service');
 
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
+
+function normalizeEmail(v) {
+  return String(v || '')
+    .trim()
+    .toLowerCase();
+}
+
+/** 邮箱必填 + 格式校验（新增/编辑统一口径） */
+function requireEmail(v) {
+  const email = normalizeEmail(v);
+  if (!email) throw new BusinessError('VALIDATION_ERROR', '邮箱为必填项');
+  if (email.length > 120 || !EMAIL_RE.test(email)) {
+    throw new BusinessError('VALIDATION_ERROR', '邮箱格式不正确');
+  }
+  return email;
+}
+
+/** 邮箱唯一性：排除已删除账号与自身，比较时忽略大小写 */
+async function assertEmailAvailable(email, excludeId) {
+  const rows = await prisma.accountsV2.findMany({
+    where: { status: { not: 'deleted' }, email: { not: null } },
+    select: { id: true, email: true }
+  });
+  const dup = rows.find(r => r.id !== excludeId && normalizeEmail(r.email) === email);
+  if (dup) throw new BusinessError('VALIDATION_ERROR', '该邮箱已被其他账号使用');
+}
+
 const list = async ctx => {
   const { page, pageSize, skip, take } = parsePage(ctx.query);
   const kw = (ctx.query.keyword || '').trim();
@@ -93,6 +121,8 @@ const create = async ctx => {
   if (!b.password || String(b.password).length < 8) {
     throw new BusinessError('VALIDATION_ERROR', '密码至少 8 位');
   }
+  const email = requireEmail(b.email);
+  await assertEmailAvailable(email);
   const data = {
     id: b.id || idByCtx('account', 12, nanoid),
     username: b.username,
@@ -100,7 +130,7 @@ const create = async ctx => {
     realName: b.realName,
     role: b.role || 'staff',
     phone: b.phone || null,
-    email: b.email || null,
+    email,
     avatarUrl: b.avatarUrl || null,
     forcePwdChange: b.forcePwdChange !== false,
     status: b.status || 'active',
@@ -142,11 +172,16 @@ const detail = async ctx => {
 const update = async ctx => {
   const b = ctx.request.body;
   const patch = {};
-  ['realName', 'role', 'phone', 'email', 'avatarUrl', 'status', 'forcePwdChange'].forEach(k => {
+  ['realName', 'role', 'phone', 'avatarUrl', 'status', 'forcePwdChange'].forEach(k => {
     if (b[k] !== undefined) {
       patch[k] = b[k];
     }
   });
+  if (b.email !== undefined) {
+    const email = requireEmail(b.email);
+    await assertEmailAvailable(email, ctx.params.id);
+    patch.email = email;
+  }
   if (b.password) {
     if (String(b.password).length < 8) {
       throw new BusinessError('VALIDATION_ERROR', '密码至少 8 位');

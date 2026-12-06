@@ -72,6 +72,7 @@ v1.get('/auth/me', authCtrl.me);
 
 // ========== 找回密码（邮箱验证码，无鉴权）==========
 v1.post('/admin/forgot/send-email', forgotCtrl.sendEmail);
+v1.post('/admin/forgot/username', forgotCtrl.sendUsername);
 v1.post('/admin/forgot/reset', forgotCtrl.reset);
 
 // ========== 后台消息提醒（运营信箱；头部角标 + 消息面板）==========

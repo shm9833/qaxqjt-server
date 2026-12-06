@@ -32,6 +32,8 @@ const MAX_ATTEMPTS = 5;
 const codes = new Map();
 /** email -> lastSentAt */
 const lastByEmail = new Map();
+/** email -> lastUsernameSentAt */
+const lastUsernameByEmail = new Map();
 /** ip -> { day, count } */
 const ipDaily = new Map();
 
@@ -40,6 +42,7 @@ setInterval(
     const now = Date.now();
     for (const [k, v] of codes) if (v.expiresAt + 60 * 1000 < now) codes.delete(k);
     for (const [k, ts] of lastByEmail) if (ts + 10 * 60 * 1000 < now) lastByEmail.delete(k);
+    for (const [k, ts] of lastUsernameByEmail) if (ts + 10 * 60 * 1000 < now) lastUsernameByEmail.delete(k);
   },
   10 * 60 * 1000
 ).unref();
@@ -80,12 +83,33 @@ function hitIp(ip) {
   rec.count += 1;
   return true;
 }
-async function findAccountByEmail(email) {
+async function findAccountsByEmail(email) {
   const rows = await prisma.accountsV2.findMany({
     where: { status: 'active', email: { not: null } },
     select: { id: true, username: true, email: true }
   });
-  return rows.find(r => normalizeEmail(r.email) === email) || null;
+  return rows.filter(r => normalizeEmail(r.email) === email);
+}
+async function findAccountByEmail(email) {
+  const rows = await findAccountsByEmail(email);
+  return rows[0] || null;
+}
+/** 邮件中的站点地址：桌面端指向本机，生产端指向官网 */
+function publicBaseUrl() {
+  const explicit = String(process.env.QAXQJT_PUBLIC_URL || '').trim();
+  if (explicit) return explicit.replace(/\/+$/, '');
+  const base = String(process.env.APP_BASE_URL || '').trim();
+  if (base) return base.replace(/\/+$/, '');
+  return 'https://www.qaxqjt.cn';
+}
+function resetLink(email, sceneToken) {
+  return (
+    publicBaseUrl() +
+    '/admin/login.html?reset=1&email=' +
+    encodeURIComponent(email) +
+    '&token=' +
+    encodeURIComponent(sceneToken)
+  );
 }
 async function revokeSessions(accountId) {
   try {
@@ -139,6 +163,9 @@ const sendEmail = async ctx => {
           '验证码：' + code,
           '有效期：5 分钟，仅可使用一次。',
           '',
+          '也可以直接点击下面的链接设置新密码（5 分钟内有效）：',
+          resetLink(email, sceneToken),
+          '',
           '如非本人操作，请忽略本邮件，您的密码不会被修改。',
           '',
           '秦安县秦剧团文化演出有限公司'
@@ -155,16 +182,67 @@ const sendEmail = async ctx => {
   return success(ctx, { sceneToken, expiresAt });
 };
 
+/** 通过登记邮箱找回用户名（无论邮箱是否存在均返回同一结构） */
+const sendUsername = async ctx => {
+  const email = normalizeEmail(ctx.request.body && ctx.request.body.email);
+  if (!isEmail(email)) throw new BusinessError('VALIDATION_ERROR', '请输入有效的邮箱地址');
+
+  const ip = clientIp(ctx);
+  if (!hitIp(ip)) throw new BusinessError('RATE_LIMITED', '今日发送次数已达上限，请明天再试');
+  const last = lastUsernameByEmail.get(email) || 0;
+  if (Date.now() - last < EMAIL_INTERVAL_MS) {
+    throw new BusinessError('RATE_LIMITED', '发送过于频繁，请 60 秒后再试');
+  }
+  lastUsernameByEmail.set(email, Date.now());
+
+  if (!isMailerReady()) {
+    ctx.status = 503;
+    ctx.body = { ok: false, error: { code: 'MAIL_NOT_CONFIGURED', message: '邮件服务未配置，请联系系统管理员' } };
+    return;
+  }
+
+  const accounts = await findAccountsByEmail(email);
+  if (accounts.length) {
+    try {
+      await sendMail({
+        to: email,
+        subject: '秦安县秦剧团 · 用户名找回',
+        text: [
+          '您好：',
+          '',
+          '您正在找回秦安县秦剧团云端预约系统的登录用户名。',
+          '已登记该邮箱的账号：',
+          ...accounts.map(a => '  · 用户名：' + a.username),
+          '',
+          '请使用以上用户名登录；如忘记密码，可在登录页点击「找回密码」。',
+          '',
+          '如非本人操作，请忽略本邮件。',
+          '',
+          '秦安县秦剧团文化演出有限公司'
+        ].join('\n')
+      });
+    } catch (e) {
+      ctx.status = 503;
+      ctx.body = { ok: false, error: { code: 'MAIL_SEND_FAILED', message: '用户名邮件发送失败，请稍后再试' } };
+      return;
+    }
+  }
+
+  return success(ctx, { sent: true });
+};
+
 const reset = async ctx => {
   const body = ctx.request.body || {};
   const email = normalizeEmail(body.email);
   const sceneToken = String(body.sceneToken || '').trim();
+  const linkToken = String(body.linkToken || '').trim();
   const emailCode = String(body.emailCode || '').trim();
   const newPassword = String(body.newPassword || '');
   const confirmPassword = String(body.confirmPassword || '');
+  const viaLink = Boolean(linkToken && linkToken === sceneToken);
 
   if (!isEmail(email) || !sceneToken) throw new BusinessError('VALIDATION_ERROR', '参数不完整');
-  if (!/^\d{6}$/.test(emailCode)) throw new BusinessError('VALIDATION_ERROR', '请输入 6 位邮箱验证码');
+  if (!viaLink && !/^\d{6}$/.test(emailCode)) throw new BusinessError('VALIDATION_ERROR', '请输入 6 位邮箱验证码');
   if (newPassword.length < 8 || newPassword.length > 64)
     throw new BusinessError('VALIDATION_ERROR', '新密码长度需为 8~64 位');
   if (!/[A-Za-z]/.test(newPassword) || !/\d/.test(newPassword))
@@ -178,16 +256,18 @@ const reset = async ctx => {
     codes.delete(sceneToken);
     throw new BusinessError('VALIDATION_ERROR', '验证码已过期，请重新获取');
   }
-  if (entry.attempts >= MAX_ATTEMPTS) {
-    codes.delete(sceneToken);
-    throw new BusinessError('RATE_LIMITED', '尝试次数过多，请重新获取验证码');
-  }
-  entry.attempts += 1;
+  if (!viaLink) {
+    if (entry.attempts >= MAX_ATTEMPTS) {
+      codes.delete(sceneToken);
+      throw new BusinessError('RATE_LIMITED', '尝试次数过多，请重新获取验证码');
+    }
+    entry.attempts += 1;
 
-  const actual = Buffer.from(hashCode(emailCode), 'hex');
-  const expect = Buffer.from(entry.codeHash, 'hex');
-  if (actual.length !== expect.length || !crypto.timingSafeEqual(actual, expect)) {
-    throw new BusinessError('VALIDATION_ERROR', '验证码错误');
+    const actual = Buffer.from(hashCode(emailCode), 'hex');
+    const expect = Buffer.from(entry.codeHash, 'hex');
+    if (actual.length !== expect.length || !crypto.timingSafeEqual(actual, expect)) {
+      throw new BusinessError('VALIDATION_ERROR', '验证码错误');
+    }
   }
   if (!entry.accountId) throw new BusinessError('VALIDATION_ERROR', '验证码已失效，请重新获取');
 
@@ -212,10 +292,10 @@ const reset = async ctx => {
     module: 'iam',
     action: 'ACCOUNT_FORGOT_PWD',
     targetId: entry.accountId,
-    detail: { via: 'email', emailMasked: maskEmail(email) }
+    detail: { via: viaLink ? 'email_link' : 'email', emailMasked: maskEmail(email) }
   });
 
   return success(ctx, { goLoginIn: 3 });
 };
 
-module.exports = { sendEmail, reset };
+module.exports = { sendEmail, sendUsername, reset };

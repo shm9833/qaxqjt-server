@@ -477,10 +477,12 @@
           var phoneRe = /^1[3-9]\d{9}$/;
           if (!phoneRe.test(String(phone))) { __toast('❌ 手机号格式不正确：请输入 11 位中国大陆手机号（如 13800000000）', 'error'); return; }
         }
-        if (email) {
-          var emailRe = /^[A-Za-z0-9._%+\-]+@[A-Za-z0-9.\-]+\.[A-Za-z]{2,}$/;
-          if (!emailRe.test(String(email))) { __toast('❌ 邮箱格式不正确：请输入合法邮箱地址（如 name@example.com）', 'error'); return; }
+        if (!email) {
+          __toast('❌ 邮箱为必填项：用于找回密码与账号通知', 'error');
+          return;
         }
+        var emailRe = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
+        if (!emailRe.test(String(email))) { __toast('❌ 邮箱格式不正确：请输入合法邮箱地址（如 name@example.com）', 'error'); return; }
         var roleBack = __ROLE_KEY_TO_BACK[role] || role;
         var statusBack = __STATUS_FRONT_TO_BACK[status] || 'active';
         if (__editCtx.mode === 'add') {

@@ -874,8 +874,20 @@
           return true;
         } catch(_e){ return false; }
       };
-      window.__recoverUsername = function __recoverUsername() {
+      window.__recoverUsername = async function __recoverUsername() {
         try {
+          var MODE = (typeof __getDeployMode === 'function') ? __getDeployMode() : 'demo';
+          if (MODE !== 'demo') {
+            var email = prompt('🤔 找回用户名\n\n请输入账号登记邮箱，我们会把用户名发送到该邮箱。', '');
+            if (email === null) return;
+            email = String(email || '').trim();
+            if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)) { __TOAST('请输入有效的邮箱地址', 'warn'); return; }
+            var api = window.QAXQJT_API;
+            if (!api) throw new Error('接口组件未加载，请刷新页面');
+            await api.post('/v1/admin/forgot/username', { email: email });
+            __TOAST('✅ 如该邮箱已登记，用户名已发送，请查收邮件', 'success');
+            return;
+          }
           var users = __getLocalUsers();
           if (users.length === 0) { __TOAST('本地无注册用户，请先完成首次登录初始化', 'warn'); return; }
           var name = prompt('🤔 找回用户名\n\n请输入您的【姓名】（与账号登记一致）\n例：系统管理员 / 财务人员 / 剧团员工', '');
@@ -895,10 +907,10 @@
           lines.push('\n⚠️ 演示版仅显示用户名，密码请联系管理员或使用「找回密码」功能');
           try { alert(lines.join('\n')); } catch(_a){}
           __TOAST('匹配成功，共找到 '+matches.length+' 个账号', 'success');
-        } catch (e) { __TOAST('找回失败：' + String(e.message || e), 'error'); }
+        } catch (e) { __TOAST('找回失败：' + __fpErrText(e), 'error'); }
       };
       /* ===== 找回密码（邮箱验证码，生产模式）===== */
-      var __fpCtx = { email: '', token: '', countdown: null };
+      var __fpCtx = { email: '', token: '', countdown: null, linkMode: false };
       function __fpMsg(text, ok) {
         var el = document.getElementById('fpMsg');
         if (!el) return;
@@ -909,10 +921,11 @@
         var ov = document.getElementById('fpOverlay');
         if (!ov) { alert('找回密码组件未加载，请刷新页面重试'); return; }
         var e = document.getElementById('fpEmail'); if (e) e.value = '';
-        var c = document.getElementById('fpCode'); if (c) c.value = '';
+        var c = document.getElementById('fpCode'); if (c) { c.value = ''; if (c.parentNode) c.parentNode.style.display = ''; }
+        var sb = document.getElementById('fpSendBtn'); if (sb) sb.style.display = '';
         var p = document.getElementById('fpPwd'); if (p) p.value = '';
         var p2 = document.getElementById('fpPwd2'); if (p2) p2.value = '';
-        __fpCtx = { email: '', token: '', countdown: null };
+        __fpCtx = { email: '', token: '', countdown: null, linkMode: false };
         __fpMsg('');
         ov.style.display = 'flex';
       };
@@ -970,7 +983,7 @@
         var pwd2 = String((document.getElementById('fpPwd2') || {}).value || '');
         if (!__fpCtx.token) { __fpMsg('请先获取邮箱验证码'); return; }
         if (email.toLowerCase() !== String(__fpCtx.email || '').toLowerCase()) { __fpMsg('邮箱与获取验证码时不一致，请重新获取'); return; }
-        if (!/^\d{6}$/.test(code)) { __fpMsg('请输入 6 位验证码'); return; }
+        if (!__fpCtx.linkMode && !/^\d{6}$/.test(code)) { __fpMsg('请输入 6 位验证码'); return; }
         if (pwd.length < 8 || !/[A-Za-z]/.test(pwd) || !/\d/.test(pwd)) { __fpMsg('新密码需 8~64 位且同时包含字母和数字'); return; }
         if (pwd !== pwd2) { __fpMsg('两次输入的密码不一致'); return; }
         try {
@@ -979,6 +992,7 @@
           await api.post('/v1/admin/forgot/reset', {
             email: email,
             sceneToken: __fpCtx.token,
+            linkToken: __fpCtx.linkMode ? __fpCtx.token : '',
             emailCode: code,
             newPassword: pwd,
             confirmPassword: pwd2
@@ -989,6 +1003,29 @@
           __fpMsg(__fpErrText(e));
         }
       };
+
+      /* 邮件重置链接：登录页 ?reset=1&email=..&token=.. 直接进入设置新密码 */
+      (function __fpHandleResetLink() {
+        try {
+          var q = new URLSearchParams(window.location.search || '');
+          if (q.get('reset') !== '1') return;
+          var email = String(q.get('email') || '').trim();
+          var token = String(q.get('token') || '').trim();
+          if (!email || !token) return;
+          window.__fpOpen();
+          var mailEl = document.getElementById('fpEmail');
+          if (mailEl) mailEl.value = email;
+          var codeEl = document.getElementById('fpCode');
+          if (codeEl && codeEl.parentNode) codeEl.parentNode.style.display = 'none';
+          var sendBtn = document.getElementById('fpSendBtn');
+          if (sendBtn) sendBtn.style.display = 'none';
+          __fpCtx.email = email;
+          __fpCtx.token = token;
+          __fpCtx.linkMode = true;
+          __fpMsg('已通过邮件链接进入，请直接设置新密码', true);
+          try { window.history.replaceState(null, '', window.location.pathname); } catch (_e) {}
+        } catch (_e) {}
+      })();
 
       window.__recoverPassword = function __recoverPassword() {
         try {
