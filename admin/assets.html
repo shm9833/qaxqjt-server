@@ -577,6 +577,43 @@
         .catch(function (e) { notify('保存失败：' + (e && e.message || e), 'error'); });
     }
 
+    // EdgeOne 的 /api 代理对 multipart 请求体有约 350KB 上限，上传前先压缩大图
+    function compressAssetImage(file) {
+      return new Promise(function (resolve) {
+        try {
+          if (!file || !/^image\//.test(file.type) || /svg|gif/i.test(file.type) || file.size <= 220 * 1024) return resolve(file);
+          var reader = new FileReader();
+          reader.onload = function () {
+            var img = new Image();
+            img.onload = function () {
+              try {
+                var maxDim = 1600;
+                var scale = Math.min(1, maxDim / Math.max(img.width, img.height));
+                var w = Math.max(1, Math.round(img.width * scale));
+                var h = Math.max(1, Math.round(img.height * scale));
+                var cv = document.createElement('canvas');
+                cv.width = w; cv.height = h;
+                cv.getContext('2d').drawImage(img, 0, 0, w, h);
+                var q = 0.82;
+                (function next() {
+                  cv.toBlob(function (blob) {
+                    if (!blob) return resolve(file);
+                    if (blob.size <= 220 * 1024 || q <= 0.5) {
+                      resolve(new File([blob], String(file.name || 'image').replace(/\.[^.]+$/, '') + '.jpg', { type: 'image/jpeg' }));
+                    } else { q -= 0.12; next(); }
+                  }, 'image/jpeg', q);
+                })();
+              } catch (_) { resolve(file); }
+            };
+            img.onerror = function () { resolve(file); };
+            img.src = reader.result;
+          };
+          reader.onerror = function () { resolve(file); };
+          reader.readAsDataURL(file);
+        } catch (_) { resolve(file); }
+      });
+    }
+
     function doUpload(key) {
       var fi = document.getElementById('__assetFileInput');
       fi.value = '';
@@ -584,10 +621,12 @@
         var f = fi.files && fi.files[0];
         if (!f) return;
         if (f.size > 10 * 1024 * 1024) { notify('图片不能超过 10MB', 'error'); return; }
-        var fd = new FormData();
-        fd.append('file', f);
-        notify('正在上传…');
-        api().post('/v1/upload', fd, { timeoutMs: 60000 }).then(function (d) {
+        notify('正在压缩并上传…');
+        compressAssetImage(f).then(function (out) {
+          var fd = new FormData();
+          fd.append('file', out, out.name || f.name);
+          return api().post('/v1/upload', fd, { timeoutMs: 60000 });
+        }).then(function (d) {
           var url = d && (d.url || (d.data && d.data.url));
           if (!url) { notify('上传成功但未返回 URL', 'error'); return; }
           saveKey(key, url);
