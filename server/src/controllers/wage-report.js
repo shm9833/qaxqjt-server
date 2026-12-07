@@ -207,7 +207,7 @@ const dailyWage = async ctx => {
   };
 
   // 5) 按维度出行
-  let rows = [];
+  let rows;
   if (groupBy === 'performer') {
     rows = persons
       .map(x => ({

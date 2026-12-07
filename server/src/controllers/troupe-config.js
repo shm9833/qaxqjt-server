@@ -36,7 +36,7 @@ async function _readJson(key) {
   }
   try {
     return { value: JSON.parse(row.value), updatedAt: row.updatedAt ? new Date(row.updatedAt).toISOString() : null };
-  } catch (e) {
+  } catch (_e) {
     // 落库内容损坏：不当作 500，返回 null 让前端走本地缓存/默认
     return { value: null, updatedAt: row.updatedAt ? new Date(row.updatedAt).toISOString() : null, parseError: true };
   }

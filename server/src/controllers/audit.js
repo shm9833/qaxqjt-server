@@ -5,7 +5,7 @@
  * GET /v1/audit-logs  分页列表：模块、操作人、时间范围、关键字
  */
 const prisma = require('../utils/prisma');
-const { success, parsePage, pagedSuccess } = require('../utils/response');
+const { _success, parsePage, pagedSuccess } = require('../utils/response');
 
 const listAuditLogs = async ctx => {
   const { skip, take, page, pageSize } = parsePage(ctx.query);

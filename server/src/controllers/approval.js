@@ -441,7 +441,7 @@ const listTemplateVersions = async ctx => {
 const previewTemplateConfig = async ctx => {
   const code = String(ctx.params.code || '').trim();
   const b = ctx.request.body || {};
-  let base = null;
+  let base;
   if (b.titleTpl !== undefined || b.bodyTpl !== undefined) {
     base = { titleTpl: b.titleTpl || '', bodyTpl: b.bodyTpl || '' };
   } else {

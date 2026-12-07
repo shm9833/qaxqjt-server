@@ -571,7 +571,7 @@ function dateStr(v) {
   }
 }
 
-function escapeRegExp(s) {
+function _escapeRegExp(s) {
   return String(s).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }
 
@@ -728,9 +728,9 @@ async function searchEntity(entity, q, mode, limit) {
     return { items: [], scanned: 0, capped: false };
   }
 
-  let rows = [];
+  let rows;
   let total = 0;
-  let scanned = 0;
+  let scanned;
   let capped = false;
 
   if (mode === 'keyword') {

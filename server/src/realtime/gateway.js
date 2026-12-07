@@ -9,7 +9,7 @@
  */
 const http = require('http');
 const { WebSocketServer } = require('ws');
-const { env } = require('../config');
+const { _env } = require('../config');
 const realtime = require('../services/realtime');
 const logger = require('../utils/logger');
 

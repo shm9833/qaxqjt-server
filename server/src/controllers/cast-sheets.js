@@ -207,7 +207,7 @@ function _crewCreateData(items, castSheetId) {
 // - historical_reuse / new_application：若未关联 performerId，则按身份证/手机号匹配本期花名册；
 //   未匹配则在 performers_db_v1 创建一条待审核记录（reviewStatus=pending），审核通过后自动入本期花名册。
 // - 同一阵容内同一 performerId 不允许重复（角色对照派单去重）。
-async function _resolveCrewItems(items, ctx) {
+async function _resolveCrewItems(items, _ctx) {
   if (!Array.isArray(items)) {
     return [];
   }
@@ -362,7 +362,7 @@ const create = async ctx => {
     createdBy: ctx.state.user ? ctx.state.user.sub || ctx.state.user.username : null,
     ts: BigInt(nowMs())
   };
-  const row = await prisma.castSheetsV1.create({ data });
+  const _row = await prisma.castSheetsV1.create({ data });
 
   // crew 明细整体写入（先解析人员来源/去重/新增待审核花名册）
   const resolvedCrew = await _resolveCrewItems(b.crew || [], ctx);

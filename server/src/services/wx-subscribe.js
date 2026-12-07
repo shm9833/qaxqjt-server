@@ -287,7 +287,7 @@ async function send({ openid, scene, ctx, orderNo, page }) {
     data: payload.data
   };
 
-  let data = null;
+  let data;
   try {
     data = await postSend(body);
     if (data && (data.errcode === 40001 || data.errcode === 42001)) {

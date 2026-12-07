@@ -11,7 +11,7 @@ const { idByCtx, nowMs } = require('../../config');
 const { BusinessError } = require('../../middleware/error-handler');
 const { audit } = require('../../services/audit-service');
 // 复用工资核算唯一扣罚口径（迟到20元/次、迟到超30分钟扣半日、旷工1天扣两日）
-const { computeAttendancePenalty } = require('../wages');
+const { _computeAttendancePenalty } = require('../wages');
 const {
   buildData,
   syncPerformerToWageItems,
@@ -19,7 +19,7 @@ const {
   toDailyRate,
   cleanupRejectedRecords
 } = require('./helpers');
-const { detail, list } = require('./independent');
+const { _detail, _list } = require('./independent');
 const perfWindow = require('../../services/perf-ops-window');
 
 // v20261013 必填新规：联系电话/行当/协议天工资/路费方式（自助登记与后台新增共用一套提示）

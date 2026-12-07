@@ -231,7 +231,7 @@ const punch = async ctx => {
   // 迟到 1 元/分（单场封顶 30 元，≥30 分本场失效）；装台/卸台日不计迟到不计罚款
   const P = await punchParams.getPunchParams();
   let status = 'normal';
-  let sessionType = '';
+  let sessionType;
   let lateMinutes = 0,
     lateFine = 0,
     showInvalid = false;

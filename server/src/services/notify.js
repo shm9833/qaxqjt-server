@@ -353,7 +353,7 @@ async function _prepareWxDelivery({ message, tpl, userType, userId, vars, title,
     return { openid, scene, skipReason: 'template_not_configured' };
   }
 
-  let quota = 0;
+  let quota;
   try {
     quota = await wxSubscribe.quotaOf(openid, templateId);
   } catch (err) {
@@ -456,7 +456,7 @@ async function markAllRead({ userType, userId, category } = {}) {
  * 小程序订阅消息依赖订单上下文与模板 ID，缺失时直接抛错 → 由重试任务退避至 dead，
  * 便于在日志中暴露「模板未配置」而不是静默丢弃。
  */
-async function defaultWxSender({ delivery, message, payload }) {
+async function defaultWxSender({ delivery, _message, payload }) {
   // 优先使用投递快照（P3 起登记时已解析 openid/模板/数据），重试与手工重投无需回查业务上下文
   const snap = (delivery && delivery.payloadJson ? _safeJson(delivery.payloadJson) : null) || null;
   if (snap && snap.openid && snap.templateId) {

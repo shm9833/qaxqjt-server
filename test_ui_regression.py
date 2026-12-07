@@ -50,6 +50,13 @@ def get_file(path: Path, relative_path: str) -> Path:
     return path / relative_path
 
 
+def read_dispatch_source(base: Path) -> str:
+    """读取派工单逻辑：closeDispatch 已从 orders.html 抽取到独立 JS 文件。"""
+    html = read_file(get_file(base, "admin/orders.html"))
+    js = read_file(get_file(base, "js/admin-pages/orders.js"))
+    return html + "\n" + js
+
+
 # ============================================================
 # Test 1: .system-notice-list 必须有 max-height 限制
 # Bug: index.html 的 .system-notice-list 缺少 max-height 导致"无限延长"
@@ -93,15 +100,16 @@ def test_dispatch_cancel_toast(base: Path, label: str) -> None:
     check(True, "admin/orders.html 文件存在")
 
     # 检查 closeDispatch 函数中是否有 toast 调用
-    # 用宽松匹配：找到 closeDispatch 定义位置，然后取其后 800 字符作为函数体
-    idx = html.find("closeDispatch")
+    # closeDispatch 已抽取到 js/admin-pages/orders.js，HTML 与 JS 合并后做宽松匹配
+    source = read_dispatch_source(base)
+    idx = source.find("function closeDispatch")
     if idx < 0:
         check(False, "找到 closeDispatch 函数定义")
         return
     check(True, "找到 closeDispatch 函数定义")
 
     # 取 closeDispatch 定义后 800 字符（覆盖整个函数体，含嵌套的 }）
-    func_body = html[idx:idx + 800]
+    func_body = source[idx:idx + 800]
 
     has_toast = "toast" in func_body.lower()
     check(has_toast, "closeDispatch 包含 toast 调用",
@@ -175,11 +183,12 @@ def test_dispatch_close_logic(base: Path, label: str) -> None:
         check(False, "admin/orders.html 文件存在")
         return
 
-    m = html.find("closeDispatch")
+    source = read_dispatch_source(base)
+    m = source.find("function closeDispatch")
     if m < 0:
         check(False, "找到 closeDispatch 函数")
         return
-    func_body = html[m:m + 800]
+    func_body = source[m:m + 800]
 
     # 检查是否同时关闭 overlay 和 modal
     has_overlay = "dispatchOverlay" in func_body

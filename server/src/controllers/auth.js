@@ -10,8 +10,8 @@
  */
 const { nanoid } = require('nanoid');
 const prisma = require('../utils/prisma');
-const { hashPassword, verifyPassword, signAccess, signRefresh, verifyRefresh, nowMs } = require('../utils/crypto');
-const { success, fail } = require('../utils/response');
+const { hashPassword, verifyPassword, signAccess, signRefresh, verifyRefresh, _nowMs } = require('../utils/crypto');
+const { success, _fail } = require('../utils/response');
 const { idByCtx, nowMs: now } = require('../config');
 const { BusinessError } = require('../middleware/error-handler');
 const { audit } = require('../services/audit-service');
@@ -167,7 +167,7 @@ const refresh = async ctx => {
   let p;
   try {
     p = verifyRefresh(refreshToken);
-  } catch (e) {
+  } catch (_e) {
     throw new BusinessError('UNAUTHORIZED', 'refresh_token 已失效，请重新登录');
   }
   const acc = await prisma.accountsV2.findUnique({ where: { id: p.sub } });
@@ -206,13 +206,13 @@ const me = async ctx => {
   }
   // 兼容不同版本 Prisma schema：新版 RolePermission 关联为小写 permission，
   // 旧版生产 schema 为大写 Permission；若权限关联完全缺失则降级为仅角色查询
-  let acc = null;
+  let acc;
   try {
     acc = await prisma.accountsV2.findUnique({
       where: { id: u.sub },
       include: { userRoles: { include: { role: { include: { rolePermissions: { include: { permission: true } } } } } } }
     });
-  } catch (e) {
+  } catch (_e) {
     try {
       acc = await prisma.accountsV2.findUnique({
         where: { id: u.sub },
@@ -220,7 +220,7 @@ const me = async ctx => {
           userRoles: { include: { role: { include: { rolePermissions: { include: { Permission: true } } } } } }
         }
       });
-    } catch (e2) {
+    } catch (_e2) {
       acc = await prisma.accountsV2.findUnique({
         where: { id: u.sub },
         include: { userRoles: { include: { role: true } } }

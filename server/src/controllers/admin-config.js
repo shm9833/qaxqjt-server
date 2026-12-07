@@ -62,7 +62,7 @@ async function logs(ctx) {
   pagedSuccess(
     ctx,
     rows.map(row => {
-      let changes = [];
+      let changes;
       try {
         const detail = row.detailJson ? JSON.parse(row.detailJson) : null;
         changes = detail && Array.isArray(detail.changes) ? detail.changes : [];

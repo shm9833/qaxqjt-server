@@ -40,9 +40,21 @@ const ipDaily = new Map();
 setInterval(
   () => {
     const now = Date.now();
-    for (const [k, v] of codes) if (v.expiresAt + 60 * 1000 < now) codes.delete(k);
-    for (const [k, ts] of lastByEmail) if (ts + 10 * 60 * 1000 < now) lastByEmail.delete(k);
-    for (const [k, ts] of lastUsernameByEmail) if (ts + 10 * 60 * 1000 < now) lastUsernameByEmail.delete(k);
+    for (const [k, v] of codes) {
+      if (v.expiresAt + 60 * 1000 < now) {
+        codes.delete(k);
+      }
+    }
+    for (const [k, ts] of lastByEmail) {
+      if (ts + 10 * 60 * 1000 < now) {
+        lastByEmail.delete(k);
+      }
+    }
+    for (const [k, ts] of lastUsernameByEmail) {
+      if (ts + 10 * 60 * 1000 < now) {
+        lastUsernameByEmail.delete(k);
+      }
+    }
   },
   10 * 60 * 1000
 ).unref();
@@ -60,7 +72,9 @@ function hashCode(code) {
 }
 function maskEmail(v) {
   const [n, d] = String(v).split('@');
-  if (!d) return '***';
+  if (!d) {
+    return '***';
+  }
   return (n.length <= 2 ? n[0] + '*' : n.slice(0, 2) + '***') + '@' + d;
 }
 function clientIp(ctx) {
@@ -79,7 +93,9 @@ function hitIp(ip) {
     ipDaily.set(ip, { day: d, count: 1 });
     return true;
   }
-  if (rec.count >= IP_DAILY_LIMIT) return false;
+  if (rec.count >= IP_DAILY_LIMIT) {
+    return false;
+  }
   rec.count += 1;
   return true;
 }
@@ -97,9 +113,13 @@ async function findAccountByEmail(email) {
 /** 邮件中的站点地址：桌面端指向本机，生产端指向官网 */
 function publicBaseUrl() {
   const explicit = String(process.env.QAXQJT_PUBLIC_URL || '').trim();
-  if (explicit) return explicit.replace(/\/+$/, '');
+  if (explicit) {
+    return explicit.replace(/\/+$/, '');
+  }
   const base = String(process.env.APP_BASE_URL || '').trim();
-  if (base) return base.replace(/\/+$/, '');
+  if (base) {
+    return base.replace(/\/+$/, '');
+  }
   return 'https://www.qaxqjt.cn';
 }
 function resetLink(email, sceneToken) {
@@ -121,10 +141,14 @@ async function revokeSessions(accountId) {
 
 const sendEmail = async ctx => {
   const email = normalizeEmail(ctx.request.body && ctx.request.body.email);
-  if (!isEmail(email)) throw new BusinessError('VALIDATION_ERROR', '请输入有效的邮箱地址');
+  if (!isEmail(email)) {
+    throw new BusinessError('VALIDATION_ERROR', '请输入有效的邮箱地址');
+  }
 
   const ip = clientIp(ctx);
-  if (!hitIp(ip)) throw new BusinessError('RATE_LIMITED', '今日发送次数已达上限，请明天再试');
+  if (!hitIp(ip)) {
+    throw new BusinessError('RATE_LIMITED', '今日发送次数已达上限，请明天再试');
+  }
 
   const last = lastByEmail.get(email) || 0;
   if (Date.now() - last < EMAIL_INTERVAL_MS) {
@@ -171,7 +195,7 @@ const sendEmail = async ctx => {
           '秦安县秦剧团文化演出有限公司'
         ].join('\n')
       });
-    } catch (e) {
+    } catch (_e) {
       codes.delete(sceneToken);
       ctx.status = 503;
       ctx.body = { ok: false, error: { code: 'MAIL_SEND_FAILED', message: '验证码邮件发送失败，请稍后再试' } };
@@ -185,10 +209,14 @@ const sendEmail = async ctx => {
 /** 通过登记邮箱找回用户名（无论邮箱是否存在均返回同一结构） */
 const sendUsername = async ctx => {
   const email = normalizeEmail(ctx.request.body && ctx.request.body.email);
-  if (!isEmail(email)) throw new BusinessError('VALIDATION_ERROR', '请输入有效的邮箱地址');
+  if (!isEmail(email)) {
+    throw new BusinessError('VALIDATION_ERROR', '请输入有效的邮箱地址');
+  }
 
   const ip = clientIp(ctx);
-  if (!hitIp(ip)) throw new BusinessError('RATE_LIMITED', '今日发送次数已达上限，请明天再试');
+  if (!hitIp(ip)) {
+    throw new BusinessError('RATE_LIMITED', '今日发送次数已达上限，请明天再试');
+  }
   const last = lastUsernameByEmail.get(email) || 0;
   if (Date.now() - last < EMAIL_INTERVAL_MS) {
     throw new BusinessError('RATE_LIMITED', '发送过于频繁，请 60 秒后再试');
@@ -221,7 +249,7 @@ const sendUsername = async ctx => {
           '秦安县秦剧团文化演出有限公司'
         ].join('\n')
       });
-    } catch (e) {
+    } catch (_e) {
       ctx.status = 503;
       ctx.body = { ok: false, error: { code: 'MAIL_SEND_FAILED', message: '用户名邮件发送失败，请稍后再试' } };
       return;
@@ -241,17 +269,26 @@ const reset = async ctx => {
   const confirmPassword = String(body.confirmPassword || '');
   const viaLink = Boolean(linkToken && linkToken === sceneToken);
 
-  if (!isEmail(email) || !sceneToken) throw new BusinessError('VALIDATION_ERROR', '参数不完整');
-  if (!viaLink && !/^\d{6}$/.test(emailCode)) throw new BusinessError('VALIDATION_ERROR', '请输入 6 位邮箱验证码');
-  if (newPassword.length < 8 || newPassword.length > 64)
+  if (!isEmail(email) || !sceneToken) {
+    throw new BusinessError('VALIDATION_ERROR', '参数不完整');
+  }
+  if (!viaLink && !/^\d{6}$/.test(emailCode)) {
+    throw new BusinessError('VALIDATION_ERROR', '请输入 6 位邮箱验证码');
+  }
+  if (newPassword.length < 8 || newPassword.length > 64) {
     throw new BusinessError('VALIDATION_ERROR', '新密码长度需为 8~64 位');
-  if (!/[A-Za-z]/.test(newPassword) || !/\d/.test(newPassword))
+  }
+  if (!/[A-Za-z]/.test(newPassword) || !/\d/.test(newPassword)) {
     throw new BusinessError('VALIDATION_ERROR', '新密码需同时包含字母和数字');
-  if (newPassword !== confirmPassword) throw new BusinessError('VALIDATION_ERROR', '两次输入的密码不一致');
+  }
+  if (newPassword !== confirmPassword) {
+    throw new BusinessError('VALIDATION_ERROR', '两次输入的密码不一致');
+  }
 
   const entry = codes.get(sceneToken);
-  if (!entry || entry.usedAt || entry.email !== email)
+  if (!entry || entry.usedAt || entry.email !== email) {
     throw new BusinessError('VALIDATION_ERROR', '验证码已失效，请重新获取');
+  }
   if (Date.now() > entry.expiresAt) {
     codes.delete(sceneToken);
     throw new BusinessError('VALIDATION_ERROR', '验证码已过期，请重新获取');
@@ -269,7 +306,9 @@ const reset = async ctx => {
       throw new BusinessError('VALIDATION_ERROR', '验证码错误');
     }
   }
-  if (!entry.accountId) throw new BusinessError('VALIDATION_ERROR', '验证码已失效，请重新获取');
+  if (!entry.accountId) {
+    throw new BusinessError('VALIDATION_ERROR', '验证码已失效，请重新获取');
+  }
 
   const passwordHash = await hashPassword(newPassword);
   await prisma.accountsV2.update({

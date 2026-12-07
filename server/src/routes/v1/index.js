@@ -2301,6 +2301,7 @@ v1.post('/analytics/events', async ctx => {
     // 记录到日志（生产环境可替换为数据库存储或第三方服务）
     const timestamp = new Date().toISOString();
     events.forEach(evt => {
+      // eslint-disable-next-line no-console -- 埋点日志按既有运维约定输出到标准输出
       console.log(`[Analytics] ${timestamp} device=${deviceId} event=${evt.event}`, {
         properties: evt.properties,
         env: evt.env,

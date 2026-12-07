@@ -73,7 +73,7 @@ function maskedEmail(email) {
   return `${keep}***${text.slice(at)}`;
 }
 
-function expiresAtOf(order) {
+function _expiresAtOf(order) {
   return new Date(new Date(order.createdAt).getTime() + expireMin() * 60000);
 }
 
@@ -537,7 +537,9 @@ async function issueLicense(order) {
     });
   } catch (err) {
     if (err.code === 'VENDOR_KEY_MISSING') {
-      throw new Error('未配置厂商签名私钥 QAXQJT_VENDOR_KEY（加密私钥需同时配置 QAXQJT_VENDOR_PASSPHRASE）');
+      throw new Error('未配置厂商签名私钥 QAXQJT_VENDOR_KEY（加密私钥需同时配置 QAXQJT_VENDOR_PASSPHRASE）', {
+        cause: err
+      });
     }
     throw err;
   }

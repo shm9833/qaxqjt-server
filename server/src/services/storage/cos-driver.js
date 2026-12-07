@@ -53,7 +53,7 @@ function _getClient() {
     // 懒加载：local 模式不要求安装该包
 
     COS = require('cos-nodejs-sdk-v5');
-  } catch (e) {
+  } catch (_e) {
     throw new BusinessError(
       'CONFIG_ERROR',
       '未安装 cos-nodejs-sdk-v5，请在服务端执行 npm i cos-nodejs-sdk-v5，或将 STORAGE_DRIVER 设为 local'

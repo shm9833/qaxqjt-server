@@ -15,6 +15,15 @@ const net = require('node:net');
 const ec = require('../src/services/system-init/env-check');
 const init = require('../src/services/system-init/initializer');
 
+// 全量 node --test 并发执行时，宿主机器可用内存可能瞬时低于 env-check 的硬阈值（0.3GB），
+// 导致 initializer 在 precheck 阶段提前中止。本文件聚焦初始化编排，不应受机器内存波动影响，
+// 因此仅在本测试进程内固定内存探测值；生产代码的真实内存检测保持不变。
+const realFreeMem = os.freemem;
+os.freemem = () => 2 * 1024 * 1024 * 1024;
+test.after(() => {
+  os.freemem = realFreeMem;
+});
+
 const SCHEMA = path.resolve(__dirname, '..', 'prisma', 'schema.prisma');
 // 避开弱口令关键字（secret/changeme/...）与全同字符
 const GOOD_ENV = {
@@ -57,10 +66,29 @@ test('env-check: 必填环境变量缺失 → fail', () => {
 });
 
 test('env-check: 密钥强度——生产短密钥/弱口令/相同密钥/合格密钥', () => {
-  assert.strictEqual(ec.checkSecrets({ NODE_ENV: 'production', JWT_ACCESS_SECRET: 'short1234', JWT_REFRESH_SECRET: 'x'.repeat(40) }).status, 'fail');
-  assert.strictEqual(ec.checkSecrets({ NODE_ENV: 'production', JWT_ACCESS_SECRET: 'changeme1234567890', JWT_REFRESH_SECRET: 'y'.repeat(40) }).status, 'fail');
-  assert.strictEqual(ec.checkSecrets({ NODE_ENV: 'production', JWT_ACCESS_SECRET: 'a'.repeat(40), JWT_REFRESH_SECRET: 'a'.repeat(40) }).status, 'fail');
-  const same = ec.checkSecrets({ NODE_ENV: 'production', JWT_ACCESS_SECRET: GOOD_ENV.JWT_ACCESS_SECRET, JWT_REFRESH_SECRET: GOOD_ENV.JWT_ACCESS_SECRET });
+  assert.strictEqual(
+    ec.checkSecrets({ NODE_ENV: 'production', JWT_ACCESS_SECRET: 'short1234', JWT_REFRESH_SECRET: 'x'.repeat(40) })
+      .status,
+    'fail'
+  );
+  assert.strictEqual(
+    ec.checkSecrets({
+      NODE_ENV: 'production',
+      JWT_ACCESS_SECRET: 'changeme1234567890',
+      JWT_REFRESH_SECRET: 'y'.repeat(40)
+    }).status,
+    'fail'
+  );
+  assert.strictEqual(
+    ec.checkSecrets({ NODE_ENV: 'production', JWT_ACCESS_SECRET: 'a'.repeat(40), JWT_REFRESH_SECRET: 'a'.repeat(40) })
+      .status,
+    'fail'
+  );
+  const same = ec.checkSecrets({
+    NODE_ENV: 'production',
+    JWT_ACCESS_SECRET: GOOD_ENV.JWT_ACCESS_SECRET,
+    JWT_REFRESH_SECRET: GOOD_ENV.JWT_ACCESS_SECRET
+  });
   assert.strictEqual(same.status, 'warn');
   assert.strictEqual(ec.checkSecrets(GOOD_ENV).status, 'pass');
 });
@@ -85,10 +113,17 @@ test('env-check: 端口被监听 → fail；空闲端口 → pass', async () => 
 });
 
 test('env-check: checkDatabase——provider 不匹配直接 fail 不连库', async () => {
-  const r = await ec.checkDatabase({ $queryRaw: async () => { throw new Error('should not reach'); } }, {
-    env: { DATABASE_URL: 'postgresql://x/y' },
-    schemaPath: SCHEMA
-  });
+  const r = await ec.checkDatabase(
+    {
+      $queryRaw: async () => {
+        throw new Error('should not reach');
+      }
+    },
+    {
+      env: { DATABASE_URL: 'postgresql://x/y' },
+      schemaPath: SCHEMA
+    }
+  );
   assert.strictEqual(r.status, 'fail');
   assert.match(r.detail, /provider=sqlite[\s\S]*协议=postgresql/);
 });
@@ -96,7 +131,14 @@ test('env-check: checkDatabase——provider 不匹配直接 fail 不连库', as
 test('env-check: checkDatabase——SELECT 1 成功 pass / 抛错 fail', async () => {
   const ok = await ec.checkDatabase({ $queryRaw: async () => [1] }, { env: GOOD_ENV, schemaPath: SCHEMA });
   assert.strictEqual(ok.status, 'pass');
-  const bad = await ec.checkDatabase({ $queryRaw: async () => { throw new Error('ECONNREFUSED'); } }, { env: GOOD_ENV, schemaPath: SCHEMA });
+  const bad = await ec.checkDatabase(
+    {
+      $queryRaw: async () => {
+        throw new Error('ECONNREFUSED');
+      }
+    },
+    { env: GOOD_ENV, schemaPath: SCHEMA }
+  );
   assert.strictEqual(bad.status, 'fail');
   assert.match(bad.detail, /ECONNREFUSED/);
 });
@@ -106,29 +148,39 @@ function makeDeps(overrides) {
   const calls = [];
   const prisma = {
     setting: {
-      upsert: async args => { calls.push({ fn: 'setting.upsert', args }); return {}; },
+      upsert: async args => {
+        calls.push({ fn: 'setting.upsert', args });
+        return {};
+      },
       findUnique: async () => null
     },
     $queryRaw: async () => [1]
   };
   const runner = async (args, opts) => {
     calls.push({ fn: 'runner', args, opts });
-    if (overrides && overrides.runnerFailAt != null && calls.filter(c => c.fn === 'runner').length === overrides.runnerFailAt) {
+    if (
+      overrides &&
+      overrides.runnerFailAt != null &&
+      calls.filter(c => c.fn === 'runner').length === overrides.runnerFailAt
+    ) {
       throw new Error('mock runner failure ' + overrides.runnerFailAt);
     }
     return { code: 0, stdout: '[seed] settings: 8 条\n[seed] roles: 9 条\n[seed] 完成\n', stderr: '' };
   };
   const logDir = tmpLogDir();
   const progress = [];
-  const opts = Object.assign({
-    confirm: true,
-    env: GOOD_ENV,
-    schemaPath: SCHEMA,
-    prisma,
-    runner,
-    logDir,
-    onProgress: (step, percent) => progress.push({ step, percent })
-  }, overrides || {});
+  const opts = Object.assign(
+    {
+      confirm: true,
+      env: GOOD_ENV,
+      schemaPath: SCHEMA,
+      prisma,
+      runner,
+      logDir,
+      onProgress: (step, percent) => progress.push({ step, percent })
+    },
+    overrides || {}
+  );
   return { opts, calls, progress, logDir };
 }
 
@@ -142,7 +194,10 @@ test('initializer: 全流程成功——5 步 pass、进度递增、db push+seed
   const d = makeDeps();
   const r = await init.runInitialization(d.opts);
   assert.strictEqual(r.status, 'success');
-  assert.deepStrictEqual(r.steps.map(s => s.status), ['pass', 'pass', 'pass', 'pass', 'pass']);
+  assert.deepStrictEqual(
+    r.steps.map(s => s.status),
+    ['pass', 'pass', 'pass', 'pass', 'pass']
+  );
   // 进度百分数严格递增
   const pcts = d.progress.map(p => p.percent);
   for (let i = 1; i < pcts.length; i++) assert.ok(pcts[i] >= pcts[i - 1]);
@@ -173,7 +228,12 @@ test('initializer: 无 migrations 目录 → hasMigrations false', () => {
 
 test('initializer: DB 连接失败 → 中止于 db_connect，runner/标记均不执行', async () => {
   const d = makeDeps({
-    prisma: { setting: { upsert: async () => ({}) }, $queryRaw: async () => { throw new Error('boom-db'); } }
+    prisma: {
+      setting: { upsert: async () => ({}) },
+      $queryRaw: async () => {
+        throw new Error('boom-db');
+      }
+    }
   });
   const r = await init.runInitialization(d.opts);
   assert.strictEqual(r.status, 'failed');

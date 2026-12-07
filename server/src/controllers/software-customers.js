@@ -31,7 +31,7 @@ function requireUser(ctx) {
   return { sub: user.sub || null, username: user.username || 'system', role: user.role || null };
 }
 
-function toDate(value) {
+function _toDate(value) {
   if (!value) {
     return null;
   }
@@ -242,7 +242,7 @@ const create = async ctx => {
 const update = async ctx => {
   const id = ctx.params.id;
   const b = ctx.request.body || {};
-  const user = requireUser(ctx);
+  const _user = requireUser(ctx);
   const current = await findCustomerOrThrow(id);
 
   const patch = { updatedAt: new Date() };
@@ -589,7 +589,7 @@ const payment = async ctx => {
   }
 
   let node = 'payment_submitted';
-  let message = '';
+  let message;
   if (action === 'submit') {
     // 登记回单：必填字段缺一不可
     const missing = ['receiptAccount', 'receiptQrUrl', 'payerUnit', 'receiptNo', 'serialNo'].filter(

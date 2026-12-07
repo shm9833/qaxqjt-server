@@ -30,7 +30,9 @@ function normalizeEmail(v) {
 /** 邮箱必填 + 格式校验（新增/编辑统一口径） */
 function requireEmail(v) {
   const email = normalizeEmail(v);
-  if (!email) throw new BusinessError('VALIDATION_ERROR', '邮箱为必填项');
+  if (!email) {
+    throw new BusinessError('VALIDATION_ERROR', '邮箱为必填项');
+  }
   if (email.length > 120 || !EMAIL_RE.test(email)) {
     throw new BusinessError('VALIDATION_ERROR', '邮箱格式不正确');
   }
@@ -44,7 +46,9 @@ async function assertEmailAvailable(email, excludeId) {
     select: { id: true, email: true }
   });
   const dup = rows.find(r => r.id !== excludeId && normalizeEmail(r.email) === email);
-  if (dup) throw new BusinessError('VALIDATION_ERROR', '该邮箱已被其他账号使用');
+  if (dup) {
+    throw new BusinessError('VALIDATION_ERROR', '该邮箱已被其他账号使用');
+  }
 }
 
 const list = async ctx => {

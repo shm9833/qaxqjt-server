@@ -20,12 +20,12 @@
  * GET    /v1/wage-rules        规则列表
  * GET    /v1/wage-rules/:rankGrade  规则详情
  */
-const { nanoid } = require('nanoid');
+const { _nanoid } = require('nanoid');
 const prisma = require('../../utils/prisma');
-const { success, created, noContent, parsePage, pagedSuccess } = require('../../utils/response');
-const { idByCtx, nowMs } = require('../../config');
+const { success, _created, _noContent, parsePage, pagedSuccess } = require('../../utils/response');
+const { _idByCtx, _nowMs } = require('../../config');
 const { BusinessError } = require('../../middleware/error-handler');
-const { audit } = require('../../services/audit-service');
+const { _audit } = require('../../services/audit-service');
 const { toApi, _batchToApi, _ruleToApi } = require('./helpers');
 
 const list = async ctx => {

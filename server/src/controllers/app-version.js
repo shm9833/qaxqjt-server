@@ -343,7 +343,7 @@ const BACKUP_PREFIX = 'app-versions.json.bak-';
 
 /** 列出配置备份：按修改时间倒序，附带各平台 latestVersion 摘要 */
 function listBackups() {
-  let names = [];
+  let names;
   try {
     names = fs.readdirSync(CONFIG_DIR).filter(name => name.startsWith(BACKUP_PREFIX));
   } catch (_) {

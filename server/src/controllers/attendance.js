@@ -460,7 +460,7 @@ const leaveApprove = async ctx => {
     });
   } catch (_) {}
   // v20261029f：审批结果同步考勤行（失败不阻断审批，仅记录日志）
-  let syncInfo = null;
+  let syncInfo;
   try {
     syncInfo = await _syncLeaveAttendance(row);
   } catch (e) {
@@ -896,7 +896,7 @@ const importRecords = async ctx => {
   }
   const rows = [];
   valid.forEach(v => {
-    let p = null;
+    let p;
     if (v.refId) {
       p = byId[v.refId];
     } else if (v.refNo) {
@@ -1088,7 +1088,7 @@ const batchPunch = async ctx => {
     try {
       const result = await prisma.employeePunchV1.createMany({ data: toCreate });
       created = result.count;
-    } catch (e) {
+    } catch (_e) {
       // 逐条回退（可能唯一约束冲突）
       for (const rec of toCreate) {
         try {

@@ -214,7 +214,7 @@ function parseNotify(rawBody) {
   try {
     doc = JSON.parse(body);
   } catch (err) {
-    throw new Error(`WXPAY_NOTIFY_BODY_INVALID ${err.message}`);
+    throw new Error(`WXPAY_NOTIFY_BODY_INVALID ${err.message}`, { cause: err });
   }
   if (!doc || !doc.resource) {
     throw new Error('WXPAY_NOTIFY_RESOURCE_MISSING');

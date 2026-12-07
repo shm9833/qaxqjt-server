@@ -11,13 +11,13 @@
  * DELETE /v1/orders/:id          删除（仅 draft/cancelled 可删）
  * POST   /v1/orders/:id/transition  状态推进 { to, reason }
  */
-const { nanoid } = require('nanoid');
+const { _nanoid } = require('nanoid');
 const prisma = require('../../utils/prisma');
-const { success, created, noContent, parsePage, pagedSuccess } = require('../../utils/response');
-const { idByCtx, nowMs } = require('../../config');
+const { success, _created, _noContent, parsePage, pagedSuccess } = require('../../utils/response');
+const { _idByCtx, _nowMs } = require('../../config');
 const { BusinessError } = require('../../middleware/error-handler');
-const { audit } = require('../../services/audit-service');
-const { syncOrderPayments } = require('../../services/order-payment-sync');
+const { _audit } = require('../../services/audit-service');
+const { _syncOrderPayments } = require('../../services/order-payment-sync');
 const { autoCompleteExpiredOrders } = require('./helpers');
 
 // v20261029b 演出结束自动完结（惰性触发，失败隔离不阻塞查询）

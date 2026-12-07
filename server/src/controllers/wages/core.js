@@ -43,7 +43,7 @@ const {
   _calcSettleWageItem
 } = require('./helpers');
 const punchParamsSvc = require('../../services/punch-params');
-const { detail } = require('./independent');
+const { _detail } = require('./independent');
 
 const create = async ctx => {
   const b = ctx.request.body;
@@ -1033,7 +1033,7 @@ const batchUnpost = async ctx => {
   });
   // 撤回后明细审核状态保留（已 approved 条目无需重审，直接可重新确认/过账；如需重审可逐条 reset）
   // v20261029i 撤回后自动重算该月工资条（假条变更等修正即时生效），失败不阻断撤回
-  let recalcOut = null;
+  let recalcOut;
   try {
     const { recalcLeaveWages } = require('./leave-recalc.js');
     recalcOut = await recalcLeaveWages(

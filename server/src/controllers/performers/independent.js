@@ -4,14 +4,14 @@
 /**
  * src/controllers/performers.js —— 演职人员花名册 CRUD
  */
-const { nanoid } = require('nanoid');
+const { _nanoid } = require('nanoid');
 const prisma = require('../../utils/prisma');
-const { success, created, parsePage, pagedSuccess } = require('../../utils/response');
-const { idByCtx, nowMs } = require('../../config');
+const { success, _created, parsePage, pagedSuccess } = require('../../utils/response');
+const { _idByCtx, nowMs } = require('../../config');
 const { BusinessError } = require('../../middleware/error-handler');
 const { audit } = require('../../services/audit-service');
 // 复用工资核算唯一扣罚口径（迟到20元/次、迟到超30分钟扣半日、旷工1天扣两日）
-const { computeAttendancePenalty } = require('../wages');
+const { _computeAttendancePenalty } = require('../wages');
 // 复用工资条订单溯源口径（v20261027c 演出日期天数）计算当月演出天数
 const { _orderBreakdownByStaff } = require('../wages/helpers');
 const {
@@ -21,7 +21,7 @@ const {
   classifyCrew,
   PRESENT_TYPES,
   normalizeRoleDept,
-  deptOfRoleFull
+  _deptOfRoleFull
 } = require('./helpers');
 
 const list = async ctx => {
@@ -154,7 +154,7 @@ const stats = async ctx => {
   const yearStart = new Date(year, 0, 1);
   const yearEnd = new Date(year + 1, 0, 1);
 
-  const [activeRows, allRows, attRows, attTypeGroups, castCrewYear] = await Promise.all([
+  const [activeRows, _allRows, _attRows, attTypeGroups, castCrewYear] = await Promise.all([
     prisma.performersDbV1.findMany({
       where: { status: 'active' },
       select: { primaryRole: true, employmentType: true }

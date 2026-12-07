@@ -66,7 +66,7 @@ const update = async ctx => {
     throw new BusinessError('NOT_FOUND', '分类不存在');
   }
   const patch = { updatedAt: new Date(), ts: BigInt(nowMs()) };
-  let newName = old.name;
+  let newName;
   if (b.name !== undefined) {
     newName = String(b.name || '').trim();
     if (!newName) {

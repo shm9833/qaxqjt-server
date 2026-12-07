@@ -135,10 +135,10 @@ async function recalcLeaveWages(prisma, h, opt) {
   const allItems0 = await prisma.wageItemsV1.findMany({ where: { batchId: { in: batches.map(b => b.id) } } });
   const taxRows = [];
   for (const it of allItems0) {
-    let note = {};
+    let note;
     try {
       note = JSON.parse(it.otherDeductionNote || '{}');
-    } catch (e) {
+    } catch (_e) {
       note = {};
     }
     if ((it.wageMode || note.mode) !== 'daily_pure' && Number(note.tax) > 0) {
@@ -183,10 +183,10 @@ async function recalcLeaveWages(prisma, h, opt) {
         agg();
         continue;
       }
-      let note = {};
+      let note;
       try {
         note = JSON.parse(it.otherDeductionNote || '{}');
-      } catch (e) {
+      } catch (_e) {
         note = {};
       }
       const mode = it.wageMode || note.mode || 'daily_pure';
@@ -215,7 +215,7 @@ async function recalcLeaveWages(prisma, h, opt) {
         continue;
       }
 
-      let nu = null;
+      let nu;
       try {
         if (mode === 'daily_pure') {
           const ob = orderMap[it.performerId];
@@ -228,7 +228,7 @@ async function recalcLeaveWages(prisma, h, opt) {
           let obOrig = null;
           try {
             obOrig = JSON.parse(it.orderBreakdown || 'null');
-          } catch (e) {
+          } catch (_e) {
             obOrig = null;
           }
           let showOrig = null;

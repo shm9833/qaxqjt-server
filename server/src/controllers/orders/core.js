@@ -32,7 +32,7 @@ const {
   round2,
   _cnStamp
 } = require('./helpers');
-const { detail } = require('./independent');
+const { _detail } = require('./independent');
 
 const create = async ctx => {
   const b = ctx.request.body;

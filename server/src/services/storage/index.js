@@ -54,6 +54,7 @@ function extOf(filename) {
 
 function safeOriginalName(name) {
   // 去路径穿越与控制字符，只保留 basename
+  // eslint-disable-next-line no-control-regex -- 文件名清洗需要匹配 ASCII 控制字符
   return path.basename(String(name || '')).replace(/[\x00-\x1f<>:"|?*]/g, '_');
 }
 

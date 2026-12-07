@@ -651,7 +651,7 @@ async function _markError({ bizType, bizId, flow, facts, actor, traceId, error, 
 
 /** 重复事件的返回：回放既有实例的判定结果，不再执行任何业务动作 */
 async function _duplicateResult(inst) {
-  let task = null;
+  let task;
   try {
     task = await prisma.approvalTask.findFirst({
       where: { instanceId: inst.id },
@@ -1023,7 +1023,7 @@ async function _findAccountsByRole(db, role) {
  * 审批人解析（运行时）
  * 支持 user / role / initiator / manager；manager=发起账号的创建人，缺失时回退 super_admin
  */
-async function _resolveApprovers(db, node, instance, facts) {
+async function _resolveApprovers(db, node, instance, _facts) {
   const rules = node && node.approvers && Array.isArray(node.approvers.rules) ? node.approvers.rules : [];
   const out = [];
   const seen = new Set();
@@ -1164,11 +1164,11 @@ async function _processV2(tx, instance, def, fromNodeId, facts) {
     }
 
     if (node.condition) {
-      let matched = false;
+      let matched;
       try {
         matched = _evalNode(node.condition, facts || {}, 0);
       } catch (err) {
-        throw new Error(`节点 ${node.id} 条件求值失败：${err.message}`);
+        throw new Error(`节点 ${node.id} 条件求值失败：${err.message}`, { cause: err });
       }
       await _writeConditionLog(tx, instance.id, node, matched, null);
       if (!matched) {
@@ -1312,7 +1312,7 @@ async function _notifyV2(scene, opts) {
 }
 
 /** v2 发起：建实例并推进到首个审批节点 */
-async function _advanceV2({ bizType, bizId, event, facts, actor, traceId, idemKey, flow }) {
+async function _advanceV2({ bizType, bizId, _event, facts, actor, traceId, idemKey, flow }) {
   const def = flow.definition;
   const check = approvalConfig.validateFlow(def, { bizType, flowCode: flow.def.flowCode });
   if (!check.ok) {

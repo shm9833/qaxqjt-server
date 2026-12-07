@@ -20,11 +20,11 @@
  * GET    /v1/wage-rules        规则列表
  * GET    /v1/wage-rules/:rankGrade  规则详情
  */
-const { nanoid } = require('nanoid');
+const { _nanoid } = require('nanoid');
 const prisma = require('../../utils/prisma');
-const { success, created, noContent } = require('../../utils/response');
-const { idByCtx, nowMs } = require('../../config');
-const { BusinessError } = require('../../middleware/error-handler');
+const { _success, _created, _noContent } = require('../../utils/response');
+const { _idByCtx, nowMs } = require('../../config');
+const { _BusinessError } = require('../../middleware/error-handler');
 const { audit } = require('../../services/audit-service');
 const punchParamsSvc = require('../../services/punch-params');
 const punchControlSvc = require('../../services/punch-control');
@@ -32,7 +32,7 @@ const punchControlSvc = require('../../services/punch-control');
 // ========== v20261024 区间结算（wrange1024）：从 batchNo 解析结算周期 ==========
 // 子区间批次：WB-YYYYMM-YYYYMMDD-YYYYMMDD-<rand>（generate 生成，如 WB-202610-20261001-20261015-K3JH2X9M）
 // 整月批次：WB-YYYYMM-<rand> 或自定义 batchNo → 返回 null（语义=整月；解析失败保守按整月处理，宁可多拦不错放）
-function _parseBatchPeriod(batchNo, wageMonth) {
+function _parseBatchPeriod(batchNo, _wageMonth) {
   if (!batchNo || typeof batchNo !== 'string') {
     return null;
   }

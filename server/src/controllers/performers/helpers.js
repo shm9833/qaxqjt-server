@@ -6,10 +6,10 @@
  */
 const { nanoid } = require('nanoid');
 const prisma = require('../../utils/prisma');
-const { success, created } = require('../../utils/response');
+const { _success, _created } = require('../../utils/response');
 const { idByCtx, nowMs } = require('../../config');
 const { BusinessError } = require('../../middleware/error-handler');
-const { audit } = require('../../services/audit-service');
+const { _audit } = require('../../services/audit-service');
 // 复用工资核算唯一扣罚口径（v20261012 打卡新规：迟到按打卡分钟1元/分·单场封顶30元·≥30分本场失效；事故分级10/30/50元/天）
 const { computeAttendancePenalty, _calcWageItem, _punchLateStatsByStaff, _parseBatchPeriod } = require('../wages');
 const punchParamsSvc = require('../../services/punch-params');
@@ -31,7 +31,7 @@ const toDailyRate = v => {
 // DB 无 department 列：部门统一落 employment_type（队别：演员队/乐队/舞美队/服装道具/行政），
 // 行当落 primary_role。历史上存在"部门名被误写入行当字段"的脏数据，此处统一归一化修复。
 const DEPT_NAMES = ['演员队', '乐队', '舞美队', '服装道具', '行政'];
-const DEPT_BY_CAT = { actor: '演员队', music: '乐队', stage: '舞美队' };
+const _DEPT_BY_CAT = { actor: '演员队', music: '乐队', stage: '舞美队' };
 
 // 完整 行当→队别 映射（与前端编辑弹窗 optgroup 分组、stdRole 归一口径一致，并覆盖历史遗留写法）。
 // 命中顺序：乐队 → 舞美队 → 演员队；均未命中（如"其他"）返回空串，保留用户所选队别。
@@ -308,7 +308,7 @@ async function _attendanceOfMonth(performerId, month, range) {
   return m;
 }
 
-async function syncPerformerToWageItems(performerId, fields) {
+async function syncPerformerToWageItems(performerId, _fields) {
   if (!performerId) {
     return { synced: 0, created: 0 };
   }
@@ -587,6 +587,7 @@ async function cleanupRejectedRecords() {
         ts: BigInt(nowMs())
       }
     });
+    // eslint-disable-next-line no-console -- 定时清理结果需要写入运维日志
     console.log(`[cleanupRejected] ${expired.length} 条退回记录已过期清除`);
     return expired.length;
   } catch (e) {
