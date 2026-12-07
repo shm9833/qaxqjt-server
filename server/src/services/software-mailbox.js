@@ -593,7 +593,12 @@ async function fetchUnreadMessages({ limit = 20, account = null } = {}) {
   const out = [];
   try {
     await client.connect();
-    await client.command(`LOGIN ${quoteImap(cfg.user)} ${quoteImap(cfg.password)}`);
+    const login = await client.command(`LOGIN ${quoteImap(cfg.user)} ${quoteImap(cfg.password)}`);
+    if (!login.ok) {
+      // 认证失败若继续往下走，163 会在 SELECT 阶段拒绝，日志只看到
+      // IMAP_SELECT_FAILED，掩盖「客户端授权码失效」这一真实根因。
+      throw new Error('IMAP_LOGIN_FAILED ' + String(login.status || '').slice(0, 160));
+    }
     // 163 要求先发 ID 命令，否则 SELECT 可能返回 Unsafe Login
     try {
       await client.command('ID ("name" "qaxqjt-cloud" "version" "1.0" "vendor" "qaxqjt")');
