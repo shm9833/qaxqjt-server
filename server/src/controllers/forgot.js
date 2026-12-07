@@ -21,6 +21,7 @@ const { hashPassword } = require('../utils/crypto');
 const { BusinessError } = require('../middleware/error-handler');
 const { audit } = require('../services/audit-service');
 const { sendMail, isMailerReady } = require('../services/smtp-sender');
+const logger = require('../utils/logger');
 const { nowMs } = require('../config');
 
 const CODE_TTL_MS = 5 * 60 * 1000;
@@ -99,6 +100,24 @@ function hitIp(ip) {
   rec.count += 1;
   return true;
 }
+
+/**
+ * 发信失败时归还本次占用的限流配额。
+ * 服务端故障期间没有真正发出邮件，不应消耗用户 60 秒冷却与每日 20 次配额；
+ * 否则管理员刚修好授权码，用户仍被「请 60 秒后再试 / 今日次数已达上限」挡住。
+ */
+function rollbackRateLimit(ip, email, lastMap) {
+  const rec = ipDaily.get(ip);
+  if (rec && rec.day === today()) {
+    rec.count = Math.max(0, rec.count - 1);
+    if (rec.count === 0) {
+      ipDaily.delete(ip);
+    }
+  }
+  if (lastMap && email) {
+    lastMap.delete(email);
+  }
+}
 async function findAccountsByEmail(email) {
   const rows = await prisma.accountsV2.findMany({
     where: { status: 'active', email: { not: null } },
@@ -157,6 +176,7 @@ const sendEmail = async ctx => {
   lastByEmail.set(email, Date.now());
 
   if (!isMailerReady()) {
+    rollbackRateLimit(ip, email, lastByEmail);
     ctx.status = 503;
     ctx.body = { ok: false, error: { code: 'MAIL_NOT_CONFIGURED', message: '邮件服务未配置，请联系系统管理员' } };
     return;
@@ -195,8 +215,13 @@ const sendEmail = async ctx => {
           '秦安县秦剧团文化演出有限公司'
         ].join('\n')
       });
-    } catch (_e) {
+    } catch (e) {
       codes.delete(sceneToken);
+      rollbackRateLimit(ip, email, lastByEmail);
+      logger.warn(
+        { code: e.code || 'MAIL_SEND_FAILED', phase: e.smtpPhase || '', err: e.message },
+        '找回密码验证码邮件发送失败'
+      );
       ctx.status = 503;
       ctx.body = { ok: false, error: { code: 'MAIL_SEND_FAILED', message: '验证码邮件发送失败，请稍后再试' } };
       return;
@@ -224,6 +249,7 @@ const sendUsername = async ctx => {
   lastUsernameByEmail.set(email, Date.now());
 
   if (!isMailerReady()) {
+    rollbackRateLimit(ip, email, lastUsernameByEmail);
     ctx.status = 503;
     ctx.body = { ok: false, error: { code: 'MAIL_NOT_CONFIGURED', message: '邮件服务未配置，请联系系统管理员' } };
     return;
@@ -249,7 +275,12 @@ const sendUsername = async ctx => {
           '秦安县秦剧团文化演出有限公司'
         ].join('\n')
       });
-    } catch (_e) {
+    } catch (e) {
+      rollbackRateLimit(ip, email, lastUsernameByEmail);
+      logger.warn(
+        { code: e.code || 'MAIL_SEND_FAILED', phase: e.smtpPhase || '', err: e.message },
+        '用户名找回邮件发送失败'
+      );
       ctx.status = 503;
       ctx.body = { ok: false, error: { code: 'MAIL_SEND_FAILED', message: '用户名邮件发送失败，请稍后再试' } };
       return;

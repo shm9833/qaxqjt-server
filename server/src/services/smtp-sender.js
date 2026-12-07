@@ -27,6 +27,26 @@ const logger = require('../utils/logger');
 
 const DEFAULT_TIMEOUT_MS = 25000;
 
+/** 把底层 SMTP 错误归成可运营的类别（不改变对外的统一 503 语义） */
+function classifySmtpError(err) {
+  const text = String((err && err.message) || '');
+  const phaseMatch = /^([A-Z_]+)\s/.exec(text);
+  const phase = phaseMatch ? phaseMatch[1] : 'unknown';
+  let code = 'SMTP_UNKNOWN';
+  if (/^AUTH_FAILED/.test(text) || /\b535\b/.test(text)) {
+    code = 'SMTP_AUTH_FAILED';
+  } else if (/SMTP_TIMEOUT|SMTP_CONNECT_TIMEOUT|ETIMEDOUT|ESOCKETTIMEDOUT/.test(text)) {
+    code = 'SMTP_TIMEOUT';
+  } else if (/ENOTFOUND|EAI_AGAIN|ECONNREFUSED|ECONNRESET|SMTP_CONNECTION_CLOSED|GREETING_FAILED/.test(text)) {
+    code = 'SMTP_CONNECT_FAILED';
+  } else if (/^(EHLO|AUTH_LOGIN|AUTH_USER|MAIL_FROM|RCPT_TO|DATA|DATA_END)_FAILED/.test(text)) {
+    code = 'SMTP_REJECTED';
+  } else if (/CERT|TLS|SSL|ERR_TLS/.test(text)) {
+    code = 'SMTP_TLS_FAILED';
+  }
+  return { code, phase };
+}
+
 /** 解析发信账号配置（SMTP_* 优先，缺省回退 IMAP 账号与主邮箱） */
 function resolveAccount() {
   const user = String(runtimeConfig.getStr('SOFTWARE_SMTP_USER') || env.SOFTWARE_IMAP_USER || '').trim();
@@ -242,10 +262,15 @@ class SmtpClient {
     }
   }
 
-  async send(message, recipients) {
-    const from = bareAddress(this.acc.from);
+  /** 握手：EHLO + AUTH（不产生任何邮件，供连通性自检复用） */
+  async handshake() {
     await this.command(`EHLO ${os.hostname() || 'qaxqjt-cloud'}`, 250, 'EHLO_FAILED');
     await this.auth();
+  }
+
+  async send(message, recipients) {
+    const from = bareAddress(this.acc.from);
+    await this.handshake();
     await this.command(`MAIL FROM:<${from}>`, 250, 'MAIL_FROM_FAILED');
     for (const rcpt of recipients) {
       await this.command(`RCPT TO:<${rcpt}>`, 250, 'RCPT_TO_FAILED');
@@ -295,7 +320,9 @@ async function sendMail(input) {
     .map(s => s.trim())
     .filter(Boolean);
   if (!to.length) {
-    throw new Error('MAIL_NO_RECIPIENT');
+    const err = new Error('MAIL_NO_RECIPIENT');
+    err.code = 'MAIL_NO_RECIPIENT';
+    throw err;
   }
 
   const subject = String((input && input.subject) || '软件授权注册码');
@@ -331,7 +358,10 @@ async function sendMail(input) {
     await client.send(message, to);
     return { messageId };
   } catch (err) {
-    logger.warn({ err: err.message, to, host: acc.host }, 'SMTP 发信失败');
+    const { code, phase } = classifySmtpError(err);
+    err.code = code;
+    err.smtpPhase = phase;
+    logger.warn({ code, phase, err: err.message, to, host: acc.host, port: acc.port, user: acc.user }, 'SMTP 发信失败');
     throw err;
   } finally {
     clearTimeout(timer);
@@ -339,4 +369,45 @@ async function sendMail(input) {
   }
 }
 
-module.exports = { isMailerReady, sendMail, mailerInfo };
+/**
+ * 只验证「能否连上并通过认证」：不发信、不写库、不消耗业务配额。
+ * 供 scripts/smtp-selftest.js 与后续后台「测试连接」复用。
+ */
+async function verifySmtp() {
+  const acc = resolveAccount();
+  if (!isMailerReady()) {
+    const err = new Error('MAIL_NOT_CONFIGURED：SMTP 账号或授权码未配置');
+    err.code = 'MAIL_NOT_CONFIGURED';
+    throw err;
+  }
+  const client = new SmtpClient(acc, DEFAULT_TIMEOUT_MS);
+  const timer = setTimeout(() => {
+    client.error = new Error('SMTP_TIMEOUT');
+    if (client.socket) {
+      client.socket.destroy();
+    }
+    client._flush();
+  }, DEFAULT_TIMEOUT_MS);
+  try {
+    await client.connect();
+    await client.handshake();
+    return {
+      ok: true,
+      host: acc.host,
+      port: acc.port,
+      secure: acc.secure,
+      user: acc.user,
+      source: runtimeConfig.sourceOf('SOFTWARE_SMTP_PASSWORD')
+    };
+  } catch (err) {
+    const classified = classifySmtpError(err);
+    err.code = classified.code;
+    err.smtpPhase = classified.phase;
+    throw err;
+  } finally {
+    clearTimeout(timer);
+    client.quit();
+  }
+}
+
+module.exports = { isMailerReady, sendMail, mailerInfo, verifySmtp };
