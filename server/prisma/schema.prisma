@@ -469,6 +469,26 @@ model Appointment {
   venueCity             String?   @map("venue_city")
   venueDistrict         String?   @map("venue_district")
   venueAddress          String?   @map("venue_address")
+
+  villageName           String?    @map("village_name")
+
+  templeName            String?    @map("temple_name")
+
+  geoLat                Decimal?   @map("geo_lat")
+
+  geoLng                Decimal?   @map("geo_lng")
+
+  geoAccuracy           Decimal?   @map("geo_accuracy")
+
+  geoAddr               String?    @map("geo_addr")
+
+  geoCapturedAt         DateTime?  @map("geo_captured_at")
+
+  geoSource             String?    @map("geo_source")
+
+  venueLat              Decimal?   @map("venue_lat")
+
+  venueLng              Decimal?   @map("venue_lng")
   estimatedBudget       Decimal?  @map("estimated_budget")
   totalPerformanceFee   Decimal?  @map("total_performance_fee")
   depositAmount         Decimal?  @map("deposit_amount")
@@ -594,6 +614,26 @@ model Order {
   performanceEndDate   DateTime? @map("performance_end_date")
   performanceCount     Int?      @map("performance_count")
   venueFullAddress     String?   @map("venue_full_address")
+
+  villageName           String?    @map("village_name")
+
+  templeName            String?    @map("temple_name")
+
+  geoLat                Decimal?   @map("geo_lat")
+
+  geoLng                Decimal?   @map("geo_lng")
+
+  geoAccuracy           Decimal?   @map("geo_accuracy")
+
+  geoAddr               String?    @map("geo_addr")
+
+  geoCapturedAt         DateTime?  @map("geo_captured_at")
+
+  geoSource             String?    @map("geo_source")
+
+  venueLat              Decimal?   @map("venue_lat")
+
+  venueLng              Decimal?   @map("venue_lng")
   specialRequirements  String?   @map("special_requirements")
   internalRemark       String?   @map("internal_remark")
   cancellationReason   String?   @map("cancellation_reason")
@@ -2092,3 +2132,405 @@ model MessageDelivery {
 // ==============================================================================
 // 批次：消息中心与审批（退款本期不建申请单，订单转退款由审批规则拦截）
 // ==============================================================================
+
+
+// ==============================================================================
+// 智能客服：问答留痕（前台匿名写入，后台查看待办）
+// ==============================================================================
+
+model KefuQuestion {
+  id        String    @id
+  question  String
+  matched   Boolean   @default(false)
+  answerId  String?   @map("answer_id")
+  page      String?
+  refUrl    String?   @map("ref_url")
+  ua        String?
+  ip        String?
+  status    String    @default("new") // auto / new / handled / ignored
+  note      String?
+  handledAt DateTime? @map("handled_at")
+  createdAt DateTime  @default(now()) @map("created_at")
+  ts        BigInt    @map("_ts")
+
+  @@index([matched, createdAt], map: "idx_kefu_matched")
+  @@index([status], map: "idx_kefu_status")
+  @@map("kefu_question")
+}
+
+
+// ==============================================================================
+// 签约抽奖激励（庙会演出预约）· 奖金池 / 抽奖 / 分阶段发放
+// 设计要点：
+//   1) 奖金池 = 订单合计总价 × 比例（比例硬约束在 2%–5% 区间，可配置）
+//   2) 签约即开通抽奖资格（status=eligible），抽奖一次性、幂等
+//   3) 抽奖后即时发放 20%，剩余 80% 于演出结束后自动结算
+//   4) 每笔金额留存计算依据（baseAmount/rate/pool/instant/final），可复算校验
+//   5) 全程事件日志 lottery_event_logs，异常不吞（status=pending_review）
+// ==============================================================================
+
+model LotteryConfig {
+  id               String   @id
+  version          Int      @unique(map: "idx_lotcfg_version")
+  isActive         Boolean  @default(false) @map("is_active")
+  minRate          Decimal  @map("min_rate")
+  maxRate          Decimal  @map("max_rate")
+  defaultRate      Decimal  @map("default_rate")
+  instantShare     Decimal  @default(0.2) @map("instant_share")
+  drawMode         String   @default("tiered") @map("draw_mode") // tiered=抽奖定档 / fixed=固定比例
+  tiersJson        String?  @map("tiers_json")
+  minDays          Int      @default(4) @map("min_days")
+  minShows         Int      @default(8) @map("min_shows")
+  packageMatch     String   @default("庙会") @map("package_match")
+  settleGraceHours Int      @default(0) @map("settle_grace_hours")
+  payoutChannel    String   @default("balance") @map("payout_channel") // balance=奖金账户即时入账 / wechat / bank
+  maxAmountCap     Decimal? @map("max_amount_cap")
+  updatedBy        String?  @map("updated_by")
+  createdAt        DateTime @default(now()) @map("created_at")
+  ts               BigInt   @map("_ts")
+
+  @@index([isActive], map: "idx_lotcfg_active")
+  @@map("lottery_configs")
+}
+
+model LotteryAccount {
+  id                String    @id
+  orderId           String    @unique(map: "idx_lotacct_order")
+  orderNo           String    @map("order_no")
+  customerId        String    @map("customer_id")
+  customerName      String    @map("customer_name")
+  phone             String?
+  status            String    @default("eligible") // eligible/drawn/settling/settled/void/pending_review
+  eligibilityJson   String    @map("eligibility_json")
+  packageType       String?   @map("package_type")
+  performanceDays   Int       @default(0) @map("performance_days")
+  performanceCount  Int       @default(0) @map("performance_count")
+  baseAmount        Decimal   @default(0) @map("base_amount")
+  configId          String    @map("config_id")
+  poolRate          Decimal?  @map("pool_rate")
+  estimatedPool     Decimal?  @map("estimated_pool")
+  poolAmount        Decimal?  @map("pool_amount")
+  instantAmount     Decimal?  @map("instant_amount")
+  finalAmount       Decimal?  @map("final_amount")
+  drawnAt           DateTime? @map("drawn_at")
+  fingerprint           String?    @map("fingerprint")
+  deviceComposite       String?    @map("device_composite")
+  geoStatus             String?    @map("geo_status")
+  geoDistanceKm         Decimal?   @map("geo_distance_km")
+  conflictStatus        String?    @map("conflict_status")
+  performanceStartDate DateTime? @map("performance_start_date")
+  performanceEndDate   DateTime? @map("performance_end_date")
+  settleDueAt       DateTime? @map("settle_due_at")
+  settledAt         DateTime? @map("settled_at")
+  voidReason        String?   @map("void_reason")
+  attemptCount      Int       @default(0) @map("attempt_count")
+  lastError         String?   @map("last_error")
+  createdBy         String?   @map("created_by")
+  createdAt         DateTime  @default(now()) @map("created_at")
+  updatedAt         DateTime  @updatedAt @map("updated_at")
+  ts                BigInt    @map("_ts")
+
+  @@index([status, settleDueAt], map: "idx_lotacct_status_due")
+  @@index([phone], map: "idx_lotacct_phone")
+  @@index([customerId], map: "idx_lotacct_customer")
+  @@map("lottery_accounts")
+}
+
+model LotteryDraw {
+  id            String   @id
+  accountId     String   @unique(map: "idx_lotdraw_account")
+  orderId       String   @map("order_id")
+  orderNo       String   @map("order_no")
+  tierLabel     String   @map("tier_label")
+  rate          Decimal
+  baseAmount    Decimal  @map("base_amount")
+  poolAmount    Decimal  @map("pool_amount")
+  instantAmount Decimal  @map("instant_amount")
+  finalAmount   Decimal  @map("final_amount")
+  randomSeed    String?  @map("random_seed")
+  clientIp      String?  @map("client_ip")
+  userAgent     String?  @map("user_agent")
+  createdAt     DateTime @default(now()) @map("created_at")
+  fingerprint           String?    @map("fingerprint")
+  ts            BigInt   @map("_ts")
+
+  @@index([orderId], map: "idx_lotdraw_order")
+  @@map("lottery_draws")
+}
+
+model LotteryPayout {
+  id             String    @id
+  accountId      String    @map("account_id")
+  orderId        String    @map("order_id")
+  stage          String // instant / final
+  amount         Decimal
+  status         String    @default("pending") // pending/paid/failed/cancelled
+  channel        String    @default("balance") // balance/wechat/bank/cash
+  payRef         String?   @map("pay_ref")
+  idempotencyKey String    @unique(map: "idx_lotpay_idem") @map("idempotency_key")
+  paidAt         DateTime? @map("paid_at")
+  operator       String?
+  note           String?
+  failReason     String?   @map("fail_reason")
+  attemptCount   Int       @default(0) @map("attempt_count")
+  createdAt      DateTime  @default(now()) @map("created_at")
+  updatedAt      DateTime  @updatedAt @map("updated_at")
+  ts             BigInt    @map("_ts")
+
+  @@index([accountId, stage], map: "idx_lotpay_account")
+  @@index([status, createdAt], map: "idx_lotpay_status")
+  @@map("lottery_payouts")
+}
+
+model LotteryEventLog {
+  id          String   @id
+  accountId   String?  @map("account_id")
+  orderId     String?  @map("order_id")
+  event       String // activated/eligibility_rejected/draw/instant_issued/final_settled/voided/blocked/alert/verify_failed
+  level       String   @default("info") // info/warn/error
+  payloadJson String?  @map("payload_json")
+  operator    String?
+  createdAt   DateTime @default(now()) @map("created_at")
+  ts          BigInt   @map("_ts")
+
+  @@index([accountId, createdAt], map: "idx_lotevt_account")
+  @@index([level, createdAt], map: "idx_lotevt_level")
+  @@map("lottery_event_logs")
+}
+
+
+// ==============================================================================
+// 风控与安全加固（V2）· 村庙绑定 / 设备指纹 / 刷奖冲突 / 入侵事件 / 二次验证
+// 设计原则：
+//   1) 全部为新增表，不改动既有表结构（仅给 appointments / orders 追加可空列）
+//   2) 所有唯一性由数据库硬约束兜底，避免应用层竞态
+//   3) 事件表只追加不更新，保留取证快照，便于事后审计与追责
+// ==============================================================================
+
+// ---------------------------------------------------------------------------
+// 行政村 ↔ 庙会名称 唯一绑定
+// 唯一键 (province, city, district, villageName) 保证「一村一庙会」
+// SQLite 下 NULL 不参与唯一比较，故四列均默认空串而非可空
+// ---------------------------------------------------------------------------
+model VillageTemple {
+  id            String   @id
+  province      String   @default("")
+  city          String   @default("")
+  district      String   @default("")
+  villageName   String   @default("") @map("village_name")
+  templeName    String   @default("") @map("temple_name")
+  templeAliases String?  @map("temple_aliases") // 别名，竖线分隔，用于识别同村异写
+  status        String   @default("active") // active/disabled/merged
+  mergedToId    String?  @map("merged_to_id")
+  source        String   @default("manual") // manual/import/appointment
+  remark        String?
+  createdBy     String?  @map("created_by")
+  updatedBy     String?  @map("updated_by")
+  createdAt     DateTime @default(now()) @map("created_at")
+  updatedAt     DateTime @updatedAt @map("updated_at")
+  ts            BigInt   @map("_ts")
+
+  @@unique([province, city, district, villageName], map: "idx_vt_village")
+  @@index([district, templeName], map: "idx_vt_temple")
+  @@index([status], map: "idx_vt_status")
+  @@map("village_temples")
+}
+
+// ---------------------------------------------------------------------------
+// 设备指纹（服务端聚合视图）
+// fingerprint 为客户端多因子哈希；compositeKey 为服务端 ip+ua+fingerprint 二次聚合，
+// 用于识别「指纹伪造但 IP/UA 一致」的换指纹刷奖。
+// ---------------------------------------------------------------------------
+model DeviceFingerprint {
+  id              String    @id
+  fingerprint     String    @unique(map: "idx_devfp_fp")
+  compositeKey    String    @map("composite_key")
+  ipHash          String?   @map("ip_hash")
+  uaHash          String?   @map("ua_hash")
+  platform        String? // web-ios/web-android/wxmp-ios/wxmp-android
+  screen          String?
+  firstIp         String?   @map("first_ip")
+  lastIp          String?   @map("last_ip")
+  ipCount         Int       @default(1) @map("ip_count")
+  riskScore       Int       @default(0) @map("risk_score")
+  riskLevel       String    @default("low") @map("risk_level") // low/medium/high/critical
+  drawCountTotal  Int       @default(0) @map("draw_count_total")
+  drawCountToday  Int       @default(0) @map("draw_count_today")
+  checkCountToday Int       @default(0) @map("check_count_today")
+  dayKey          String?   @map("day_key") // 东八区 YYYY-MM-DD
+  lastDrawAt      DateTime? @map("last_draw_at")
+  lastSeenAt      DateTime? @map("last_seen_at")
+  blockedUntil    DateTime? @map("blocked_until")
+  blockReason     String?   @map("block_reason")
+  linkedOrders    String?   @map("linked_orders") // JSON 数组，最多保留 20 条
+  linkedPhones    String?   @map("linked_phones") // 竖线分隔去重
+  firstSeenAt     DateTime  @default(now()) @map("first_seen_at")
+  createdAt       DateTime  @default(now()) @map("created_at")
+  updatedAt       DateTime  @updatedAt @map("updated_at")
+  ts              BigInt    @map("_ts")
+
+  @@index([dayKey, drawCountToday], map: "idx_devfp_day")
+  @@index([riskLevel, riskScore], map: "idx_devfp_risk")
+  @@index([compositeKey], map: "idx_devfp_composite")
+  @@map("device_fingerprints")
+}
+
+// ---------------------------------------------------------------------------
+// 刷奖冲突单：同一行政村 / 同设备 / 同 IP 段 多人签约或抽奖时生成，支持人工介入
+// ---------------------------------------------------------------------------
+model LotteryConflict {
+  id             String    @id
+  conflictNo     String    @unique(map: "idx_ltcf_no") @map("conflict_no")
+  type           String // same_device_multi_order / same_ip_burst / same_village_multi_contract / phone_pattern / geo_mismatch / behavior_bot
+  ruleKey        String?   @map("rule_key")
+  severity       String    @default("medium") // low/medium/high/critical
+  status         String    @default("open") // open/investigating/resolved/dismissed
+  score          Int       @default(0)
+  village        String?
+  templeName     String?   @map("temple_name")
+  accountIds     String?   @map("account_ids") // JSON 数组
+  orderIds       String?   @map("order_ids") // JSON 数组
+  fingerprints   String? // JSON 数组
+  ipList         String?   @map("ip_list")
+  phoneList      String?   @map("phone_list")
+  evidenceJson   String    @map("evidence_json")
+  autoAction     String?   @map("auto_action") // none/hold_settlement/hold_draw/block
+  detectedAt     DateTime  @default(now()) @map("detected_at")
+  handledBy      String?   @map("handled_by")
+  handledAt      DateTime? @map("handled_at")
+  resolution     String? // cleared/voided/merged/false_positive
+  resolutionNote String?   @map("resolution_note")
+  createdAt      DateTime  @default(now()) @map("created_at")
+  updatedAt      DateTime  @updatedAt @map("updated_at")
+  ts             BigInt    @map("_ts")
+
+  @@index([status, severity], map: "idx_ltcf_status")
+  @@index([type, detectedAt], map: "idx_ltcf_type")
+  @@index([village, templeName], map: "idx_ltcf_village")
+  @@map("lottery_conflicts")
+}
+
+// ---------------------------------------------------------------------------
+// 安全事件（入侵检测 / 限流 / 签名失败 / 地理异常）
+// 入侵类事件写入时为 append-only，含原始报文摘要与断开耗时，满足取证要求
+// ---------------------------------------------------------------------------
+model SecurityEvent {
+  id           String   @id
+  eventNo      String   @unique(map: "idx_secevt_no") @map("event_no")
+  category     String // intrusion/ratelimit/signature/geo/device/conflict/stepup
+  type         String // sqli/xss/path_traversal/scanner/bruteforce/replay/bad_signature/geo_mismatch/...
+  severity     String   @default("medium") // low/medium/high/critical
+  action       String   @default("logged") // logged/throttled/blocked/disconnected/queued_review
+  sourceIp     String?  @map("source_ip")
+  method       String?
+  path         String?
+  queryString  String?  @map("query_string")
+  userAgent    String?  @map("user_agent")
+  referer      String?
+  fingerprint  String?
+  userId       String?  @map("user_id")
+  matchedRule  String?  @map("matched_rule")
+  headersJson  String?  @map("headers_json")
+  bodySample   String?  @map("body_sample") // 脱敏并截断至 512 字符
+  payloadDigest String? @map("payload_digest") // 原始报文 sha256，取证比对
+  traceId      String?  @map("trace_id")
+  disconnectMs Int?     @map("disconnect_ms") // 从命中规则到断开连接的毫秒数
+  extraJson    String?  @map("extra_json")
+  createdAt    DateTime @default(now()) @map("created_at")
+  ts           BigInt   @map("_ts")
+
+  @@index([category, createdAt], map: "idx_secevt_cat")
+  @@index([sourceIp, createdAt], map: "idx_secevt_ip")
+  @@index([severity, createdAt], map: "idx_secevt_sev")
+  @@index([type, createdAt], map: "idx_secevt_type")
+  @@map("security_events")
+}
+
+// ---------------------------------------------------------------------------
+// 请求签名 nonce 去重（防重放）。带 TTL，由定时任务清理。
+// ---------------------------------------------------------------------------
+model RequestNonce {
+  id        String   @id
+  nonce     String   @unique(map: "idx_nonce_value")
+  clientId  String?  @map("client_id")
+  path      String?
+  expiresAt DateTime @map("expires_at")
+  createdAt DateTime @default(now()) @map("created_at")
+  ts        BigInt   @map("_ts")
+
+  @@index([expiresAt], map: "idx_nonce_exp")
+  @@map("request_nonces")
+}
+
+// ---------------------------------------------------------------------------
+// 敏感操作二次验证挑战（抽奖、发放确认、配置变更）
+// ---------------------------------------------------------------------------
+model StepUpChallenge {
+  id          String    @id
+  userId      String    @map("user_id")
+  scene       String // lottery.draw / lottery.payout.paid / lottery.config.update / conflict.resolve
+  channel     String    @default("sms") // sms/totp/operator
+  codeHash    String    @map("code_hash")
+  target      String? // 手机号掩码或操作对象
+  attempts    Int       @default(0)
+  maxAttempts Int       @default(5) @map("max_attempts")
+  expiresAt   DateTime  @map("expires_at")
+  consumedAt  DateTime? @map("consumed_at")
+  createdAt   DateTime  @default(now()) @map("created_at")
+  ts          BigInt    @map("_ts")
+
+  @@index([userId, scene, createdAt], map: "idx_stepup_user")
+  @@index([expiresAt], map: "idx_stepup_exp")
+  @@map("step_up_challenges")
+}
+
+// ---------------------------------------------------------------------------
+// 风控配置（版本化，只新增不原地改；账户/事件记录 configId 保证可复算）
+// ---------------------------------------------------------------------------
+model RiskConfig {
+  id                       String   @id
+  version                  Int      @unique(map: "idx_riskcfg_version")
+  isActive                 Boolean  @default(false) @map("is_active")
+
+  deviceDailyDrawLimit     Int      @default(1) @map("device_daily_draw_limit")
+  deviceDailyCheckLimit    Int      @default(20) @map("device_daily_check_limit")
+  deviceBlockHours         Int      @default(24) @map("device_block_hours")
+  ipDailyDrawLimit         Int      @default(3) @map("ip_daily_draw_limit")
+  ipHourlyCheckLimit       Int      @default(30) @map("ip_hourly_check_limit")
+
+  minIntervalMs            Int      @default(1500) @map("min_interval_ms")
+  intervalCvThreshold      Decimal  @default(0.12) @map("interval_cv_threshold")
+  requireUaConsistency     Boolean  @default(true) @map("require_ua_consistency")
+  maxIpJumpPerDay          Int      @default(3) @map("max_ip_jump_per_day")
+
+  signatureEnabled         Boolean  @default(true) @map("signature_enabled")
+  signatureSkewSec         Int      @default(300) @map("signature_skew_sec")
+  nonceTtlSec              Int      @default(600) @map("nonce_ttl_sec")
+
+  geoEnabled               Boolean  @default(true) @map("geo_enabled")
+  geoSameDistrictKm        Decimal  @default(50) @map("geo_same_district_km")
+  geoSameCityKm            Decimal  @default(150) @map("geo_same_city_km")
+  geoAccuracyMaxM          Int      @default(2000) @map("geo_accuracy_max_m")
+  geoAction                String   @default("flag") @map("geo_action") // flag/manual/block
+
+  conflictWindowHours      Int      @default(72) @map("conflict_window_hours")
+  conflictAutoBlockScore   Int      @default(80) @map("conflict_auto_block_score")
+  conflictDeviceWeight     Int      @default(35) @map("conflict_device_weight")
+  conflictIpWeight         Int      @default(20) @map("conflict_ip_weight")
+  conflictPhoneWeight      Int      @default(15) @map("conflict_phone_weight")
+  conflictVillageWeight    Int      @default(20) @map("conflict_village_weight")
+  conflictTimingWeight     Int      @default(10) @map("conflict_timing_weight")
+
+  intrusionEnabled         Boolean  @default(true) @map("intrusion_enabled")
+  intrusionDisconnect      Boolean  @default(true) @map("intrusion_disconnect")
+  bruteForceWindowMin      Int      @default(10) @map("brute_force_window_min")
+  bruteForceMaxFail        Int      @default(8) @map("brute_force_max_fail")
+  stepUpScenes             String?  @map("step_up_scenes")
+
+  updatedBy                String?  @map("updated_by")
+  createdAt                DateTime @default(now()) @map("created_at")
+  ts                       BigInt   @map("_ts")
+
+  @@index([isActive], map: "idx_riskcfg_active")
+  @@map("risk_configs")
+}

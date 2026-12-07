@@ -2301,8 +2301,7 @@ v1.post('/analytics/events', async ctx => {
     // 记录到日志（生产环境可替换为数据库存储或第三方服务）
     const timestamp = new Date().toISOString();
     events.forEach(evt => {
-      // eslint-disable-next-line no-console -- 埋点日志按既有运维约定输出到标准输出
-      console.log(`[Analytics] ${timestamp} device=${deviceId} event=${evt.event}`, {
+      require('../../utils/logger').info(`[Analytics] ${timestamp} device=${deviceId} event=${evt.event}`, {
         properties: evt.properties,
         env: evt.env,
         timestamp: evt.timestamp
@@ -2567,5 +2566,17 @@ v1.get(
   requireRole(['super_admin', 'ops', 'director', 'finance_admin', 'finance_view']),
   globalSearchCtrl.search
 );
+
+/* ====== 智能客服 kefu 路由注册（v1，前台匿名可写）====== */
+const kefuCtrl = require('../../controllers/kefu');
+v1.post('/kefu/ask', kefuCtrl.ask);
+v1.post('/kefu/unanswered', kefuCtrl.unanswered);
+v1.get('/kefu/unanswered', requireRole(['super_admin', 'ops', 'director']), kefuCtrl.list);
+v1.get('/kefu/pending', requireRole(['super_admin', 'ops', 'director']), kefuCtrl.pending);
+v1.patch('/kefu/unanswered/:id', requireRole(['super_admin', 'ops']), kefuCtrl.mark);
+
+/* ====== 签约抽奖激励 lottery（庙会演出预约·奖金池/抽奖/分阶段发放）====== */
+require('./lottery')(v1);
+require('./security')(v1);
 
 module.exports = v1;

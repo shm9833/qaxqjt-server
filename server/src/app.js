@@ -87,6 +87,9 @@ if (!isDev) {
 // 8.4 桌面版安装包下载（公开只读，必须在鉴权前）
 app.use(serveDownloads({ prefix: '/downloads' }));
 
+// 8.4.1 安全加固（入侵检测 / 限流 / 签名 / 二次确认）
+require('./security').mount(app);
+
 app.use(jwtAuth());
 app.use(requireAuth({ allowAnonymous: true }));
 
