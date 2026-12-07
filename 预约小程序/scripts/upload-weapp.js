@@ -101,10 +101,26 @@ const robot = Number(process.env.WX_ROBOT) || 1;
     }
   });
 
-  console.log('\n上传成功：');
+  console.log('\nUPLOAD_OK');
+  console.log('上传成功：');
   console.log(JSON.stringify(result, null, 2));
   console.log('\n下一步：公众平台 → 管理 → 版本管理 → 将开发版设为体验版 → 添加体验成员。');
+  if (process.env.WX_RESULT_FILE) {
+    try {
+      require('fs').writeFileSync(process.env.WX_RESULT_FILE,
+        JSON.stringify({ ok: true, version, desc, robot, result }, null, 2));
+    } catch (e) { /* 结果文件写入失败不影响上传结果 */ }
+  }
+  // miniprogram-ci leaves keep-alive handles open: the event loop never
+  // drains, so any parent process would wait forever. Exit explicitly.
+  process.exit(0);
 })().catch(err => {
   console.error('\n上传失败：', err);
-  process.exitCode = 1;
+  if (process.env.WX_RESULT_FILE) {
+    try {
+      require('fs').writeFileSync(process.env.WX_RESULT_FILE,
+        JSON.stringify({ ok: false, code: err && err.code, message: err && err.message }));
+    } catch (e) { /* ignore */ }
+  }
+  process.exit(1);
 });
