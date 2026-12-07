@@ -90,6 +90,25 @@ async function main() {
   copyTo(exe, SERVER_DOWNLOADS);
   copyTo(exe, DEPLOY_DOWNLOADS);
 
+  // runtime 清单与运行时包：桌面端 driver/ensureRuntime() 会请求
+  //   /downloads/qaxqjt-desktop-manifest-<version>.json 做关键文件哈希校验，
+  //   并在文件缺失/哈希异常时下载 /downloads/qaxqjt-desktop-runtime-<version>.zip 自愈。
+  // 两者都随发布一起进 downloads，否则客户端只能降级为「官网不可达，跳过校验」。
+  const runtimeZip = path.join(DIST, `qaxqjt-desktop-runtime-${version}.zip`);
+  const runtimeManifest = path.join(DIST, `qaxqjt-desktop-manifest-${version}.json`);
+  const runtimePublished = fs.existsSync(runtimeZip) && fs.existsSync(runtimeManifest);
+  if (runtimePublished) {
+    copyTo(runtimeZip, SERVER_DOWNLOADS);
+    copyTo(runtimeZip, DEPLOY_DOWNLOADS);
+    copyTo(runtimeManifest, SERVER_DOWNLOADS);
+    copyTo(runtimeManifest, DEPLOY_DOWNLOADS);
+  } else {
+    console.warn(
+      '[publish-update] 警告：未找到 runtime 清单或运行时包，桌面端自愈校验将跳过。请先执行：\n' +
+        `  QAXQJT_VERSION=${version} node desktop/scripts/make-runtime-zip.js`
+    );
+  }
+
   const config = JSON.parse(fs.readFileSync(CONFIG_PATH, 'utf8'));
   const backup = CONFIG_PATH + '.bak-' + new Date().toISOString().replace(/[-:TZ.]/g, '').slice(0, 14);
   if (!fs.existsSync(backup)) fs.copyFileSync(CONFIG_PATH, backup);
@@ -111,7 +130,17 @@ async function main() {
 
   console.log(
     JSON.stringify(
-      { ok: true, version, schemaVersion, size, sha256, downloadUrl, exe, configBackup: backup },
+      {
+        ok: true,
+        version,
+        schemaVersion,
+        size,
+        sha256,
+        downloadUrl,
+        exe,
+        runtimePublished,
+        configBackup: backup
+      },
       null,
       2
     )
