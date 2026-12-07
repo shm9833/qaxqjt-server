@@ -4,6 +4,7 @@ import { useState, useEffect } from 'react'
 import CoverImage from '../../components/CoverImage'
 import SectionTitle from '../../components/SectionTitle'
 import VersionUpdate from '../../components/version-update'
+import LotteryBubble from '../../components/LotteryBubble'
 import { useTabBarSync } from '../../hooks/useTabBarSync'
 import { useVersionUpdate } from '../../hooks/useVersionUpdate'
 import { getProfile, getUpcoming, UpcomingItem } from '../../services/api'
@@ -254,6 +255,9 @@ export default function Home() {
       >
         <Text className={styles.footerText}>秦安县秦剧团文化演出有限公司云端预约管理系统 V1.0</Text>
       </View>
+
+      {/* 签约抽奖气泡：固定右下、避让安全区，首屏延迟出现避免与首屏内容抢注意力 */}
+      <LotteryBubble emphasize href="/pages/webview/index?url=%2Flottery.html" />
     </View>
   )
 }

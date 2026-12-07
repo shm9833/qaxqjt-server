@@ -1,0 +1,679 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>签约抽奖激励 - 秦安县秦剧团云端预约管理系统</title>
+<link rel="icon" type="image/svg+xml" href="../favicon.svg" />
+<script>
+  (function () {
+    try {
+      var t = localStorage.getItem('qaxqjt_access_token');
+      if (!t) { location.replace('login.html?redirect=' + encodeURIComponent('lottery.html')); }
+    } catch (e) { location.replace('login.html'); }
+  })();
+</script>
+<style>
+  :root{--red:#8B0000;--red-2:#a81414;--gold:#D4AF37;--ink:#2b2b2b;--line:#eee7d8;--bg:#f6f3ec;
+        --blue:#0F4C81;--green:#1f7a44;}
+  *{box-sizing:border-box;}
+  body{margin:0;background:var(--bg);color:var(--ink);
+    font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif;font-size:14px;}
+  .topbar{background:linear-gradient(135deg,var(--red),var(--red-2));color:#fff;
+    padding:14px 22px;display:flex;align-items:center;gap:14px;flex-wrap:wrap;
+    box-shadow:0 2px 10px rgba(139,0,0,.18);}
+  .topbar h1{margin:0;font-size:17px;font-weight:600;letter-spacing:.5px;}
+  .topbar .badge{background:rgba(255,255,255,.16);border:1px solid rgba(212,175,55,.7);
+    color:#ffe27a;border-radius:999px;padding:3px 10px;font-size:12px;}
+  .topbar .sp{margin-left:auto;display:flex;gap:10px;align-items:center;}
+  .topbar a{color:#fff;text-decoration:none;font-size:13px;opacity:.9;}
+  .topbar a:hover{opacity:1;text-decoration:underline;}
+  .wrap{padding:18px 22px 60px;max-width:1280px;margin:0 auto;}
+  .kpis{display:grid;grid-template-columns:repeat(5,1fr);gap:12px;margin-bottom:16px;}
+  .kpi{background:#fff;border:1px solid var(--line);border-radius:12px;padding:14px 16px;
+    box-shadow:0 2px 10px rgba(139,0,0,.04);}
+  .kpi span{display:block;font-size:12px;color:#8a7a62;margin-bottom:6px;}
+  .kpi b{font-size:20px;color:var(--blue);letter-spacing:.3px;}
+  .kpi b small{font-size:12px;color:#8a7a62;font-weight:600;margin-left:3px;}
+  .kpi.alert b{color:var(--red);}
+  .toolbar{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:14px;}
+  .tab{padding:8px 16px;border-radius:999px;border:1px solid var(--line);background:#fff;
+    cursor:pointer;font-size:13px;color:#6b5f4c;font-family:inherit;}
+  .tab.on{background:linear-gradient(135deg,var(--red),var(--red-2));color:#fff;border-color:transparent;}
+  .btn{padding:8px 14px;border-radius:8px;border:1px solid var(--line);background:#fff;
+    cursor:pointer;font-family:inherit;font-size:13px;color:#4a4235;}
+  .btn:hover{border-color:var(--gold);color:var(--red);}
+  .btn.pri{background:linear-gradient(135deg,var(--red),var(--red-2));color:#fff;border-color:transparent;}
+  .btn.gold{background:linear-gradient(135deg,#D8C078,#B99B4E);color:#3b2f14;border-color:transparent;}
+  .btn:disabled{opacity:.5;cursor:not-allowed;}
+  input[type=text],input[type=number],select{padding:8px 10px;border:1px solid var(--line);
+    border-radius:8px;font-family:inherit;font-size:13px;color:#2b2b2b;background:#fff;}
+  input[type=text]:focus,input[type=number]:focus,select:focus{outline:none;border-color:var(--gold);}
+  .card{background:#fff;border-radius:12px;border:1px solid var(--line);overflow:hidden;
+    box-shadow:0 2px 10px rgba(139,0,0,.05);}
+  .card.hide{display:none;}
+  table{width:100%;border-collapse:collapse;}
+  th,td{padding:11px 12px;text-align:left;font-size:13px;vertical-align:middle;border-bottom:1px solid #f4efe4;}
+  th{background:#fdfaf4;color:#7a6a52;font-weight:600;font-size:12.5px;white-space:nowrap;}
+  tr:hover td{background:#fffdf8;}
+  td.num{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap;}
+  td.no{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:12px;color:#4a4235;}
+  .tag{display:inline-block;padding:2px 8px;border-radius:6px;font-size:11.5px;white-space:nowrap;}
+  .tag.eligible{background:#FFF4DC;color:#8A6A1E;}
+  .tag.drawn{background:#EAF1FA;color:#0F4C81;}
+  .tag.settling{background:#FFF4DC;color:#8A6A1E;}
+  .tag.settled{background:#EAF6EE;color:#1F7A44;}
+  .tag.void{background:#f0f0f0;color:#777;}
+  .tag.pending_review{background:#FDECEC;color:#8B0000;}
+  .empty{padding:56px 20px;text-align:center;color:#a99a80;}
+  .pager{display:flex;gap:10px;justify-content:flex-end;align-items:center;margin-top:14px;font-size:12.5px;color:#8a7a62;}
+  .toast{position:fixed;left:50%;top:18px;transform:translateX(-50%);background:#333;color:#fff;
+    padding:9px 16px;border-radius:8px;font-size:13px;opacity:0;transition:opacity .25s;pointer-events:none;z-index:99;}
+  .toast.on{opacity:.94;}
+
+  /* 抽屉 */
+  .mask{position:fixed;inset:0;background:rgba(20,16,10,.42);opacity:0;pointer-events:none;
+    transition:opacity .2s;z-index:60;}
+  .mask.on{opacity:1;pointer-events:auto;}
+  .drawer{position:fixed;top:0;right:0;height:100%;width:620px;max-width:96vw;background:#fff;
+    transform:translateX(102%);transition:transform .26s ease;z-index:61;display:flex;flex-direction:column;
+    box-shadow:-10px 0 30px rgba(0,0,0,.16);}
+  .drawer.on{transform:none;}
+  .drawer header{padding:14px 18px;border-bottom:1px solid var(--line);display:flex;align-items:center;gap:10px;}
+  .drawer header h2{margin:0;font-size:15.5px;color:var(--blue);}
+  .drawer header .x{margin-left:auto;background:none;border:0;font-size:20px;color:#9a8b73;cursor:pointer;}
+  .drawer .body{padding:16px 18px 40px;overflow:auto;flex:1;}
+  .drawer h3{margin:18px 0 8px;font-size:13px;color:#7a6a52;letter-spacing:.5px;}
+  .drawer h3:first-child{margin-top:0;}
+  .kv{display:grid;grid-template-columns:130px 1fr;gap:6px 10px;font-size:13px;line-height:1.7;}
+  .kv dt{color:#8a7a62;}
+  .kv dd{margin:0;color:#2b2b2b;word-break:break-all;}
+  .checks{display:grid;gap:6px;}
+  .chk{display:flex;gap:8px;align-items:flex-start;font-size:12.5px;line-height:1.6;}
+  .chk .dot{width:16px;height:16px;border-radius:50%;flex:0 0 16px;display:flex;align-items:center;
+    justify-content:center;font-size:10px;color:#fff;margin-top:2px;}
+  .chk.pass .dot{background:var(--green);}
+  .chk.fail .dot{background:var(--red);}
+  .chk .lab{font-weight:600;}
+  .chk .det{color:#8a7a62;}
+  .money{font-variant-numeric:tabular-nums;}
+  .split{display:grid;grid-template-columns:1fr 1fr;gap:10px;}
+  .split .box{border:1px solid var(--line);border-radius:10px;padding:10px 12px;background:#fffdf7;}
+  .split .box b{display:block;font-size:16px;margin:3px 0 2px;}
+  .split .box span{font-size:11.5px;color:#8a7a62;}
+  .logs{max-height:260px;overflow:auto;border:1px solid var(--line);border-radius:10px;}
+  .logs table th,.logs table td{padding:7px 10px;font-size:12px;}
+  .ev-info{color:#8a7a62;}
+  .ev-warn{color:#8A6A1E;}
+  .ev-error{color:var(--red);font-weight:600;}
+  .verify-ok{color:var(--green);font-size:12.5px;}
+  .verify-bad{color:var(--red);font-size:12.5px;line-height:1.8;}
+  .form-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:14px;padding:18px;}
+  .form-grid .full{grid-column:1/-1;}
+  .field label{display:block;font-size:12px;color:#8a7a62;margin-bottom:5px;}
+  .field input,.field select{width:100%;}
+  .tiers{margin-top:6px;}
+  .tiers table th,.tiers table td{padding:7px 8px;font-size:12.5px;}
+  .tiers input{width:100%;padding:6px 8px;}
+  .hint{font-size:12px;color:#9a8b73;line-height:1.7;margin:8px 0 0;}
+  @media(max-width:900px){
+    .kpis{grid-template-columns:1fr 1fr;}
+    .form-grid{grid-template-columns:1fr 1fr;}
+  }
+</style>
+</head>
+<body>
+
+<div class="topbar">
+  <h1>🎁 签约抽奖激励</h1>
+  <span class="badge">庙会演出预约 · 奖金池 2%–5%</span>
+  <div class="sp">
+    <a href="security.html">🛡 风控与安全</a>
+    <a href="index.html">← 返回后台首页</a>
+    <a href="../lottery.html" target="_blank" rel="noopener">前台抽奖页 ↗</a>
+  </div>
+</div>
+
+<div class="wrap">
+  <div class="kpis">
+    <div class="kpi"><span>签约奖金账户</span><b id="kAccounts">0</b></div>
+    <div class="kpi"><span>奖金池合计</span><b id="kPool">0<small>元</small></b></div>
+    <div class="kpi"><span>已发即时奖励</span><b id="kInstant">0<small>元</small></b></div>
+    <div class="kpi"><span>待付尾款</span><b id="kFinal">0<small>元</small></b></div>
+    <div class="kpi alert"><span>待复核 / 告警</span><b id="kAlert">0</b></div>
+  </div>
+
+  <div class="toolbar">
+    <button class="tab on" data-tab="accounts">奖金账户</button>
+    <button class="tab" data-tab="config">规则配置</button>
+    <button class="tab" data-tab="alerts">异常告警</button>
+    <span style="flex:1"></span>
+    <button class="btn" id="btnReconcile">对账扫描</button>
+    <button class="btn" id="btnIntegrity">金额校验</button>
+    <button class="btn" id="btnWorker">任务自检</button>
+  </div>
+
+  <!-- 账户 -->
+  <section class="card" id="paneAccounts">
+    <div class="toolbar" style="padding:14px 14px 0;">
+      <select id="fStatus">
+        <option value="all">全部状态</option>
+        <option value="eligible">已获资格（未抽奖）</option>
+        <option value="drawn">已抽奖（待结算）</option>
+        <option value="settling">已结算（待打款）</option>
+        <option value="settled">已结清</option>
+        <option value="pending_review">待复核</option>
+        <option value="void">已作废</option>
+      </select>
+      <input type="text" id="fKeyword" placeholder="搜索单号 / 客户 / 手机号" style="min-width:220px;" />
+      <button class="btn pri" id="btnSearch">查询</button>
+    </div>
+    <table>
+      <thead>
+        <tr>
+          <th>预约单号</th><th>签约人</th><th>业务</th><th class="num">订单总价</th>
+          <th class="num">比例</th><th class="num">奖金池</th><th>状态</th>
+          <th>抽奖时间</th><th>结算日</th><th style="width:86px;">操作</th>
+        </tr>
+      </thead>
+      <tbody id="rows"><tr><td colspan="10" class="empty">加载中…</td></tr></tbody>
+    </table>
+    <div class="pager" id="pager"></div>
+  </section>
+
+  <!-- 配置 -->
+  <section class="card hide" id="paneConfig">
+    <div class="form-grid">
+      <div class="field"><label>最低比例（%）</label><input type="number" id="cMin" step="0.1" min="2" max="5" /></div>
+      <div class="field"><label>最高比例（%）</label><input type="number" id="cMax" step="0.1" min="2" max="5" /></div>
+      <div class="field"><label>默认比例（%）· 签约时预估</label><input type="number" id="cDefault" step="0.1" min="2" max="5" /></div>
+      <div class="field"><label>即时发放比例（%）</label><input type="number" id="cInstant" step="1" min="1" max="99" /></div>
+      <div class="field"><label>最少演出天数</label><input type="number" id="cDays" step="1" min="1" /></div>
+      <div class="field"><label>最少演出场次</label><input type="number" id="cShows" step="1" min="1" /></div>
+      <div class="field"><label>适用业务关键词</label><input type="text" id="cPackage" placeholder="庙会" /></div>
+      <div class="field"><label>抽奖方式</label>
+        <select id="cMode">
+          <option value="tiered">按档位抽奖（比例随机）</option>
+          <option value="fixed">固定比例（抽奖仅作开奖仪式）</option>
+        </select>
+      </div>
+      <div class="field"><label>发放渠道</label>
+        <select id="cChannel">
+          <option value="balance">奖金账户（即时入账）</option>
+          <option value="wechat">微信零钱（待财务打款）</option>
+          <option value="bank">银行转账（待财务打款）</option>
+          <option value="cash">现金（待财务打款）</option>
+        </select>
+      </div>
+      <div class="field full">
+        <label>抽奖档位（比例须落在最低–最高比例之间，权重越大概率越高）</label>
+        <div class="tiers">
+          <table>
+            <thead><tr><th style="width:26%">档位名称</th><th style="width:22%">比例（%）</th><th style="width:22%">权重</th><th></th></tr></thead>
+            <tbody id="tierRows"></tbody>
+          </table>
+          <button class="btn" id="btnAddTier" style="margin-top:10px;">+ 增加档位</button>
+        </div>
+        <p class="hint">配置保存后立即生效，并按版本留档：已抽奖订单仍按其当时版本核算，不会被新规则改写。</p>
+      </div>
+      <div class="full" style="display:flex;gap:10px;align-items:center;">
+        <button class="btn pri" id="btnSaveConfig">保存为新版本</button>
+        <span id="cfgMeta" class="hint" style="margin:0;"></span>
+      </div>
+    </div>
+  </section>
+
+  <!-- 告警 -->
+  <section class="card hide" id="paneAlerts">
+    <table>
+      <thead><tr><th>时间</th><th>事件</th><th>级别</th><th>内容</th></tr></thead>
+      <tbody id="alertRows"><tr><td colspan="4" class="empty">加载中…</td></tr></tbody>
+    </table>
+  </section>
+</div>
+
+<div class="mask" id="mask"></div>
+<aside class="drawer" id="drawer">
+  <header>
+    <h2 id="dTitle">奖金账户详情</h2>
+    <button class="x" id="dClose">×</button>
+  </header>
+  <div class="body" id="dBody"></div>
+</aside>
+
+<div class="toast" id="toast"></div>
+
+<script>
+(function () {
+  'use strict';
+
+  var API = '/api';
+  var page = 1, pageSize = 20, status = 'all', keyword = '';
+  var activeCfg = null;
+
+  function token() { try { return localStorage.getItem('qaxqjt_access_token') || ''; } catch (e) { return ''; } }
+  function role() {
+    try {
+      var u = JSON.parse(localStorage.getItem('qaxqjt_current_user') || '{}');
+      return u.role || u.roleCode || '';
+    } catch (e) { return ''; }
+  }
+  function $(id) { return document.getElementById(id); }
+  function esc(s) {
+    return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+  }
+  function money(v) {
+    var n = Number(v);
+    if (!isFinite(n)) n = 0;
+    return n.toFixed(2).replace(/\B(?=(\d{3})+(?!\d))/g, ',');
+  }
+  function pct(v) {
+    var n = Number(v);
+    if (!isFinite(n)) return '-';
+    return (n * 100).toFixed(n * 100 % 1 === 0 ? 0 : 1) + '%';
+  }
+  function fmtTime(v) {
+    if (!v) return '-';
+    var d = new Date(v);
+    if (isNaN(d.getTime())) return String(v);
+    var p = function (n) { return n < 10 ? '0' + n : n; };
+    return d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate()) + ' ' + p(d.getHours()) + ':' + p(d.getMinutes());
+  }
+  function fmtDate(v) {
+    if (!v) return '-';
+    var d = new Date(v);
+    if (isNaN(d.getTime())) return String(v);
+    return d.getFullYear() + '-' + (d.getMonth() + 1) + '-' + d.getDate();
+  }
+  function toast(msg) {
+    var t = $('toast');
+    t.textContent = msg; t.classList.add('on');
+    clearTimeout(t._tm); t._tm = setTimeout(function () { t.classList.remove('on'); }, 2000);
+  }
+
+  async function api(path, opts) {
+    opts = opts || {};
+    var h = { 'Accept': 'application/json' };
+    var t = token();
+    if (t) h['Authorization'] = 'Bearer ' + t;
+    if (opts.body) h['Content-Type'] = 'application/json; charset=utf-8';
+    var res = await fetch(API + path, {
+      method: opts.method || 'GET',
+      headers: h,
+      body: opts.body ? JSON.stringify(opts.body) : undefined
+    });
+    if (res.status === 401) {
+      location.replace('login.html?redirect=' + encodeURIComponent('lottery.html'));
+      throw new Error('登录已过期');
+    }
+    var j = {};
+    try { j = await res.json(); } catch (e) {}
+    if (!j || j.ok !== true) throw new Error((j && j.error && j.error.message) || ('HTTP ' + res.status));
+    return j;
+  }
+
+  /* ---------------- 概览 ---------------- */
+  async function loadSummary() {
+    try {
+      var j = await api('/v1/lottery/summary');
+      var a = j.data.accounts || {};
+      $('kAccounts').textContent = a.total || 0;
+      $('kPool').innerHTML = money(a.poolAmount) + '<small>元</small>';
+      $('kInstant').innerHTML = money(a.instantAmount) + '<small>元</small>';
+      var paidFinal = 0;
+      (j.data.payouts || []).forEach(function (p) {
+        if (p.status === 'paid') paidFinal += Number(p.amount || 0);
+      });
+      $('kFinal').innerHTML = money(Math.max(0, Number(a.poolAmount || 0) - paidFinal)) + '<small>元</small>';
+      var pending = (a.byStatus && a.byStatus.pending_review) || 0;
+      $('kAlert').textContent = pending + ' / ' + ((j.data.alerts || []).length);
+      renderAlerts(j.data.alerts || []);
+    } catch (e) { toast(e.message); }
+  }
+
+  function renderAlerts(rows) {
+    var tb = $('alertRows');
+    if (!rows.length) { tb.innerHTML = '<tr><td colspan="4" class="empty">暂无告警</td></tr>'; return; }
+    tb.innerHTML = rows.map(function (r) {
+      return '<tr><td class="td">' + esc(fmtTime(r.createdAt)) + '</td><td class="no">' + esc(r.event) +
+        '</td><td><span class="ev-' + esc(r.level) + '">' + esc(r.level) + '</span></td><td>' +
+        esc(JSON.stringify(r.payload || {}).slice(0, 220)) + '</td></tr>';
+    }).join('');
+  }
+
+  /* ---------------- 列表 ---------------- */
+  async function loadAccounts() {
+    var tb = $('rows');
+    tb.innerHTML = '<tr><td colspan="10" class="empty">加载中…</td></tr>';
+    try {
+      var q = '/v1/lottery/accounts?page=' + page + '&pageSize=' + pageSize + '&status=' + encodeURIComponent(status);
+      if (keyword) q += '&keyword=' + encodeURIComponent(keyword);
+      var j = await api(q);
+      renderAccounts(j.data || [], j.meta || {});
+    } catch (e) {
+      tb.innerHTML = '<tr><td colspan="10" class="empty">加载失败：' + esc(e.message) + '</td></tr>';
+    }
+  }
+
+  function renderAccounts(rows, meta) {
+    var tb = $('rows');
+    if (!rows.length) {
+      tb.innerHTML = '<tr><td colspan="10" class="empty">暂无奖金账户。签约满 4 天 8 场的庙会订单会自动出现在这里。</td></tr>';
+      $('pager').textContent = '';
+      return;
+    }
+    tb.innerHTML = rows.map(function (a) {
+      return '<tr data-id="' + esc(a.id) + '" class="row">' +
+        '<td class="no">' + esc(a.orderNo) + '</td>' +
+        '<td>' + esc(a.customerName) + '<div style="font-size:11.5px;color:#9a8b73;">' + esc(a.phone || '') + '</div></td>' +
+        '<td>' + esc(a.packageType || '-') + '<div style="font-size:11.5px;color:#9a8b73;">' + a.days + '天/' + a.shows + '场</div></td>' +
+        '<td class="num">' + money(a.baseAmount) + '</td>' +
+        '<td class="num">' + (a.poolRate == null ? '-' : pct(a.poolRate)) + '</td>' +
+        '<td class="num">' + (a.poolAmount == null ? '-' : money(a.poolAmount)) + '</td>' +
+        '<td><span class="tag ' + esc(a.status) + '">' + esc(statusText(a.status)) + '</span></td>' +
+        '<td>' + esc(fmtTime(a.drawnAt)) + '</td>' +
+        '<td>' + esc(fmtDate(a.settleDueAt)) + '</td>' +
+        '<td><button class="btn detail" data-id="' + esc(a.id) + '" style="padding:5px 10px;">详情</button></td>' +
+        '</tr>';
+    }).join('');
+
+    var total = meta.total || 0;
+    var pages = Math.max(1, Math.ceil(total / pageSize));
+    $('pager').innerHTML = '<span>共 ' + total + ' 条 · 第 ' + page + '/' + pages + ' 页</span>' +
+      '<button class="btn" id="pPrev"' + (page <= 1 ? ' disabled' : '') + '>上一页</button>' +
+      '<button class="btn" id="pNext"' + (page >= pages ? ' disabled' : '') + '>下一页</button>';
+    $('pPrev') && $('pPrev').addEventListener('click', function () { page--; loadAccounts(); });
+    $('pNext') && $('pNext').addEventListener('click', function () { page++; loadAccounts(); });
+    document.querySelectorAll('.detail').forEach(function (b) {
+      b.addEventListener('click', function (e) { e.stopPropagation(); openDetail(b.dataset.id); });
+    });
+  }
+
+  function statusText(s) {
+    return {
+      eligible: '已获资格', drawn: '已抽奖', settling: '已结算待打款',
+      settled: '已结清', void: '已作废', pending_review: '待复核'
+    }[s] || s;
+  }
+
+  /* ---------------- 详情 ---------------- */
+  async function openDetail(id) {
+    $('dBody').innerHTML = '<div class="empty">加载中…</div>';
+    $('drawer').classList.add('on');
+    $('mask').classList.add('on');
+    try {
+      var j = await api('/v1/lottery/accounts/' + encodeURIComponent(id));
+      renderDetail(j.data);
+    } catch (e) {
+      $('dBody').innerHTML = '<div class="empty">加载失败：' + esc(e.message) + '</div>';
+    }
+  }
+
+  function renderDetail(d) {
+    var a = d.account, dr = d.draw, el = d.eligibility || {};
+    var h = '';
+    $('dTitle').textContent = '奖金账户 · ' + a.orderNo;
+
+    h += '<h3>账户信息</h3><dl class="kv">' +
+      '<dt>签约人</dt><dd>' + esc(a.customerName) + ' · ' + esc(a.phone || '-') + '</dd>' +
+      '<dt>订单号</dt><dd>' + esc(a.orderNo) + '（' + esc((d.order && d.order.status) || '-') + '）</dd>' +
+      '<dt>业务类型</dt><dd>' + esc(a.packageType || '-') + '</dd>' +
+      '<dt>演出规模</dt><dd>' + a.days + ' 天 / ' + a.shows + ' 场</dd>' +
+      '<dt>订单总价</dt><dd class="money">' + money(a.baseAmount) + ' 元</dd>' +
+      '<dt>当前状态</dt><dd><span class="tag ' + esc(a.status) + '">' + esc(statusText(a.status)) + '</span></dd>' +
+      (a.voidReason ? '<dt>作废原因</dt><dd>' + esc(a.voidReason) + '</dd>' : '') +
+      (a.lastError ? '<dt>最近错误</dt><dd style="color:#8B0000;">' + esc(a.lastError) + '</dd>' : '') +
+      '</dl>';
+
+    if (dr) {
+      h += '<h3>奖金计算</h3>' +
+        '<div class="split">' +
+        '<div class="box"><b>' + money(dr.poolAmount) + ' 元</b><span>奖金池 = ' + money(dr.baseAmount) + ' × ' + pct(dr.rate) + '</span></div>' +
+        '<div class="box"><b>' + money(dr.instantAmount) + ' 元</b><span>即时发放（20% 档位）</span></div>' +
+        '<div class="box" style="grid-column:1/-1;"><b>' + money(dr.finalAmount) + ' 元</b><span>尾款 · ' +
+        (a.settledAt ? '已于 ' + esc(fmtTime(a.settledAt)) + ' 结清' : '计划 ' + esc(fmtDate(a.settleDueAt)) + ' 结算') + '</span></div>' +
+        '</div>';
+    } else {
+      h += '<h3>奖金计算</h3><p class="hint">尚未抽奖，预估奖金池 ' + money(a.estimatedPool) + ' 元（按默认比例）。</p>';
+    }
+
+    if (d.verify) {
+      h += '<h3>金额校验</h3>' + (d.verify.ok
+        ? '<div class="verify-ok">✓ 复算一致：奖金池、20/80 拆分、发放合计均与计算结果吻合</div>'
+        : '<div class="verify-bad">' + d.verify.issues.map(function (i) { return '✗ ' + esc(i.message); }).join('<br>') + '</div>');
+    }
+
+    h += '<h3>资格判定依据</h3><div class="checks">' +
+      ((el.checks || []).map(function (c) {
+        return '<div class="chk ' + (c.pass ? 'pass' : 'fail') + '"><span class="dot">' + (c.pass ? '✓' : '✗') + '</span>' +
+          '<span><span class="lab">' + esc(c.label) + '</span> <span class="det">' + esc(c.detail) + '</span></span></div>';
+      }).join('')) + '</div>';
+
+    h += '<h3>发放流水</h3>';
+    if ((d.payouts || []).length) {
+      h += '<table><thead><tr><th>阶段</th><th>金额</th><th>状态</th><th>渠道</th><th>时间</th><th>操作</th></tr></thead><tbody>' +
+        d.payouts.map(function (p) {
+          var ops = '';
+          if (p.status !== 'paid' && p.status !== 'cancelled') {
+            ops = '<button class="btn mp" data-id="' + esc(p.id) + '" style="padding:4px 8px;">标记已付</button>' +
+                  '<button class="btn rp" data-id="' + esc(p.id) + '" style="padding:4px 8px;margin-left:4px;">重试</button>';
+          }
+          return '<tr><td>' + (p.stage === 'instant' ? '即时 20%' : '尾款 80%') + '</td>' +
+            '<td class="num money">' + money(p.amount) + '</td>' +
+            '<td>' + esc({ paid: '已发放', pending: '待打款', failed: '失败', cancelled: '已作废' }[p.status] || p.status) + '</td>' +
+            '<td>' + esc(p.channel || '-') + '</td><td>' + esc(fmtTime(p.paidAt || p.createdAt)) + '</td><td>' + ops + '</td></tr>';
+        }).join('') + '</tbody></table>';
+    } else {
+      h += '<p class="hint">暂无发放记录。</p>';
+    }
+
+    h += '<h3>流程日志</h3><div class="logs"><table><tbody>' +
+      (d.events || []).map(function (e) {
+        return '<tr><td style="white-space:nowrap;color:#8a7a62;">' + esc(fmtTime(e.createdAt)) + '</td>' +
+          '<td class="ev-' + esc(e.level) + '">' + esc(e.event) + '</td>' +
+          '<td style="color:#8a7a62;">' + esc(e.operator || 'system') + '</td>' +
+          '<td style="font-size:11.5px;color:#9a8b73;">' + esc(JSON.stringify(e.payload || {}).slice(0, 160)) + '</td></tr>';
+      }).join('') + '</tbody></table></div>';
+
+    h += '<h3>人工处置</h3><div style="display:flex;gap:8px;flex-wrap:wrap;">' +
+      (a.status !== 'settled' && a.status !== 'void'
+        ? '<button class="btn gold" id="dSettle">立即结算尾款</button>' : '') +
+      (a.status !== 'void' ? '<button class="btn" id="dVoid">作废权益</button>' : '') +
+      '</div>' +
+      '<p class="hint">立即结算会跳过“演出结束”判断，用于演出提前结束、档期录入延迟等场景，操作会记录操作人与时间。</p>';
+
+    $('dBody').innerHTML = h;
+
+    document.querySelectorAll('.mp').forEach(function (b) {
+      b.addEventListener('click', async function () {
+        try { await api('/v1/lottery/payouts/' + b.dataset.id + '/mark-paid', { method: 'POST', body: {} }); toast('已标记为已付'); openDetail(a.id); loadSummary(); }
+        catch (e) { toast(e.message); }
+      });
+    });
+    document.querySelectorAll('.rp').forEach(function (b) {
+      b.addEventListener('click', async function () {
+        try { await api('/v1/lottery/payouts/' + b.dataset.id + '/retry', { method: 'POST', body: {} }); toast('已重新排队'); openDetail(a.id); }
+        catch (e) { toast(e.message); }
+      });
+    });
+
+    var st = $('dSettle');
+    if (st) st.addEventListener('click', async function () {
+      st.disabled = true;
+      try {
+        var r = await api('/v1/lottery/accounts/' + a.id + '/settle', { method: 'POST', body: { force: true, reason: '后台人工结算' } });
+        toast(r.data.already ? '该账户已结算' : '已结算 ' + money(r.data.amount) + ' 元');
+        openDetail(a.id); loadAccounts(); loadSummary();
+      } catch (e) { toast(e.message); } finally { st.disabled = false; }
+    });
+
+    var vd = $('dVoid');
+    if (vd) vd.addEventListener('click', async function () {
+      var reason = prompt('填写作废原因（必填，将写入日志）：');
+      if (!reason) return;
+      try {
+        await api('/v1/lottery/accounts/' + a.id + '/void', { method: 'POST', body: { reason: reason } });
+        toast('已作废'); openDetail(a.id); loadAccounts(); loadSummary();
+      } catch (e) { toast(e.message); }
+    });
+  }
+
+  function closeDrawer() {
+    $('drawer').classList.remove('on');
+    $('mask').classList.remove('on');
+  }
+
+  /* ---------------- 配置 ---------------- */
+  async function loadConfig() {
+    try {
+      var j = await api('/v1/lottery/config');
+      var c = j.data.active;
+      activeCfg = c;
+      $('cMin').value = (c.minRate * 100).toFixed(1);
+      $('cMax').value = (c.maxRate * 100).toFixed(1);
+      $('cDefault').value = (c.defaultRate * 100).toFixed(1);
+      $('cInstant').value = (c.instantShare * 100).toFixed(0);
+      $('cDays').value = c.minDays;
+      $('cShows').value = c.minShows;
+      $('cPackage').value = c.packageMatch || '';
+      $('cMode').value = c.drawMode;
+      $('cChannel').value = c.payoutChannel;
+      renderTiers(c.tiers || []);
+      $('cfgMeta').textContent = '当前版本 v' + c.version + ' · 最近更新 ' + fmtTime(c.updatedAt) +
+        (role() === 'super_admin' ? '' : ' · 仅超级管理员可保存');
+      $('btnSaveConfig').disabled = role() !== 'super_admin';
+    } catch (e) {
+      $('cfgMeta').textContent = '配置加载失败：' + e.message;
+    }
+  }
+
+  function renderTiers(tiers) {
+    var tb = $('tierRows');
+    tb.innerHTML = tiers.map(function (t) {
+      return '<tr>' +
+        '<td><input type="text" class="t-label" value="' + esc(t.label) + '" /></td>' +
+        '<td><input type="number" class="t-rate" step="0.1" value="' + (Number(t.rate) * 100).toFixed(1) + '" /></td>' +
+        '<td><input type="number" class="t-weight" step="1" min="1" value="' + Number(t.weight) + '" /></td>' +
+        '<td><button class="btn t-del" style="padding:4px 8px;">删除</button></td>' +
+        '</tr>';
+    }).join('');
+    document.querySelectorAll('.t-del').forEach(function (b) {
+      b.addEventListener('click', function () { b.closest('tr').remove(); });
+    });
+  }
+
+  function collectTiers() {
+    return Array.prototype.slice.call($('tierRows').querySelectorAll('tr')).map(function (tr) {
+      return {
+        label: tr.querySelector('.t-label').value.trim(),
+        rate: Number(tr.querySelector('.t-rate').value) / 100,
+        weight: Number(tr.querySelector('.t-weight').value)
+      };
+    }).filter(function (t) { return t.label && t.rate > 0 && t.weight > 0; });
+  }
+
+  async function saveConfig() {
+    var body = {
+      minRate: Number($('cMin').value) / 100,
+      maxRate: Number($('cMax').value) / 100,
+      defaultRate: Number($('cDefault').value) / 100,
+      instantShare: Number($('cInstant').value) / 100,
+      minDays: parseInt($('cDays').value, 10),
+      minShows: parseInt($('cShows').value, 10),
+      packageMatch: $('cPackage').value.trim(),
+      drawMode: $('cMode').value,
+      payoutChannel: $('cChannel').value,
+      tiers: collectTiers()
+    };
+    var btn = $('btnSaveConfig');
+    btn.disabled = true;
+    try {
+      var r = await api('/v1/lottery/config', { method: 'PUT', body: body });
+      toast('已保存为版本 v' + r.data.version);
+      loadConfig();
+    } catch (e) {
+      toast(e.message);
+    } finally {
+      btn.disabled = false;
+    }
+  }
+
+  /* ---------------- 初始化 ---------------- */
+  document.querySelectorAll('.tab').forEach(function (t) {
+    t.addEventListener('click', function () {
+      document.querySelectorAll('.tab').forEach(function (x) { x.classList.remove('on'); });
+      t.classList.add('on');
+      var k = t.dataset.tab;
+      $('paneAccounts').classList.toggle('hide', k !== 'accounts');
+      $('paneConfig').classList.toggle('hide', k !== 'config');
+      $('paneAlerts').classList.toggle('hide', k !== 'alerts');
+      if (k === 'config') loadConfig();
+      if (k === 'alerts') loadSummary();
+    });
+  });
+
+  $('btnSearch').addEventListener('click', function () {
+    status = $('fStatus').value;
+    keyword = $('fKeyword').value.trim();
+    page = 1;
+    loadAccounts();
+  });
+  $('fStatus').addEventListener('change', function () {
+    status = $('fStatus').value; page = 1; loadAccounts();
+  });
+  $('fKeyword').addEventListener('keydown', function (e) {
+    if (e.key === 'Enter') $('btnSearch').click();
+  });
+  $('btnAddTier').addEventListener('click', function () {
+    var cur = collectTiers();
+    cur.push({ label: '新档位', rate: 0.03, weight: 10 });
+    renderTiers(cur);
+  });
+  $('btnSaveConfig').addEventListener('click', saveConfig);
+
+  $('btnReconcile').addEventListener('click', async function () {
+    var b = $('btnReconcile');
+    b.disabled = true; b.textContent = '扫描中…';
+    try {
+      var r = await api('/v1/lottery/reconcile', { method: 'POST', body: { full: true } });
+      var s = r.data;
+      toast('扫描 ' + s.scanned + ' 单：新开资格 ' + s.activated + '，作废 ' + s.voided + '，重算结算日 ' + s.rescheduled);
+      loadAccounts(); loadSummary();
+    } catch (e) { toast(e.message); }
+    finally { b.disabled = false; b.textContent = '对账扫描'; }
+  });
+
+  $('btnIntegrity').addEventListener('click', async function () {
+    var b = $('btnIntegrity');
+    b.disabled = true; b.textContent = '校验中…';
+    try {
+      var r = await api('/v1/lottery/integrity?fix=1');
+      toast('已校验 ' + r.data.checked + ' 个账户，不符 ' + r.data.failed + ' 个');
+      loadAccounts(); loadSummary();
+    } catch (e) { toast(e.message); }
+    finally { b.disabled = false; b.textContent = '金额校验'; }
+  });
+
+  $('btnWorker').addEventListener('click', async function () {
+    var b = $('btnWorker');
+    b.disabled = true; b.textContent = '自检中…';
+    try {
+      var r = await api('/v1/lottery/worker');
+      var d = r.data.last || {};
+      toast('结算 ' + ((d.settle || {}).settled || 0) + ' 单，对账新开 ' + ((d.reconcile || {}).activated || 0) + ' 单');
+      loadSummary();
+    } catch (e) { toast(e.message); }
+    finally { b.disabled = false; b.textContent = '任务自检'; }
+  });
+
+  $('dClose').addEventListener('click', closeDrawer);
+  $('mask').addEventListener('click', closeDrawer);
+  document.addEventListener('keydown', function (e) { if (e.key === 'Escape') closeDrawer(); });
+
+  loadSummary();
+  loadAccounts();
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,654 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>风控与安全 - 秦安县秦剧团云端预约管理系统</title>
+<link rel="icon" type="image/svg+xml" href="../favicon.svg" />
+<script>
+  (function () {
+    try {
+      var t = localStorage.getItem('qaxqjt_access_token');
+      if (!t) { location.replace('login.html?redirect=' + encodeURIComponent('security.html')); }
+    } catch (e) { location.replace('login.html'); }
+  })();
+</script>
+<style>
+  :root{--red:#8B0000;--gold:#D4AF37;--ink:#2b2b2b;--line:#eee7d8;--bg:#f6f3ec;--blue:#0F4C81;--green:#1f7a44;--amber:#B45309;}
+  *{box-sizing:border-box;}
+  body{margin:0;background:var(--bg);color:var(--ink);
+       font:14px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;}
+  .topbar{background:linear-gradient(135deg,#0F4C81,#1B4B7F);color:#fff;padding:14px 22px;display:flex;align-items:center;gap:14px;}
+  .topbar h1{font-size:16px;margin:0;font-weight:700;letter-spacing:.5px;}
+  .topbar .sp{flex:1;}
+  .topbar a{color:#E8D5A3;text-decoration:none;font-size:13px;}
+  .topbar a:hover{color:#fff;}
+  .wrap{padding:18px 22px 40px;max-width:1400px;margin:0 auto;}
+  .kpis{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-bottom:16px;}
+  .kpi{background:#fff;border:1px solid var(--line);border-radius:12px;padding:14px 16px;}
+  .kpi span{display:block;font-size:12px;color:#8a7a62;margin-bottom:6px;}
+  .kpi b{font-size:20px;color:var(--blue);letter-spacing:.3px;}
+  .kpi.alert b{color:var(--red);}
+  .toolbar{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:12px;}
+  .tab{background:#fff;border:1px solid var(--line);border-radius:999px;padding:7px 16px;cursor:pointer;font-size:13px;color:#6b5d48;}
+  .tab.on{background:var(--blue);border-color:var(--blue);color:#fff;font-weight:600;}
+  .btn{background:#fff;border:1px solid var(--line);border-radius:8px;padding:7px 14px;cursor:pointer;font-size:13px;color:#4a3f2e;}
+  .btn:hover{border-color:var(--gold);color:var(--blue);}
+  .btn.pri{background:var(--blue);color:#fff;border-color:var(--blue);}
+  .btn.danger{background:var(--red);color:#fff;border-color:var(--red);}
+  .btn:disabled{opacity:.55;cursor:not-allowed;}
+  .card{background:#fff;border:1px solid var(--line);border-radius:14px;padding:0 0 12px;margin-bottom:14px;overflow:hidden;}
+  table{width:100%;border-collapse:collapse;font-size:13px;}
+  th,td{padding:10px 12px;text-align:left;border-bottom:1px solid #f4efe4;vertical-align:top;}
+  th{background:#faf7f0;color:#7a6a52;font-weight:600;font-size:12px;white-space:nowrap;}
+  tr:hover td{background:#fffdf7;}
+  .tag{display:inline-block;padding:2px 8px;border-radius:999px;font-size:11px;font-weight:600;}
+  .t-critical{background:#FDE2E1;color:#B3261E;}
+  .t-high{background:#FDEBD3;color:#B45309;}
+  .t-medium{background:#FEF3C7;color:#8A6D00;}
+  .t-low{background:#E8F0FE;color:#1B4B7F;}
+  .t-ok{background:#E6F4EA;color:#1f7a44;}
+  .t-off{background:#EFEFEF;color:#777;}
+  .mono{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:12px;}
+  .muted{color:#8a7a62;font-size:12px;}
+  .pager{display:flex;gap:8px;align-items:center;padding:12px 14px 0;font-size:13px;}
+  .empty{padding:28px;text-align:center;color:#9a8b73;}
+  input,select{border:1px solid var(--line);border-radius:8px;padding:7px 10px;font-size:13px;font-family:inherit;background:#fff;}
+  input:focus,select:focus{outline:2px solid rgba(15,76,129,.25);border-color:var(--blue);}
+  .drawer{position:fixed;top:0;right:0;width:min(560px,100vw);height:100vh;background:#fff;z-index:50;
+          box-shadow:-12px 0 40px rgba(0,0,0,.14);transform:translateX(100%);transition:transform .22s ease;
+          display:flex;flex-direction:column;}
+  .drawer.on{transform:translateX(0);}
+  .drawer-hd{padding:16px 18px;border-bottom:1px solid var(--line);display:flex;align-items:center;gap:10px;}
+  .drawer-hd h3{margin:0;font-size:15px;color:var(--blue);flex:1;}
+  .drawer-bd{padding:16px 18px;overflow:auto;flex:1;}
+  .drawer-ft{padding:12px 18px;border-top:1px solid var(--line);display:flex;gap:8px;justify-content:flex-end;}
+  .kv{display:grid;grid-template-columns:110px 1fr;gap:6px 10px;font-size:13px;margin-bottom:14px;}
+  .kv dt{color:#8a7a62;}
+  .kv dd{margin:0;word-break:break-all;}
+  .sec{margin:14px 0 8px;font-weight:700;font-size:13px;color:var(--blue);}
+  pre{background:#f8f6f1;border:1px solid var(--line);border-radius:8px;padding:10px;font-size:12px;overflow:auto;max-height:220px;}
+  .toast{position:fixed;left:50%;bottom:28px;transform:translateX(-50%) translateY(20px);background:#2b2b2b;color:#fff;
+         padding:10px 18px;border-radius:999px;font-size:13px;opacity:0;pointer-events:none;transition:.2s;z-index:99;}
+  .toast.on{opacity:1;transform:translateX(-50%) translateY(0);}
+  .hint{background:#FFFDF3;border:1px solid #F0E4C0;border-radius:10px;padding:10px 12px;font-size:12px;color:#7a6a52;margin-bottom:12px;line-height:1.6;}
+  @media(max-width:860px){.kpis{grid-template-columns:1fr 1fr;}.kv{grid-template-columns:90px 1fr;}}
+</style>
+</head>
+<body>
+
+<div class="topbar">
+  <h1>🛡 风控与安全中心</h1>
+  <div class="sp"></div>
+  <a href="lottery.html">签约抽奖</a>
+  <a href="index.html">返回首页</a>
+</div>
+
+<div class="wrap">
+  <div class="kpis">
+    <div class="kpi alert"><span>未处理冲突</span><b id="kOpen">0</b></div>
+    <div class="kpi"><span>24h 安全事件</span><b id="kEvents">0</b></div>
+    <div class="kpi"><span>高风险设备</span><b id="kDevices">0</b></div>
+    <div class="kpi"><span>村庙绑定</span><b id="kVillage">0</b></div>
+  </div>
+
+  <div class="toolbar">
+    <button class="tab on" data-tab="conflicts">刷奖冲突</button>
+    <button class="tab" data-tab="devices">设备指纹</button>
+    <button class="tab" data-tab="events">安全事件</button>
+    <button class="tab" data-tab="villages">村庙绑定</button>
+    <button class="tab" data-tab="config">风控配置</button>
+    <div style="flex:1"></div>
+    <button class="btn" id="btnRefresh">刷新</button>
+  </div>
+
+  <!-- 冲突 -->
+  <section class="card" id="paneConflicts">
+    <div class="toolbar" style="padding:14px 14px 0;">
+      <select id="cfStatus">
+        <option value="">全部状态</option>
+        <option value="open" selected>待处理</option>
+        <option value="investigating">调查中</option>
+        <option value="resolved">已裁定</option>
+        <option value="dismissed">已驳回</option>
+      </select>
+      <select id="cfSeverity">
+        <option value="">全部等级</option>
+        <option value="critical">critical</option>
+        <option value="high">high</option>
+        <option value="medium">medium</option>
+        <option value="low">low</option>
+      </select>
+      <button class="btn pri" id="btnCfSearch">查询</button>
+    </div>
+    <div id="cfBody"></div>
+    <div class="pager" id="cfPager"></div>
+  </section>
+
+  <!-- 设备 -->
+  <section class="card" id="paneDevices" hidden>
+    <div class="toolbar" style="padding:14px 14px 0;">
+      <select id="dvLevel">
+        <option value="">全部风险</option>
+        <option value="critical">critical</option>
+        <option value="high">high</option>
+        <option value="medium">medium</option>
+        <option value="low">low</option>
+      </select>
+      <button class="btn pri" id="btnDvSearch">查询</button>
+    </div>
+    <div id="dvBody"></div>
+    <div class="pager" id="dvPager"></div>
+  </section>
+
+  <!-- 事件 -->
+  <section class="card" id="paneEvents" hidden>
+    <div class="hint">
+      事件表只追加不更新，含攻击源 IP、请求特征（方法/路径/UA/参数摘要）、操作轨迹（trace_id）与断开耗时。
+      断连为 socket 级销毁，客户端收到连接重置且无响应体可分析。
+    </div>
+    <div class="toolbar" style="padding:0 14px;">
+      <select id="evCat">
+        <option value="">全部类别</option>
+        <option value="intrusion">intrusion</option>
+        <option value="ratelimit">ratelimit</option>
+        <option value="signature">signature</option>
+        <option value="stepup">stepup</option>
+        <option value="geo">geo</option>
+      </select>
+      <input id="evIp" placeholder="按 IP 过滤" style="width:180px" />
+      <button class="btn pri" id="btnEvSearch">查询</button>
+    </div>
+    <div id="evBody"></div>
+    <div class="pager" id="evPager"></div>
+  </section>
+
+  <!-- 村庙 -->
+  <section class="card" id="paneVillages" hidden>
+    <div class="hint">
+      同一行政村仅对应唯一庙会名称，由数据库唯一索引 <span class="mono">idx_vt_village</span> 硬约束，
+      应用层在签约提交前二次校验。改绑不追溯历史订单，仅影响后续签约。
+    </div>
+    <div class="toolbar" style="padding:0 14px;">
+      <input id="vgKeyword" placeholder="村名 / 庙会名" style="width:200px" />
+      <input id="vgDistrict" placeholder="区县" style="width:140px" />
+      <button class="btn pri" id="btnVgSearch">查询</button>
+      <button class="btn" id="btnVgNew">新增绑定</button>
+    </div>
+    <div id="vgBody"></div>
+    <div class="pager" id="vgPager"></div>
+  </section>
+
+  <!-- 配置 -->
+  <section class="card" id="paneConfig" hidden>
+    <div class="hint">配置变更即新增版本（只增不改），历史事件记录 configId 可复算。仅超级管理员可修改。</div>
+    <div id="cfgBody" style="padding:0 14px;"></div>
+  </section>
+</div>
+
+<div class="drawer" id="drawer">
+  <div class="drawer-hd">
+    <h3 id="dTitle">详情</h3>
+    <button class="btn" id="dClose">关闭</button>
+  </div>
+  <div class="drawer-bd" id="dBody"></div>
+  <div class="drawer-ft" id="dFoot"></div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+(function () {
+  'use strict';
+  var API = '/api';
+  var state = { tab: 'conflicts', cfPage: 1, dvPage: 1, evPage: 1, vgPage: 1, cf: null };
+
+  function token() { try { return localStorage.getItem('qaxqjt_access_token') || ''; } catch (e) { return ''; } }
+  function role() {
+    try { return (JSON.parse(localStorage.getItem('qaxqjt_current_user') || '{}').role) || ''; } catch (e) { return ''; }
+  }
+  function $(id) { return document.getElementById(id); }
+  function esc(s) {
+    return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+  }
+  function fmt(v) {
+    if (!v) return '-';
+    var d = new Date(v);
+    if (isNaN(d.getTime())) return String(v);
+    var p = function (n) { return n < 10 ? '0' + n : n; };
+    return d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate()) + ' ' + p(d.getHours()) + ':' + p(d.getMinutes()) + ':' + p(d.getSeconds());
+  }
+  function toast(m) {
+    var t = $('toast'); t.textContent = m; t.classList.add('on');
+    clearTimeout(t._tm); t._tm = setTimeout(function () { t.classList.remove('on'); }, 2200);
+  }
+  function sevTag(s) {
+    var cls = 't-' + (s || 'low');
+    var txt = { critical: '严重', high: '高', medium: '中', low: '低' }[s] || s || '-';
+    return '<span class="tag ' + cls + '">' + esc(txt) + '</span>';
+  }
+
+  async function api(path, opts) {
+    opts = opts || {};
+    var h = { 'Accept': 'application/json' };
+    var t = token();
+    if (t) h['Authorization'] = 'Bearer ' + t;
+    if (opts.body) h['Content-Type'] = 'application/json; charset=utf-8';
+    var res = await fetch(API + path, {
+      method: opts.method || 'GET', headers: h,
+      body: opts.body ? JSON.stringify(opts.body) : undefined
+    });
+    if (res.status === 401) { location.replace('login.html?redirect=' + encodeURIComponent('security.html')); throw new Error('登录已过期'); }
+    var j = {};
+    try { j = await res.json(); } catch (e) { /* ignore */ }
+    if (!j || j.ok !== true) throw new Error((j && j.error && j.error.message) || ('HTTP ' + res.status));
+    return j;
+  }
+  function qs(obj) {
+    return Object.keys(obj).filter(function (k) { return obj[k] !== '' && obj[k] != null; })
+      .map(function (k) { return encodeURIComponent(k) + '=' + encodeURIComponent(obj[k]); }).join('&');
+  }
+
+  /* ------------------------------ 概览 ------------------------------ */
+  async function loadSummary() {
+    try {
+      var c = (await api('/v1/security/conflicts/summary')).data;
+      $('kOpen').textContent = c.open || 0;
+    } catch (e) { /* ignore */ }
+    try {
+      var s = (await api('/v1/security/summary')).data;
+      $('kEvents').textContent = s.total || 0;
+    } catch (e) { /* ignore */ }
+    try {
+      var d = (await api('/v1/security/devices?' + qs({ pageSize: 1, riskLevel: 'high' }))).meta;
+      var d2 = (await api('/v1/security/devices?' + qs({ pageSize: 1, riskLevel: 'critical' }))).meta;
+      $('kDevices').textContent = ((d && d.total) || 0) + ((d2 && d2.total) || 0);
+    } catch (e) { /* ignore */ }
+    try {
+      var v = (await api('/v1/security/villages/stats')).data;
+      $('kVillage').textContent = (v.total || 0) + ' / ' + (v.active || 0);
+    } catch (e) { /* ignore */ }
+  }
+
+  /* ------------------------------ 冲突 ------------------------------ */
+  async function loadConflicts() {
+    var q = { status: $('cfStatus').value, severity: $('cfSeverity').value, page: state.cfPage, pageSize: 20 };
+    try {
+      var j = await api('/v1/security/conflicts?' + qs(q));
+      var rows = j.data || [];
+      if (!rows.length) { $('cfBody').innerHTML = '<div class="empty">暂无冲突记录</div>'; $('cfPager').innerHTML = ''; return; }
+      var html = '<table><thead><tr><th>冲突单号</th><th>类型</th><th>等级</th><th>评分</th><th>村 / 庙会</th><th>自动处置</th><th>状态</th><th>发现时间</th><th></th></tr></thead><tbody>';
+      rows.forEach(function (r) {
+        html += '<tr><td class="mono">' + esc(r.conflictNo) + '</td>'
+          + '<td>' + esc((r.ruleKey || r.type || '').split('+').join(' + ')) + '</td>'
+          + '<td>' + sevTag(r.severity) + '</td>'
+          + '<td><b>' + (r.score || 0) + '</b></td>'
+          + '<td>' + esc(r.village || '-') + '<div class="muted">' + esc(r.templeName || '') + '</div></td>'
+          + '<td>' + esc(r.autoAction || 'none') + '</td>'
+          + '<td>' + statusTag(r.status) + '</td>'
+          + '<td class="muted">' + fmt(r.detectedAt) + '</td>'
+          + '<td><button class="btn" data-cf="' + esc(r.id) + '">处理</button></td></tr>';
+      });
+      html += '</tbody></table>';
+      $('cfBody').innerHTML = html;
+      renderPager('cfPager', j.meta, state.cfPage, function (p) { state.cfPage = p; loadConflicts(); });
+      Array.prototype.forEach.call($('cfBody').querySelectorAll('[data-cf]'), function (b) {
+        b.onclick = function () { openConflict(b.getAttribute('data-cf')); };
+      });
+    } catch (e) {
+      $('cfBody').innerHTML = '<div class="empty">加载失败：' + esc(e.message) + '</div>';
+    }
+  }
+
+  function statusTag(s) {
+    var map = { open: ['t-critical', '待处理'], investigating: ['t-medium', '调查中'], resolved: ['t-ok', '已裁定'], dismissed: ['t-off', '已驳回'] };
+    var v = map[s] || ['t-low', s || '-'];
+    return '<span class="tag ' + v[0] + '">' + v[1] + '</span>';
+  }
+
+  async function openConflict(id) {
+    try {
+      var j = await api('/v1/security/conflicts/' + encodeURIComponent(id));
+      var c = j.data.conflict, accs = j.data.accounts || [], ords = j.data.orders || [];
+      state.cf = c;
+      $('dTitle').textContent = '冲突单 ' + c.conflictNo;
+      var ev = {};
+      try { ev = JSON.parse(c.evidenceJson || '{}'); } catch (e) { ev = {}; }
+      var html = '<dl class="kv">'
+        + '<dt>类型</dt><dd>' + esc(c.type) + '</dd>'
+        + '<dt>命中规则</dt><dd>' + esc(c.ruleKey || '-') + '</dd>'
+        + '<dt>风险评分</dt><dd><b>' + (c.score || 0) + '</b> ' + sevTag(c.severity) + '</dd>'
+        + '<dt>村 / 庙会</dt><dd>' + esc(c.village || '-') + ' / ' + esc(c.templeName || '-') + '</dd>'
+        + '<dt>自动处置</dt><dd>' + esc(c.autoAction || 'none') + '</dd>'
+        + '<dt>发现时间</dt><dd>' + fmt(c.detectedAt) + '</dd>'
+        + '<dt>处理人</dt><dd>' + esc(c.handledBy || '-') + '</dd>'
+        + '</dl>';
+
+      html += '<div class="sec">证据分布</div><pre>' + esc(JSON.stringify(ev.parts || ev, null, 2)) + '</pre>';
+
+      html += '<div class="sec">涉及奖金账户（' + accs.length + '）</div>';
+      if (accs.length) {
+        html += '<table><thead><tr><th>订单号</th><th>签约人</th><th>手机号</th><th>状态</th><th>池金额</th></tr></thead><tbody>';
+        accs.forEach(function (a) {
+          html += '<tr><td class="mono">' + esc(a.orderNo) + '</td><td>' + esc(a.customerName) + '</td>'
+            + '<td class="mono">' + esc(maskPhone(a.phone)) + '</td><td>' + esc(a.status) + '</td>'
+            + '<td>' + Number(a.poolAmount || 0).toFixed(2) + '</td></tr>';
+        });
+        html += '</tbody></table>';
+      } else { html += '<div class="muted">无</div>'; }
+
+      html += '<div class="sec">涉及订单（' + ords.length + '）</div>';
+      if (ords.length) {
+        html += '<table><thead><tr><th>订单号</th><th>客户</th><th>村</th><th>庙会</th><th>创建时间</th></tr></thead><tbody>';
+        ords.forEach(function (o) {
+          html += '<tr><td class="mono">' + esc(o.orderNo) + '</td><td>' + esc(o.customerName) + '</td>'
+            + '<td>' + esc(o.villageName || '-') + '</td><td>' + esc(o.templeName || '-') + '</td>'
+            + '<td class="muted">' + fmt(o.createdAt) + '</td></tr>';
+        });
+        html += '</tbody></table>';
+      } else { html += '<div class="muted">无</div>'; }
+
+      $('dBody').innerHTML = html;
+      var closed = c.status === 'resolved' || c.status === 'dismissed';
+      $('dFoot').innerHTML = closed
+        ? '<span class="muted">已裁定：' + esc(c.resolution || '') + '</span>'
+        : '<button class="btn" id="cfDismiss">误报驳回</button>'
+          + '<button class="btn danger" id="cfVoid">判定刷奖·作废权益</button>'
+          + '<button class="btn pri" id="cfClear">核实无误·解除冻结</button>';
+      if (!closed) {
+        $('cfDismiss').onclick = function () { resolve(c.id, 'false_positive'); };
+        $('cfVoid').onclick = function () { resolve(c.id, 'voided'); };
+        $('cfClear').onclick = function () { resolve(c.id, 'cleared'); };
+      }
+      $('drawer').classList.add('on');
+    } catch (e) { toast('加载失败：' + e.message); }
+  }
+
+  async function resolve(id, resolution) {
+    var note = prompt('请填写裁定说明（将写入审计日志）', resolution === 'false_positive' ? '人工核实为正常业务，误报' : '');
+    if (note === null) return;
+    try {
+      await api('/v1/security/conflicts/' + encodeURIComponent(id) + '/resolve', {
+        method: 'POST', body: { resolution: resolution, note: note, releaseHold: true }
+      });
+      toast('已裁定：' + resolution);
+      $('drawer').classList.remove('on');
+      loadConflicts(); loadSummary();
+    } catch (e) { toast('裁定失败：' + e.message); }
+  }
+
+  function maskPhone(p) {
+    var s = String(p || '');
+    return s.length >= 7 ? s.slice(0, 3) + '****' + s.slice(-4) : s;
+  }
+
+  /* ------------------------------ 设备 ------------------------------ */
+  async function loadDevices() {
+    var q = { riskLevel: $('dvLevel').value, page: state.dvPage, pageSize: 20 };
+    try {
+      var j = await api('/v1/security/devices?' + qs(q));
+      var rows = j.data || [];
+      if (!rows.length) { $('dvBody').innerHTML = '<div class="empty">暂无设备记录</div>'; $('dvPager').innerHTML = ''; return; }
+      var html = '<table><thead><tr><th>指纹</th><th>平台</th><th>风险</th><th>今日抽奖</th><th>累计</th><th>IP 数</th><th>封禁至</th><th>最近活跃</th><th></th></tr></thead><tbody>';
+      rows.forEach(function (d) {
+        html += '<tr><td class="mono">' + esc(String(d.fingerprint).slice(0, 18)) + '…</td>'
+          + '<td>' + esc(d.platform || '-') + '</td>'
+          + '<td>' + sevTag(d.riskLevel) + ' <span class="muted">' + (d.riskScore || 0) + '</span></td>'
+          + '<td>' + (d.drawCountToday || 0) + '</td><td>' + (d.drawCountTotal || 0) + '</td>'
+          + '<td>' + (d.ipCount || 1) + '</td>'
+          + '<td class="muted">' + (d.blockedUntil ? fmt(d.blockedUntil) : '-') + '</td>'
+          + '<td class="muted">' + fmt(d.lastSeenAt) + '</td>'
+          + '<td><button class="btn" data-dv="' + esc(d.fingerprint) + '">详情</button></td></tr>';
+      });
+      html += '</tbody></table>';
+      $('dvBody').innerHTML = html;
+      renderPager('dvPager', j.meta, state.dvPage, function (p) { state.dvPage = p; loadDevices(); });
+      Array.prototype.forEach.call($('dvBody').querySelectorAll('[data-dv]'), function (b) {
+        b.onclick = function () { openDevice(b.getAttribute('data-dv')); };
+      });
+    } catch (e) { $('dvBody').innerHTML = '<div class="empty">加载失败：' + esc(e.message) + '</div>'; }
+  }
+
+  async function openDevice(fp) {
+    try {
+      var d = (await api('/v1/security/devices/' + encodeURIComponent(fp))).data;
+      $('dTitle').textContent = '设备指纹';
+      var html = '<dl class="kv">'
+        + '<dt>指纹</dt><dd class="mono">' + esc(d.fingerprint) + '</dd>'
+        + '<dt>复合键</dt><dd class="mono">' + esc(String(d.compositeKey || '').slice(0, 32)) + '…</dd>'
+        + '<dt>平台</dt><dd>' + esc(d.platform || '-') + ' / ' + esc(d.screen || '-') + '</dd>'
+        + '<dt>风险</dt><dd>' + sevTag(d.riskLevel) + ' ' + (d.riskScore || 0) + '</dd>'
+        + '<dt>首次 IP</dt><dd class="mono">' + esc(d.firstIp || '-') + '</dd>'
+        + '<dt>最近 IP</dt><dd class="mono">' + esc(d.lastIp || '-') + '</dd>'
+        + '<dt>今日抽奖</dt><dd>' + (d.drawCountToday || 0) + ' / 累计 ' + (d.drawCountTotal || 0) + '</dd>'
+        + '<dt>封禁至</dt><dd>' + (d.blockedUntil ? fmt(d.blockedUntil) + '（' + esc(d.blockReason || '') + '）' : '未封禁') + '</dd>'
+        + '</dl>';
+      html += '<div class="sec">关联订单（' + (d.linkedOrderList || []).length + '）</div><pre>' + esc(JSON.stringify(d.linkedOrderList || [], null, 2)) + '</pre>';
+      html += '<div class="sec">最近抽奖（' + ((d.recentDraws || []).length) + '）</div>';
+      if ((d.recentDraws || []).length) {
+        html += '<table><thead><tr><th>订单号</th><th>档位</th><th>池金额</th><th>IP</th><th>时间</th></tr></thead><tbody>';
+        d.recentDraws.forEach(function (r) {
+          html += '<tr><td class="mono">' + esc(r.orderNo) + '</td><td>' + esc(r.tierLabel) + '</td>'
+            + '<td>' + Number(r.poolAmount || 0).toFixed(2) + '</td><td class="mono">' + esc(r.clientIp || '-') + '</td>'
+            + '<td class="muted">' + fmt(r.createdAt) + '</td></tr>';
+        });
+        html += '</tbody></table>';
+      } else { html += '<div class="muted">无</div>'; }
+      $('dBody').innerHTML = html;
+      $('dFoot').innerHTML = d.blockedUntil ? '<button class="btn pri" id="dvUnblock">解除封禁</button>' : '';
+      if (d.blockedUntil) {
+        $('dvUnblock').onclick = async function () {
+          try {
+            await api('/v1/security/devices/' + encodeURIComponent(fp) + '/unblock', { method: 'POST' });
+            toast('已解除封禁'); $('drawer').classList.remove('on'); loadDevices(); loadSummary();
+          } catch (e) { toast('失败：' + e.message); }
+        };
+      }
+      $('drawer').classList.add('on');
+    } catch (e) { toast('加载失败：' + e.message); }
+  }
+
+  /* ------------------------------ 事件 ------------------------------ */
+  async function loadEvents() {
+    var q = { category: $('evCat').value, ip: $('evIp').value.trim(), page: state.evPage, pageSize: 20 };
+    try {
+      var j = await api('/v1/security/events?' + qs(q));
+      var rows = j.data || [];
+      if (!rows.length) { $('evBody').innerHTML = '<div class="empty">暂无事件</div>'; $('evPager').innerHTML = ''; return; }
+      var html = '<table><thead><tr><th>时间</th><th>类别</th><th>类型</th><th>等级</th><th>处置</th><th>源 IP</th><th>路径</th><th>断连</th><th></th></tr></thead><tbody>';
+      rows.forEach(function (r) {
+        html += '<tr><td class="muted mono">' + fmt(r.createdAt) + '</td>'
+          + '<td>' + esc(r.category) + '</td><td class="mono">' + esc(r.type) + '</td>'
+          + '<td>' + sevTag(r.severity) + '</td><td>' + esc(r.action) + '</td>'
+          + '<td class="mono">' + esc(r.sourceIp || '-') + '</td>'
+          + '<td class="mono">' + esc(String(r.path || '').slice(0, 34)) + '</td>'
+          + '<td>' + (r.disconnectMs == null ? '-' : r.disconnectMs + ' ms') + '</td>'
+          + '<td><button class="btn" data-ev="' + esc(r.id) + '">详情</button></td></tr>';
+      });
+      html += '</tbody></table>';
+      $('evBody').innerHTML = html;
+      renderPager('evPager', j.meta, state.evPage, function (p) { state.evPage = p; loadEvents(); });
+      Array.prototype.forEach.call($('evBody').querySelectorAll('[data-ev]'), function (b) {
+        b.onclick = function () { openEvent(b.getAttribute('data-ev'), rows); };
+      });
+    } catch (e) { $('evBody').innerHTML = '<div class="empty">加载失败：' + esc(e.message) + '</div>'; }
+  }
+
+  function openEvent(id, rows) {
+    var r = (rows || []).filter(function (x) { return x.id === id; })[0];
+    if (!r) return;
+    $('dTitle').textContent = '安全事件 ' + r.eventNo;
+    $('dBody').innerHTML = '<dl class="kv">'
+      + '<dt>类别/类型</dt><dd>' + esc(r.category) + ' / ' + esc(r.type) + '</dd>'
+      + '<dt>等级</dt><dd>' + sevTag(r.severity) + '</dd>'
+      + '<dt>处置</dt><dd>' + esc(r.action) + '</dd>'
+      + '<dt>断连耗时</dt><dd>' + (r.disconnectMs == null ? '-' : '<b>' + r.disconnectMs + ' ms</b>') + '</dd>'
+      + '<dt>源 IP</dt><dd class="mono">' + esc(r.sourceIp || '-') + '</dd>'
+      + '<dt>方法/路径</dt><dd class="mono">' + esc(r.method || '') + ' ' + esc(r.path || '') + '</dd>'
+      + '<dt>查询串</dt><dd class="mono">' + esc(r.queryString || '-') + '</dd>'
+      + '<dt>User-Agent</dt><dd class="mono">' + esc(r.userAgent || '-') + '</dd>'
+      + '<dt>命中规则</dt><dd class="mono">' + esc(r.matchedRule || '-') + '</dd>'
+      + '<dt>报文摘要</dt><dd class="mono">' + esc(r.payloadDigest || '-') + '</dd>'
+      + '<dt>Trace</dt><dd class="mono">' + esc(r.traceId || '-') + '</dd>'
+      + '</dl>'
+      + '<div class="sec">请求头（已脱敏）</div><pre>' + esc(r.headersJson || '{}') + '</pre>'
+      + '<div class="sec">请求体样本（已脱敏/截断）</div><pre>' + esc(r.bodySample || '-') + '</pre>';
+    $('dFoot').innerHTML = '';
+    $('drawer').classList.add('on');
+  }
+
+  /* ------------------------------ 村庙 ------------------------------ */
+  async function loadVillages() {
+    var q = { keyword: $('vgKeyword').value.trim(), district: $('vgDistrict').value.trim(), page: state.vgPage, pageSize: 20 };
+    try {
+      var j = await api('/v1/security/villages?' + qs(q));
+      var rows = j.data || [];
+      if (!rows.length) { $('vgBody').innerHTML = '<div class="empty">暂无绑定记录</div>'; $('vgPager').innerHTML = ''; return; }
+      var html = '<table><thead><tr><th>省/市/区县</th><th>行政村</th><th>庙会名称</th><th>别名</th><th>状态</th><th>来源</th><th></th></tr></thead><tbody>';
+      rows.forEach(function (v) {
+        html += '<tr><td class="muted">' + esc(v.province) + ' / ' + esc(v.city) + ' / ' + esc(v.district) + '</td>'
+          + '<td><b>' + esc(v.villageName) + '</b></td><td>' + esc(v.templeName) + '</td>'
+          + '<td class="muted">' + esc(v.templeAliases || '-') + '</td>'
+          + '<td>' + (v.status === 'active' ? '<span class="tag t-ok">启用</span>' : '<span class="tag t-off">停用</span>') + '</td>'
+          + '<td class="muted">' + esc(v.source) + '</td>'
+          + '<td><button class="btn" data-vg="' + esc(v.id) + '">改绑</button></td></tr>';
+      });
+      html += '</tbody></table>';
+      $('vgBody').innerHTML = html;
+      renderPager('vgPager', j.meta, state.vgPage, function (p) { state.vgPage = p; loadVillages(); });
+      Array.prototype.forEach.call($('vgBody').querySelectorAll('[data-vg]'), function (b) {
+        b.onclick = function () { editVillage(b.getAttribute('data-vg')); };
+      });
+    } catch (e) { $('vgBody').innerHTML = '<div class="empty">加载失败：' + esc(e.message) + '</div>'; }
+  }
+
+  function editVillage(id) {
+    var name = prompt('新的庙会名称（留空则取消）');
+    if (!name) return;
+    api('/v1/security/villages/' + encodeURIComponent(id), { method: 'PUT', body: { templeName: name } })
+      .then(function () { toast('已改绑'); loadVillages(); })
+      .catch(function (e) { toast('失败：' + e.message); });
+  }
+
+  function createVillage() {
+    var district = prompt('区县（如：周至县）'); if (!district) return;
+    var village = prompt('行政村名称'); if (!village) return;
+    var temple = prompt('庙会名称'); if (!temple) return;
+    api('/v1/security/villages', { method: 'POST', body: { district: district, villageName: village, templeName: temple } })
+      .then(function () { toast('已新增'); loadVillages(); loadSummary(); })
+      .catch(function (e) { toast('失败：' + e.message); });
+  }
+
+  /* ------------------------------ 配置 ------------------------------ */
+  var CFG_FIELDS = [
+    ['deviceDailyDrawLimit', '单设备单日抽奖上限', 'number'],
+    ['deviceDailyCheckLimit', '单设备单日查询上限', 'number'],
+    ['deviceBlockHours', '设备封禁时长(小时)', 'number'],
+    ['ipDailyDrawLimit', '单 IP 单日抽奖上限', 'number'],
+    ['ipHourlyCheckLimit', '单 IP 每小时查询上限', 'number'],
+    ['minIntervalMs', '最小操作间隔(ms)', 'number'],
+    ['intervalCvThreshold', '节奏变异系数阈值', 'number'],
+    ['geoEnabled', '启用地理校验', 'bool'],
+    ['geoAccuracyMaxM', '定位精度上限(m)', 'number'],
+    ['geoSameDistrictKm', '同区县距离阈值(km)', 'number'],
+    ['geoSameCityKm', '同市距离阈值(km)', 'number'],
+    ['geoAction', '地理异常处置(flag/manual/block)', 'text'],
+    ['signatureEnabled', '启用请求签名', 'bool'],
+    ['intrusionEnabled', '启用入侵检测', 'bool'],
+    ['intrusionDisconnect', '命中即断连', 'bool'],
+    ['conflictAutoBlockScore', '自动冻结评分阈值', 'number'],
+    ['conflictWindowHours', '冲突判定窗口(小时)', 'number'],
+    ['stepUpScenes', '二次验证场景(逗号分隔)', 'text']
+  ];
+
+  async function loadConfig() {
+    try {
+      var c = (await api('/v1/security/risk-config')).data;
+      var editable = role() === 'super_admin';
+      var html = '<div class="kv" style="grid-template-columns:260px 180px;align-items:center;">'
+        + '<dt>当前版本</dt><dd><b>v' + (c.version || 1) + '</b>（' + fmt(c.createdAt) + '）</dd></div>'
+        + '<table><tbody>';
+      CFG_FIELDS.forEach(function (f) {
+        var k = f[0], label = f[1], type = f[2];
+        var val = c[k];
+        var input;
+        if (type === 'bool') {
+          input = '<select data-cfg="' + k + '" ' + (editable ? '' : 'disabled') + '>'
+            + '<option value="true"' + (val ? ' selected' : '') + '>开启</option>'
+            + '<option value="false"' + (!val ? ' selected' : '') + '>关闭</option></select>';
+        } else {
+          input = '<input data-cfg="' + k + '" value="' + esc(val == null ? '' : val) + '" style="width:160px" '
+            + (editable ? '' : 'disabled') + ' />';
+        }
+        html += '<tr><td>' + esc(label) + '<div class="muted mono">' + k + '</div></td><td>' + input + '</td></tr>';
+      });
+      html += '</tbody></table>';
+      html += '<div style="padding:14px 0;">'
+        + (editable ? '<button class="btn pri" id="btnCfgSave">保存（新增版本）</button>' : '<span class="muted">当前角色无修改权限</span>')
+        + '</div>';
+      $('cfgBody').innerHTML = html;
+      if (editable) {
+        $('btnCfgSave').onclick = async function () {
+          var body = {};
+          Array.prototype.forEach.call($('cfgBody').querySelectorAll('[data-cfg]'), function (el) {
+            var k = el.getAttribute('data-cfg');
+            var f = CFG_FIELDS.filter(function (x) { return x[0] === k; })[0];
+            body[k] = f[2] === 'bool' ? (el.value === 'true') : f[2] === 'number' ? Number(el.value) : el.value;
+          });
+          try {
+            await api('/v1/security/risk-config', { method: 'PUT', body: body });
+            toast('已保存为新版本'); loadConfig(); loadSummary();
+          } catch (e) { toast('保存失败：' + e.message); }
+        };
+      }
+    } catch (e) { $('cfgBody').innerHTML = '<div class="empty">加载失败：' + esc(e.message) + '</div>'; }
+  }
+
+  /* ------------------------------ 通用 ------------------------------ */
+  function renderPager(id, meta, page, go) {
+    var el = $(id);
+    if (!meta) { el.innerHTML = ''; return; }
+    var total = meta.total || 0, ps = meta.pageSize || 20;
+    var pages = Math.max(1, Math.ceil(total / ps));
+    el.innerHTML = '<span class="muted">共 ' + total + ' 条 · 第 ' + page + '/' + pages + ' 页</span>'
+      + '<button class="btn" ' + (page <= 1 ? 'disabled' : '') + ' id="' + id + 'Prev">上一页</button>'
+      + '<button class="btn" ' + (page >= pages ? 'disabled' : '') + ' id="' + id + 'Next">下一页</button>';
+    var p = $(id + 'Prev'), n = $(id + 'Next');
+    if (p) p.onclick = function () { if (page > 1) go(page - 1); };
+    if (n) n.onclick = function () { if (page < pages) go(page + 1); };
+  }
+
+  function switchTab(tab) {
+    state.tab = tab;
+    Array.prototype.forEach.call(document.querySelectorAll('.tab'), function (t) {
+      t.classList.toggle('on', t.getAttribute('data-tab') === tab);
+    });
+    ['Conflicts', 'Devices', 'Events', 'Villages', 'Config'].forEach(function (k) {
+      $('pane' + k).hidden = (k.toLowerCase() !== tab);
+    });
+    if (tab === 'conflicts') loadConflicts();
+    if (tab === 'devices') loadDevices();
+    if (tab === 'events') loadEvents();
+    if (tab === 'villages') loadVillages();
+    if (tab === 'config') loadConfig();
+  }
+
+  Array.prototype.forEach.call(document.querySelectorAll('.tab'), function (t) {
+    t.onclick = function () { switchTab(t.getAttribute('data-tab')); };
+  });
+  $('btnRefresh').onclick = function () { loadSummary(); switchTab(state.tab); toast('已刷新'); };
+  $('btnCfSearch').onclick = function () { state.cfPage = 1; loadConflicts(); };
+  $('btnDvSearch').onclick = function () { state.dvPage = 1; loadDevices(); };
+  $('btnEvSearch').onclick = function () { state.evPage = 1; loadEvents(); };
+  $('btnVgSearch').onclick = function () { state.vgPage = 1; loadVillages(); };
+  $('btnVgNew').onclick = createVillage;
+  $('dClose').onclick = function () { $('drawer').classList.remove('on'); };
+  document.addEventListener('keydown', function (e) { if (e.key === 'Escape') $('drawer').classList.remove('on'); });
+
+  loadSummary();
+  loadConflicts();
+})();
+</script>
+</body>
+</html>

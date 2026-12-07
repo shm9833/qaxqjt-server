@@ -102,6 +102,12 @@ $dbFile = Join-Path $tempZip "server\prisma\dev.db"
 if (Test-Path $dbFile) { Remove-Item $dbFile -Force }
 $dbJournal = Join-Path $tempZip "server\prisma\dev.db-journal"
 if (Test-Path $dbJournal) { Remove-Item $dbJournal -Force }
+# 排除 uploads：避免本地空目录/旧图覆盖服务器上的用户上传文件
+$upDir = Join-Path $tempZip "server\uploads"
+if (Test-Path $upDir) { Remove-Item $upDir -Recurse -Force }
+# 排除 .env：生产环境变量（数据库、密钥、QAXQJT_UPLOAD_ROOT）必须在服务器上维护，不能被本地模板覆盖
+Get-ChildItem -Path (Join-Path $tempZip "server") -Filter ".env*" -File -ErrorAction SilentlyContinue |
+    ForEach-Object { Remove-Item $_.FullName -Force }
 
 $scpArgs4 += @("$tempZip\server", $scpTarget)
 & scp @scpArgs4

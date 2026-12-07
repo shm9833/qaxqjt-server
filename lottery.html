@@ -1,0 +1,672 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>庙会签约抽奖 - 秦安县秦剧团文化演出有限公司</title>
+<meta name="description" content="秦安县秦剧团庙会演出预约签约激励：签约满4天8场即可抽奖，奖金池按订单总价2%–5%生成，抽奖即发20%，演出结束自动结清80%。" />
+<link rel="icon" type="image/svg+xml" href="favicon.svg" />
+<link rel="stylesheet" href="css/style.css?v=20261127a" />
+<style>
+  .lot-page{background:linear-gradient(180deg,#FAF7F0 0%,#F5F1E6 100%);}
+  .lot-hero{position:relative;overflow:hidden;padding:56px 0 34px;
+    background:radial-gradient(1200px 420px at 50% -140px,rgba(201,169,98,.32),transparent 70%),
+               linear-gradient(160deg,#0F4C81 0%,#0A3A65 62%,#08304F 100%);color:#fff;}
+  .lot-hero::after{content:"";position:absolute;inset:auto 0 0 0;height:70px;
+    background:linear-gradient(180deg,rgba(250,247,240,0),#FAF7F0);}
+  .lot-hero-inner{max-width:1120px;margin:0 auto;padding:0 20px;position:relative;z-index:2;}
+  .lot-kicker{display:inline-flex;align-items:center;gap:8px;padding:6px 14px;border-radius:999px;
+    background:rgba(232,213,163,.16);border:1px solid rgba(232,213,163,.55);color:#F3E3B6;
+    font-size:13px;letter-spacing:2px;}
+  .lot-hero h1{margin:16px 0 10px;font-size:34px;line-height:1.35;letter-spacing:1px;font-weight:700;}
+  .lot-hero h1 em{font-style:normal;color:#F0D089;}
+  .lot-hero p{margin:0;max-width:720px;font-size:15.5px;line-height:1.9;color:rgba(255,255,255,.86);}
+  .lot-hero-stats{display:flex;gap:26px;flex-wrap:wrap;margin-top:24px;}
+  .lot-stat{min-width:120px;}
+  .lot-stat b{display:block;font-size:26px;color:#F0D089;letter-spacing:.5px;}
+  .lot-stat span{font-size:12.5px;color:rgba(255,255,255,.7);}
+
+  .lot-wrap{max-width:1120px;margin:0 auto;padding:0 20px 70px;}
+  .lot-grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,420px);gap:26px;align-items:start;margin-top:-18px;}
+  .lot-card{background:#fff;border:1px solid #E8D5A3;border-radius:16px;
+    box-shadow:0 10px 34px rgba(15,76,129,.08);padding:26px 24px;}
+  .lot-card h2{margin:0 0 6px;font-size:19px;color:#0F4C81;letter-spacing:.5px;}
+  .lot-card .lot-sub{margin:0 0 18px;font-size:13.5px;color:#7a6a52;line-height:1.7;}
+  .lot-field{margin-bottom:14px;}
+  .lot-field label{display:block;font-size:13px;color:#4a4235;margin-bottom:6px;font-weight:600;}
+  .lot-field input{width:100%;box-sizing:border-box;padding:12px 14px;border-radius:10px;
+    border:1px solid #DDD3BF;background:#FFFDF8;font-size:15px;color:#2b2b2b;font-family:inherit;
+    transition:border-color .2s,box-shadow .2s;}
+  .lot-field input:focus{outline:none;border-color:#C9A962;box-shadow:0 0 0 3px rgba(201,169,98,.18);}
+  .lot-field .lot-hint{font-size:12px;color:#9a8b73;margin-top:5px;}
+  .lot-btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;width:100%;
+    padding:13px 18px;border-radius:10px;border:0;cursor:pointer;font-size:15px;font-weight:600;
+    font-family:inherit;transition:transform .15s,box-shadow .2s,opacity .2s;}
+  .lot-btn.pri{background:linear-gradient(135deg,#B33A3A,#8B0000);color:#fff;
+    box-shadow:0 8px 20px rgba(139,0,0,.22);}
+  .lot-btn.gold{background:linear-gradient(135deg,#D8C078,#B99B4E);color:#3b2f14;
+    box-shadow:0 8px 20px rgba(185,155,78,.25);}
+  .lot-btn:disabled{opacity:.55;cursor:not-allowed;box-shadow:none;}
+  .lot-btn:not(:disabled):hover{transform:translateY(-1px);}
+  .lot-msg{margin-top:12px;padding:11px 13px;border-radius:10px;font-size:13px;line-height:1.7;display:none;}
+  .lot-msg.show{display:block;}
+  .lot-msg.err{background:#FDECEC;color:#8B0000;border:1px solid #F3CFCF;}
+  .lot-msg.ok{background:#EDF7F0;color:#1F7A44;border:1px solid #CBE7D5;}
+  .lot-msg.info{background:#FFF9EC;color:#8A6A1E;border:1px solid #F0E0BC;}
+
+  .lot-wheel-box{display:flex;flex-direction:column;align-items:center;}
+  .lot-wheel{position:relative;width:300px;height:300px;border-radius:50%;
+    box-shadow:0 0 0 10px #fff,0 0 0 12px #E8D5A3,0 14px 34px rgba(15,76,129,.18);}
+  /* 盘面单独一层旋转，指针/中心/文字不跟着转 */
+  .lot-disc{position:absolute;inset:0;border-radius:50%;
+    transition:transform 4.2s cubic-bezier(.14,.86,.2,1);transform:rotate(0deg);}
+  .lot-wheel .lot-lab{position:absolute;transform:translate(-50%,-50%);z-index:2;}
+  .lot-wheel .lot-lab i{font-style:normal;display:block;font-size:12px;font-weight:700;white-space:nowrap;
+    letter-spacing:.3px;text-shadow:0 1px 2px rgba(0,0,0,.18);
+    transition:transform 4.2s cubic-bezier(.14,.86,.2,1);}
+  .lot-legend{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px;justify-content:center;}
+  .lot-legend span{font-size:11.5px;padding:3px 9px;border-radius:999px;background:#FFF9EC;
+    border:1px solid #F0E0BC;color:#8A6A1E;white-space:nowrap;}
+  .lot-pointer{position:absolute;left:50%;top:-14px;transform:translateX(-50%);
+    width:0;height:0;border-left:11px solid transparent;border-right:11px solid transparent;
+    border-top:20px solid #8B0000;filter:drop-shadow(0 3px 4px rgba(0,0,0,.25));z-index:4;}
+  .lot-hub{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);
+    width:82px;height:82px;border-radius:50%;background:linear-gradient(145deg,#fff,#F5EFDF);
+    border:3px solid #C9A962;display:flex;align-items:center;justify-content:center;
+    font-size:18px;font-weight:800;color:#8B0000;letter-spacing:1px;z-index:3;
+    box-shadow:0 4px 14px rgba(0,0,0,.12);}
+  .lot-wheel-caption{margin-top:16px;font-size:12.5px;color:#8a7a62;text-align:center;line-height:1.7;}
+
+  .lot-chips{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px;}
+  .lot-chip{font-size:12px;padding:5px 11px;border-radius:999px;background:#FFF9EC;
+    border:1px solid #F0E0BC;color:#8A6A1E;}
+
+  .lot-result{margin-top:18px;display:none;}
+  .lot-result.show{display:block;animation:lotIn .35s ease;}
+  @keyframes lotIn{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+  .lot-tier{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap;
+    padding-bottom:14px;border-bottom:1px dashed #EADFC8;}
+  .lot-tier .name{font-size:20px;font-weight:800;color:#8B0000;letter-spacing:1px;}
+  .lot-tier .rate{font-size:13px;color:#8A6A1E;background:#FFF4DC;border-radius:6px;padding:3px 8px;}
+  .lot-amount{margin:16px 0 4px;font-size:40px;font-weight:800;color:#0F4C81;line-height:1.1;}
+  .lot-amount small{font-size:15px;font-weight:600;color:#7a6a52;margin-left:6px;}
+  .lot-calc{margin:0;font-size:12.5px;color:#8a7a62;letter-spacing:.2px;}
+  .lot-split{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:18px;}
+  .lot-split .box{border-radius:12px;padding:14px;border:1px solid #EADFC8;background:#FFFDF7;}
+  .lot-split .box b{display:block;font-size:19px;color:#2b2b2b;margin:4px 0 2px;}
+  .lot-split .box span{font-size:12px;color:#8a7a62;line-height:1.6;display:block;}
+  .lot-split .box .tag{display:inline-block;font-size:11.5px;padding:2px 7px;border-radius:5px;margin-bottom:4px;}
+  .lot-split .box.paid{border-color:#CBE7D5;background:#F6FBF7;}
+  .lot-split .box.paid .tag{background:#E4F4EA;color:#1F7A44;}
+  .lot-split .box.paid b{color:#1F7A44;}
+  .lot-split .box.wait .tag{background:#FFF4DC;color:#8A6A1E;}
+
+  .lot-steps{display:grid;grid-template-columns:repeat(4,1fr);gap:14px;margin:26px 0 0;}
+  .lot-step{background:#fff;border:1px solid #EADFC8;border-radius:14px;padding:16px 15px;}
+  .lot-step .no{display:inline-flex;width:26px;height:26px;border-radius:50%;
+    background:linear-gradient(135deg,#0F4C81,#1E6FB5);color:#fff;font-size:13px;
+    align-items:center;justify-content:center;font-weight:700;margin-bottom:9px;}
+  .lot-step h3{margin:0 0 5px;font-size:14.5px;color:#0F4C81;}
+  .lot-step p{margin:0;font-size:12.5px;color:#7a6a52;line-height:1.75;}
+
+  .lot-rules{margin-top:26px;background:#fff;border:1px solid #EADFC8;border-radius:16px;padding:24px;}
+  .lot-rules h2{margin:0 0 14px;font-size:18px;color:#0F4C81;}
+  .lot-rules ol{margin:0;padding-left:20px;color:#4a4235;font-size:13.5px;line-height:2.1;}
+  .lot-rules ol b{color:#8B0000;}
+  .lot-note{margin-top:14px;padding:12px 14px;border-left:4px solid #C9A962;background:#FFFBF2;
+    border-radius:0 8px 8px 0;font-size:12.5px;color:#7a6a52;line-height:1.8;}
+
+  @media (max-width:960px){
+    .lot-grid{grid-template-columns:1fr;}
+    .lot-hero h1{font-size:27px;}
+    .lot-hero{padding:40px 0 26px;}
+    .lot-steps{grid-template-columns:1fr 1fr;}
+    .lot-wheel{width:262px;height:262px;}
+  }
+  @media (max-width:520px){
+    .lot-card{padding:20px 16px;}
+    .lot-steps{grid-template-columns:1fr;}
+    .lot-split{grid-template-columns:1fr;}
+    .lot-amount{font-size:34px;}
+    .lot-wrap{padding:0 14px 56px;}
+    .lot-hero-inner{padding:0 14px;}
+  }
+</style>
+</head>
+<body class="lot-page">
+<header data-header>
+    <div class="container">
+      <div class="header-content">
+        <div class="logo">
+          <div class="logo-icon"><svg viewBox="0 0 100 100" xmlns="http://www.w3.org/2000/svg" width="100%" height="100%" aria-label="秦安县秦剧团文化演出有限公司Logo">
+  <defs>
+    <radialGradient id="logoBgGrad" cx="50%" cy="40%" r="60%">
+      <stop offset="0%" stop-color="#1869AD"/>
+      <stop offset="100%" stop-color="#0F4C81"/>
+    </radialGradient>
+    <linearGradient id="goldGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#E8C989"/>
+      <stop offset="50%" stop-color="#C9A962"/>
+      <stop offset="100%" stop-color="#A9883F"/>
+    </linearGradient>
+  </defs>
+  <circle cx="50" cy="50" r="48" fill="url(#logoBgGrad)" stroke="url(#goldGrad)" stroke-width="2.5"/>
+  <circle cx="50" cy="50" r="42" fill="none" stroke="rgba(201,169,98,0.4)" stroke-width="1"/>
+  <!-- 四角祥云装饰 -->
+  <path d="M18,20 Q22,14 28,16 Q24,20 22,26 Q16,26 18,20 Z" fill="url(#goldGrad)" opacity="0.85"/>
+  <path d="M82,20 Q78,14 72,16 Q76,20 78,26 Q84,26 82,20 Z" fill="url(#goldGrad)" opacity="0.85"/>
+  <path d="M18,80 Q22,86 28,84 Q24,80 22,74 Q16,74 18,80 Z" fill="url(#goldGrad)" opacity="0.85"/>
+  <path d="M82,80 Q78,86 72,84 Q76,80 78,74 Q84,74 82,80 Z" fill="url(#goldGrad)" opacity="0.85"/>
+  <!-- 两侧水袖飘带 -->
+  <path d="M16,50 Q10,44 8,36 Q14,42 16,48 Q14,54 8,64 Q12,58 16,52 Q18,56 22,54 Q20,52 16,50 Z" fill="url(#goldGrad)" opacity="0.75"/>
+  <path d="M84,50 Q90,44 92,36 Q86,42 84,48 Q86,54 92,64 Q88,58 84,52 Q82,56 78,54 Q80,52 84,50 Z" fill="url(#goldGrad)" opacity="0.75"/>
+  <!-- 中心"秦"字（篆书风格） -->
+  <g transform="translate(50,52)" font-family="'STXingkai','华文行楷','KaiTi','STKaiti',serif;" font-weight="900" text-anchor="middle" fill="url(#goldGrad)">
+    <!-- 秦字上半：三横 -->
+    <rect x="-20" y="-22" width="40" height="3.2" rx="1.5" fill="url(#goldGrad)"/>
+    <rect x="-24" y="-13" width="48" height="3.2" rx="1.5" fill="url(#goldGrad)"/>
+    <rect x="-20" y="-4" width="40" height="3.2" rx="1.5" fill="url(#goldGrad)"/>
+    <!-- 秦字中竖 + 人字头撇捺 -->
+    <rect x="-1.8" y="-22" width="3.6" height="26" rx="1.5" fill="url(#goldGrad)"/>
+    <path d="M-1.8,-12 Q-14,-6 -22,4 Q-16,0 -10,-2 Q-6,-6 -1.8,-12 Z" fill="url(#goldGrad)"/>
+    <path d="M1.8,-12 Q14,-6 22,4 Q16,0 10,-2 Q6,-6 1.8,-12 Z" fill="url(#goldGrad)"/>
+    <!-- 秦字下半：禾 -->
+    <rect x="-1.8" y="6" width="3.6" height="22" rx="1.5" fill="url(#goldGrad)"/>
+    <path d="M-1.8,10 Q-14,14 -20,22 Q-14,18 -10,16 Q-6,13 -1.8,10 Z" fill="url(#goldGrad)"/>
+    <path d="M1.8,10 Q14,14 20,22 Q14,18 10,16 Q6,13 1.8,10 Z" fill="url(#goldGrad)"/>
+    <rect x="-16" y="26" width="32" height="3.2" rx="1.5" fill="url(#goldGrad)"/>
+  </g>
+</svg></div>
+          <div class="logo-text">
+            <h1>秦安县秦剧团文化演出有限公司</h1>
+            <p>文化演出有限公司 · 始于2014</p>
+          </div>
+        </div>
+        <button class="menu-toggle" data-nav-toggle aria-label="菜单" aria-expanded="false">
+          <span>☰</span>
+        </button>
+        <nav data-nav-menu>
+          <ul>
+            <li><a href="index.html">首页</a></li>
+            <li><a href="about.html">剧团简介</a></li>
+            <li><a href="operas.html">剧目中心</a></li>
+            <li><a href="services.html">演出业务</a></li>
+            <li><a href="news.html">新闻动态</a></li>
+            <li><a href="booking.html">在线预约</a></li>
+            <li><a href="live-api.html" style="color:var(--gold-dark);font-weight:600;">📡 直播观看</a></li>
+            <li><a href="contact.html">联系我们</a></li>
+            <li><a href="download.html">软件下载</a></li>
+            <li><a href="admin/login.html" class="admin-link">后台管理</a></li>
+          </ul>
+        </nav>
+      </div>
+    </div>
+  </header>
+
+<main>
+  <section class="lot-hero">
+    <div class="lot-hero-inner">
+      <span class="lot-kicker">庙会签约激励 · 2026</span>
+      <h1>签约一场庙会，抽一份<em>演出奖金</em></h1>
+      <p>完成庙会演出预约签约、签约场次达到 4 天 8 场，即刻获得抽奖资格。奖金池按订单合计总价的 2%–5% 生成，抽奖当场发放 20%，剩余 80% 在演出正式结束后自动结清。</p>
+      <div class="lot-hero-stats">
+        <div class="lot-stat"><b id="statMin">2%</b><span>最低奖金比例</span></div>
+        <div class="lot-stat"><b id="statMax">5%</b><span>最高奖金比例</span></div>
+        <div class="lot-stat"><b>20%</b><span>抽奖即发</span></div>
+        <div class="lot-stat"><b>80%</b><span>演出结束结清</span></div>
+      </div>
+    </div>
+  </section>
+
+  <div class="lot-wrap">
+    <div class="lot-grid">
+      <!-- 左：查询与抽奖 -->
+      <section class="lot-card">
+        <h2>查询签约资格 · 立即抽奖</h2>
+        <p class="lot-sub">请输入预约单号与签约手机号。两者须与签约登记一致，用于核对是否本人。</p>
+
+        <div class="lot-field">
+          <label for="orderNo">预约单号</label>
+          <input id="orderNo" type="text" inputmode="text" autocomplete="off"
+                 placeholder="例如 ORD2612071727V4ME" />
+          <div class="lot-hint">签约确认短信或合同上的单号；也可咨询 139 9383 9833</div>
+        </div>
+
+        <div class="lot-field">
+          <label for="phone">签约手机号</label>
+          <input id="phone" type="tel" inputmode="numeric" autocomplete="off" maxlength="11"
+                 placeholder="11 位手机号" />
+        </div>
+
+        <button class="lot-btn pri" id="btnCheck" type="button">查询抽奖资格</button>
+        <div class="lot-msg" id="msg"></div>
+
+        <div class="lot-result" id="result">
+          <div class="lot-tier">
+            <span class="name" id="rTier">—</span>
+            <span class="rate" id="rRate">—</span>
+          </div>
+          <div class="lot-amount" id="rPool">0.00<small>元</small></div>
+          <p class="lot-calc" id="rCalc"></p>
+
+          <div class="lot-split">
+            <div class="box paid">
+              <span class="tag" id="rInstantTag">已到账</span>
+              <b id="rInstant">0.00 元</b>
+              <span id="rInstantNote">抽奖即时发放</span>
+            </div>
+            <div class="box wait">
+              <span class="tag" id="rFinalTag">待结算</span>
+              <b id="rFinal">0.00 元</b>
+              <span id="rFinalNote">演出结束后自动结清</span>
+            </div>
+          </div>
+
+          <button class="lot-btn gold" id="btnDraw" type="button" style="margin-top:18px;">开始抽奖</button>
+        </div>
+
+        <div class="lot-chips">
+          <span class="lot-chip">签约即获资格</span>
+          <span class="lot-chip">抽奖当场入账 20%</span>
+          <span class="lot-chip">演出结束自动结清 80%</span>
+          <span class="lot-chip">金额可复算可查证</span>
+        </div>
+      </section>
+
+      <!-- 右：转盘 -->
+      <section class="lot-card lot-wheel-box">
+        <h2 style="align-self:flex-start;">奖金档位</h2>
+        <p class="lot-sub" style="align-self:flex-start;">档位对应奖金比例，比例越高奖金池越大。指针停下即为本次结果。</p>
+        <div class="lot-wheel" id="wheel">
+          <div class="lot-disc" id="wheelDisc"></div>
+          <div class="lot-pointer"></div>
+          <div class="lot-hub">抽奖</div>
+        </div>
+        <div class="lot-legend" id="wheelLegend"></div>
+        <div class="lot-wheel-caption" id="wheelCap">抽奖结果由系统随机生成并留痕，确保公平可追溯</div>
+      </section>
+    </div>
+
+    <div class="lot-steps">
+      <div class="lot-step"><span class="no">1</span><h3>签约登记</h3><p>庙会演出预约确认、签订合同，场次达到 4 天 8 场。</p></div>
+      <div class="lot-step"><span class="no">2</span><h3>获得资格</h3><p>签约完成即自动开通抽奖资格，无需等待、无需申请。</p></div>
+      <div class="lot-step"><span class="no">3</span><h3>当场抽奖</h3><p>抽奖即按档位确定比例，奖金池当场生成，20% 即时入账。</p></div>
+      <div class="lot-step"><span class="no">4</span><h3>演后结清</h3><p>演出正式结束，剩余 80% 由系统自动结算并付清。</p></div>
+    </div>
+
+    <section class="lot-rules">
+      <h2>活动规则</h2>
+      <ol>
+        <li><b>参与范围</b>：仅限完成庙会演出预约登记并签约的签约人，签约场次须达到 <b>4 天 8 场及以上</b>。不含演出票务售卖与核销类订单。</li>
+        <li><b>奖金池</b>：按订单合计总价的 <b>2%–5%</b> 生成，具体比例由抽奖档位确定，比例区间与档位权重可在后台配置。</li>
+        <li><b>发放方式</b>：抽奖完成即时发放奖金池的 <b>20%</b>；剩余 <b>80%</b> 于对应演出正式结束后，由系统自动结算并一次性付清。</li>
+        <li><b>结算触发</b>：演出档期全部结束，或订单标记“已完成”，系统即执行结算；结算金额与时间均写入流水，可随时查询。</li>
+        <li><b>权益终止</b>：订单取消或退款的，未发放部分不再发放；已发放的即时奖励按合同约定处理。</li>
+        <li><b>一人一单一次</b>：同一订单仅可抽奖一次，重复提交不会重复发放。</li>
+      </ol>
+      <div class="lot-note">
+        奖金以“演出款抵扣 / 奖金账户余额”形式即时入账，可用于抵扣该订单尾款，也可联系剧团财务申请提现。若需银行转账，请在抽奖后致电 139 9383 9833 登记账户信息。
+      </div>
+    </section>
+  </div>
+</main>
+
+<footer>
+    <div class="container">
+      <div class="footer-grid">
+        <div class="footer-brand">
+          <h3>🎭 秦安县秦剧团文化演出有限公司</h3>
+          <p>传承陇原秦韵，唱响乡土华章。扎根秦安、服务乡村的专业秦腔演出团体，{year}年初心不改，致力传承西北非遗戏曲文化。</p>
+          <p>电话：13993839833<br>地址：甘肃省天水市秦安县陇城镇张沟村</p>
+        </div>
+        <div class="footer-col">
+          <h4>快速导航</h4>
+          <ul>
+            <li><a href="index.html">网站首页</a></li>
+            <li><a href="about.html">剧团简介</a></li>
+            <li><a href="operas.html">剧目中心</a></li>
+            <li><a href="services.html">演出业务</a></li>
+            <li><a href="news.html">新闻动态</a></li>
+            <li><a href="booking.html">在线预约</a></li>
+            <li><a href="lottery.html" style="color:var(--cinnabar);font-weight:600;">🎁 签约抽奖</a></li>
+            <li><a href="live-api.html" style="color:var(--gold-dark);font-weight:600;">📡 直播观看</a></li>
+            <li><a href="contact.html">联系我们</a></li>
+            <li><a href="download.html">软件下载</a></li>          </ul>
+        </div>
+        <div class="footer-col">
+          <h4>演出服务</h4>
+          <ul>
+            <li><a href="services.html#miaohui">乡村庙会演出</a></li>
+            <li><a href="services.html#huimin">惠民下乡巡演</a></li>
+            <li><a href="services.html#jieqing">节庆专场演出</a></li>
+            <li><a href="services.html#qiye">企业庆典定制</a></li>
+            <li style="margin-top:8px;padding-top:8px;border-top:1px dashed rgba(15,76,129,0.2);"><a href="services.html" style="color:var(--gold-dark);font-weight:600;">🔍 查看全部 8 大业务 →</a></li>
+          </ul>
+        </div>
+        <div class="footer-col">
+          <h4>联系我们</h4>
+          <ul>
+            <li><a href="tel:13993839833">📞 13993839833</a></li>
+            <li><a href="tel:13993839833">📞 139 9383 9833</a></li>
+            <li><a href="booking.html">🎫 在线预约</a></li>
+            <li><a href="contact.html">📍 联系我们</a></li>
+            <li><a href="javascript:void(0)" data-footer-action="wechat">💬 微信客服</a></li>
+            <li><a href="javascript:void(0)" data-footer-action="mp">📱 官方公众号</a></li>
+            <li><a href="admin/login.html">🔐 后台管理</a></li>
+          </ul>
+        </div>
+        <div class="footer-col">
+          <h4>关注我们</h4>
+          <div class="footer-social">
+            <a href="https://live.douyin.com/qaxqjt" target="_blank" rel="noopener noreferrer" class="social-btn social-douyin" aria-label="抖音官方账号">
+              <span class="social-icon">🎵</span>
+              <span class="social-name">抖音@秦安县秦剧团文化演出有限公司</span>
+            </a>
+            <a href="https://live.kuaishou.com/u/qaxqjt" target="_blank" rel="noopener noreferrer" class="social-btn social-kuaishou" aria-label="快手官方账号">
+              <span class="social-icon">🎥</span>
+              <span class="social-name">快手@qaxqjt</span>
+            </a>
+            <a href="javascript:void(0)" data-footer-action="wechat-qr" class="social-btn social-wechat" aria-label="微信公众号二维码">
+              <span class="social-icon">💚</span>
+              <span class="social-name">微信公众号 · 扫码关注</span>
+            </a>
+            <a href="javascript:void(0)" data-footer-action="shipinhao" class="social-btn social-shipinhao" aria-label="微信视频号">
+              <span class="social-icon">📺</span>
+              <span class="social-name">视频号 · 秦安县秦剧团文化演出有限公司</span>
+            </a>
+          </div>
+          <p style="margin-top:14px;font-size:0.85rem;color:var(--text-light);line-height:1.7;">
+            关注官方账号<br>获取剧目排期 · 惠民演出 · 幕后花絮
+          </p>
+        </div>
+      </div>
+      <div class="footer-bottom">
+        <p>© {year} 秦安县秦剧团文化演出有限公司 版权所有 | <a href="https://beian.miit.gov.cn/" target="_blank" rel="noopener noreferrer">陇ICP备2026010386号-1</a></p>
+        <p style="font-size:0.82rem;opacity:.85;margin-top:4px;"><a href="https://beian.mps.gov.cn/#/query/webSearch?code=62052202000183" target="_blank" rel="noopener noreferrer" title="公安联网备案号：62052202000183" style="color:inherit;text-decoration:none;display:inline-flex;align-items:center;gap:5px;vertical-align:middle;"><svg width="13" height="13" viewBox="0 0 24 24" aria-hidden="true" focusable="false" style="flex:none;"><circle cx="12" cy="12" r="11" fill="#c8102e" stroke="#ffcf40" stroke-width="1.2"/><circle cx="12" cy="12" r="8" fill="none" stroke="#ffcf40" stroke-width="0.8" opacity="0.7"/><path fill="#ffcf40" d="M12 5.6l1.86 3.77 4.16.6-3.01 2.94.71 4.15L12 15.1l-3.72 1.96.71-4.15-3.01-2.94 4.16-.6z"/></svg><span>甘公网安备62052202000183号</span></a></p>
+        <div class="footer-bottom-links">
+          <a href="qualifications.html">企业资质</a>
+          <span>|</span>
+          <a href="copyright.html">版权声明</a>
+          <span>|</span>
+          <a href="minor-policy.html">未成年预约</a>
+          <span>|</span>
+          <a href="breach-liability.html">违约民事责任</a>
+          <span>|</span>
+          <a href="qr-booking.html">二维码预约</a>
+          <span>|</span>
+          <a href="live-api.html">直播接口</a>
+          <span>|</span>
+          <a href="help.html">帮助中心</a><span>|</span>
+          <a href="admin/login.html">管理入口</a>
+        </div>
+      </div>
+    </div>
+  </footer>
+
+<script src="js/year-lite.js?v=20261126a"></script>
+<script src="js/api-config.js?v=20261126a"></script>
+<script>
+(function () {
+  'use strict';
+
+  var API = (window.QAXQJT_API_CONFIG && typeof QAXQJT_API_CONFIG.resolveUrl === 'function')
+    ? QAXQJT_API_CONFIG.resolveUrl('/v1')
+    : '/api/v1';
+
+  var rule = null;
+  var current = null;
+  var spinning = false;
+
+  function $(id) { return document.getElementById(id); }
+  function esc(s) {
+    return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+  }
+  function money(v) {
+    var n = Number(v);
+    if (!isFinite(n)) n = 0;
+    return n.toFixed(2).replace(/\B(?=(\d{3})+(?!\d))/g, ',');
+  }
+  function fmtDate(v) {
+    if (!v) return '';
+    var d = new Date(v);
+    if (isNaN(d.getTime())) return '';
+    return d.getFullYear() + '年' + (d.getMonth() + 1) + '月' + d.getDate() + '日';
+  }
+  function msg(text, type) {
+    var el = $('msg');
+    if (!text) { el.className = 'lot-msg'; el.textContent = ''; return; }
+    el.className = 'lot-msg show ' + (type || 'info');
+    el.innerHTML = text;
+  }
+
+  async function post(path, body) {
+    var res = await fetch(API + path, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body)
+    });
+    var j = {};
+    try { j = await res.json(); } catch (e) {}
+    if (!j || j.ok !== true) {
+      var m = (j && j.error && j.error.message) || ('请求失败（HTTP ' + res.status + '）');
+      var err = new Error(m);
+      err.code = j && j.error && j.error.code;
+      err.status = res.status;
+      throw err;
+    }
+    return j.data;
+  }
+
+  /* ---------- 转盘 ---------- */
+  var discAngle = 0;
+
+  function buildWheel(tiers) {
+    var disc = $('wheelDisc');
+    var n = Math.max(1, tiers.length);
+    var seg = 360 / n;
+    var stops = [];
+    for (var i = 0; i < n; i++) {
+      var color = i % 2 === 0 ? '#B33A3A' : '#EFE0BC';
+      // 每档之间插入 0.4deg 金色分隔线，档位边界清晰可见
+      stops.push('#F6E7C4 ' + (i * seg) + 'deg ' + (i * seg + 0.4) + 'deg');
+      stops.push(color + ' ' + (i * seg + 0.4) + 'deg ' + ((i + 1) * seg) + 'deg');
+    }
+    disc.style.background = 'conic-gradient(from 0deg,' + stops.join(',') + ')';
+
+    // 标签挂在盘面上：跟随盘面转位，文字反向自转保持正立
+    Array.prototype.slice.call(disc.querySelectorAll('.lot-lab')).forEach(function (el) { el.remove(); });
+    tiers.forEach(function (t, i) {
+      var angle = (i * seg + seg / 2) * Math.PI / 180;
+      var r = 34; // 半径百分比
+      var lab = document.createElement('div');
+      lab.className = 'lot-lab';
+      lab.style.left = (50 + r * Math.sin(angle)).toFixed(2) + '%';
+      lab.style.top = (50 - r * Math.cos(angle)).toFixed(2) + '%';
+      var span = document.createElement('i');
+      span.textContent = t.rateText || t.label;
+      span.title = (t.label || '') + ' ' + (t.rateText || '') + (t.probText ? '（概率 ' + t.probText + '）' : '');
+      span.style.color = i % 2 === 0 ? '#FFE9C9' : '#6b3a10';
+      span.style.transform = 'rotate(' + (-discAngle) + 'deg)';
+      lab.appendChild(span);
+      disc.appendChild(lab);
+    });
+
+    // 档位概率图例：抽奖算法公开可核验
+    var lg = $('wheelLegend');
+    if (lg) {
+      lg.innerHTML = '';
+      tiers.forEach(function (t) {
+        var s = document.createElement('span');
+        s.textContent = (t.label || t.rateText) + ' ' + (t.rateText || '') + (t.probText ? ' · 概率 ' + t.probText : '');
+        lg.appendChild(s);
+      });
+    }
+  }
+
+  function rotateTo(label) {
+    var tiers = (rule && rule.tiers) || [];
+    var idx = 0;
+    for (var i = 0; i < tiers.length; i++) if (tiers[i].label === label) { idx = i; break; }
+    var seg = 360 / Math.max(1, tiers.length);
+    var target = 360 * 5 - (idx * seg + seg / 2);
+    var disc = $('wheelDisc');
+    discAngle = target;
+    disc.style.transform = 'rotate(' + target + 'deg)';
+    Array.prototype.slice.call(disc.querySelectorAll('.lot-lab i')).forEach(function (el) {
+      el.style.transform = 'rotate(' + (-target) + 'deg)';
+    });
+    return new Promise(function (resolve) { setTimeout(resolve, 4300); });
+  }
+
+  /* ---------- 渲染 ---------- */
+  function renderResult(d) {
+    current = d;
+    var draw = d.draw || {};
+    var tiers = (rule && rule.tiers) || [];
+    var tierName = d.tierLabel || (tiers[0] && tiers[0].label) || '已开奖';
+
+    $('rTier').textContent = tierName;
+    $('rRate').textContent = draw.rateText ? '奖金比例 ' + draw.rateText : '';
+    $('rPool').innerHTML = money(draw.poolAmount) + '<small>元</small>';
+    $('rCalc').textContent = '奖金池 = 订单合计总价 ' + money(d.estimatedBase || draw.baseAmount || 0) +
+      ' × ' + (draw.rateText || '') + '；20% = ' + money(draw.instantAmount) + ' 元；80% = ' + money(draw.finalAmount) + ' 元';
+
+    var inst = draw.instant || {};
+    var fin = draw.final || {};
+    $('rInstant').textContent = money(draw.instantAmount) + ' 元';
+    $('rInstantTag').textContent = inst.status === 'paid' ? '已到账' : '待打款';
+    $('rInstantNote').textContent = inst.status === 'paid'
+      ? '已入奖金账户 · 可抵扣尾款或提现'
+      : '已登记，财务将在 1 个工作日内打款';
+
+    $('rFinal').textContent = money(draw.finalAmount) + ' 元';
+    if (fin.status === 'paid') {
+      $('rFinalTag').textContent = '已结清';
+      $('rFinalNote').textContent = '已于演出结束后结清';
+      $('rFinalNote').parentNode.className = 'box paid';
+    } else {
+      $('rFinalTag').textContent = '待结算';
+      $('rFinalNote').textContent = draw.settleDueAt
+        ? '预计 ' + fmtDate(draw.settleDueAt) + ' 演出结束后自动结清'
+        : '演出结束后自动结清';
+    }
+
+    $('result').classList.add('show');
+    $('btnDraw').style.display = 'none';
+    if (d.alreadyDrawn) {
+      msg('该订单已于此前完成抽奖，以下为当时的开奖结果（不会重复发放）。', 'info');
+    } else {
+      msg('抽奖完成，奖金池已生成，20% 即时奖励已入账。', 'ok');
+    }
+  }
+
+  async function doCheck() {
+    var orderNo = $('orderNo').value.trim();
+    var phone = $('phone').value.trim();
+    if (!orderNo) { msg('请填写预约单号', 'err'); return; }
+    if (!/^\d{7,11}$/.test(phone.replace(/\D/g, ''))) { msg('请填写正确的签约手机号', 'err'); return; }
+
+    var btn = $('btnCheck');
+    btn.disabled = true; btn.textContent = '查询中…';
+    try {
+      var d = await post('/lottery/check', { orderNo: orderNo, phone: phone });
+      if (!d.eligible) {
+        $('result').classList.remove('show');
+        var reasons = (d.reasons || []).map(function (r) { return '· ' + esc(r.label) + '：' + esc(r.detail); }).join('<br>');
+        msg('该预约单暂不符合抽奖条件：<br>' + (reasons || '未达到参与门槛') +
+          '<br>如需协助，请致电 139 9383 9833。', 'info');
+        return;
+      }
+      if (d.drawn) {
+        var dd = d.detail || {};
+        renderResult({
+          alreadyDrawn: true,
+          tierLabel: '已开奖',
+          draw: {
+            rate: dd.rate, rateText: dd.rateText, poolAmount: dd.poolAmount,
+            instantAmount: dd.instantAmount, finalAmount: dd.finalAmount,
+            estimatedBase: d.baseAmount, instant: dd.instant, final: dd.final, settleDueAt: dd.settleDueAt
+          }
+        });
+        return;
+      }
+      // 未抽奖：展示预估池
+      $('result').classList.remove('show');
+      msg('已确认抽奖资格：签约 ' + d.days + ' 天 ' + d.shows + ' 场，订单总价 ' + money(d.baseAmount) +
+        ' 元，预估奖金池 ' + money(d.estimatedPool) + ' 元。点击下方按钮抽奖。', 'ok');
+      $('btnDraw').style.display = '';
+      $('rTier').textContent = '待抽奖';
+      $('rRate').textContent = '比例待抽奖确定';
+      $('rPool').innerHTML = money(d.estimatedPool) + '<small>元（预估）</small>';
+      $('rCalc').textContent = '预估奖金池 = 订单合计总价 ' + money(d.baseAmount) + ' × 默认比例；实际比例以抽奖档位为准';
+      $('rInstant').textContent = '—';
+      $('rFinal').textContent = '—';
+      $('rInstantTag').textContent = '待抽奖';
+      $('rFinalTag').textContent = '待抽奖';
+      $('rInstantNote').textContent = '抽奖后即时入账';
+      $('rFinalNote').textContent = '演出结束后自动结清';
+      $('result').classList.add('show');
+    } catch (e) {
+      msg(esc(e.message), 'err');
+    } finally {
+      btn.disabled = false; btn.textContent = '查询抽奖资格';
+    }
+  }
+
+  async function doDraw() {
+    if (spinning) return;
+    var orderNo = $('orderNo').value.trim();
+    var phone = $('phone').value.trim();
+    if (!orderNo || !phone) { msg('请先填写并查询', 'err'); return; }
+
+    spinning = true;
+    var btn = $('btnDraw');
+    btn.disabled = true; btn.textContent = '抽奖中…';
+    msg('正在开奖，请稍候…', 'info');
+
+    try {
+      var d = await post('/lottery/draw', { orderNo: orderNo, phone: phone });
+      await rotateTo(d.tierLabel);
+      renderResult(d);
+      btn.textContent = '已完成抽奖';
+      btn.style.display = 'none';
+    } catch (e) {
+      msg(esc(e.message), 'err');
+      btn.disabled = false; btn.textContent = '开始抽奖';
+    } finally {
+      spinning = false;
+    }
+  }
+
+  async function loadRule() {
+    try {
+      var res = await fetch(API + '/lottery/rule');
+      var j = await res.json();
+      if (j && j.ok) {
+        rule = j.data;
+        $('statMin').textContent = rule.minRateText || '2%';
+        $('statMax').textContent = rule.maxRateText || '5%';
+        buildWheel(rule.tiers || []);
+      }
+    } catch (e) {}
+  }
+
+  $('btnCheck').addEventListener('click', doCheck);
+  $('btnDraw').addEventListener('click', doDraw);
+  ['orderNo', 'phone'].forEach(function (id) {
+    $(id).addEventListener('keydown', function (e) { if (e.key === 'Enter') doCheck(); });
+  });
+
+  // 支持 ?orderNo= 直达
+  try {
+    var m = /[?&]orderNo=([^&]+)/.exec(location.search);
+    if (m) $('orderNo').value = decodeURIComponent(m[1]);
+  } catch (e) {}
+
+  loadRule();
+})();
+</script>
+<script src="js/kefu.js?v=20261207d" defer></script>
+</body>
+</html>

@@ -80,6 +80,14 @@ else
   exit 1
 fi
 
+#---------- 4.5 上传目录持久化 ----------
+# 图片上传目录独立于代码目录：deploy 只覆盖 $APP_DIR，不会波及此目录
+UPLOAD_DIR="${QAXQJT_UPLOAD_ROOT:-/home/ubuntu/qaxqjt-data/uploads}"
+mkdir -p "$UPLOAD_DIR"
+chmod 755 "$UPLOAD_DIR"
+export QAXQJT_UPLOAD_ROOT="$UPLOAD_DIR"
+info "4.5/7 上传目录: $UPLOAD_DIR（持久化，部署不覆盖）"
+
 #---------- 5. PM2 启动 ----------
 info "5/7 PM2 启动后端服务..."
 # 创建日志目录
