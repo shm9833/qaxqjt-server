@@ -1007,12 +1007,15 @@
         var actions = o.status === 'pending_payment'
           ? '<button class="btn btn-primary btn-sm" data-order-confirm="' + esc(o.orderNo) + '">确认收款</button>' +
             ' <button class="btn btn-secondary btn-sm" data-order-cancel="' + esc(o.orderNo) + '">取消</button>'
-          : '—';
+          : (o.status === 'issued' || o.status === 'paid')
+            ? '<button class="btn btn-secondary btn-sm" data-order-refund="' + esc(o.orderNo) + '">退款</button>'
+            : '—';
         return '<tr data-order-no="' + esc(o.orderNo) + '">' +
           '<td>' + esc(o.orderNo) + '</td>' +
           '<td>' + badge(TYPE_LABEL[o.orderType] || o.orderType, o.orderType === 'public_welfare' ? 'green' : o.orderType === 'temple_fair' ? 'orange' : 'blue') + '</td>' +
           '<td>' + esc(o.customerName) + '<div class="tk-sub">' + esc(o.phone) + (o.idCardMasked ? ' · ' + esc(o.idCardMasked) : '') + '</div></td>' +
-          '<td>¥' + money(o.paidAmount) + '<div class="tk-sub">应付 ¥' + money(o.payableAmount) + '</div></td>' +
+          '<td>¥' + money(o.paidAmount) + '<div class="tk-sub">应付 ¥' + money(o.payableAmount) + '</div>' +
+            (o.status === 'refunded' ? '<div class="tk-sub">已退 ¥' + money(o.refundAmount || 0) + '</div>' : '') + '</td>' +
           '<td>¥' + money(o.feeAmount) + '<div class="tk-sub">分成 ¥' + money(o.splitAmount) + '</div></td>' +
           '<td>' + badge(ORDER_STATUS[o.status] || o.status, statusTone(o.status)) + (payLabel ? '<div class="tk-sub">' + payLabel + '</div>' : '') + '</td>' +
           '<td>' + fmtTime(o.createdAt) + '</td>' +
@@ -1041,6 +1044,16 @@
       toast('订单已取消，座位已释放', 'success');
       loadOrders(state.orderPage);
     }).catch(function (e) { toast('取消失败：' + e.message, 'error'); });
+  }
+  function refundOrder(orderNo) {
+    var reason = window.prompt('退款原因（必填，将留痕）：', '');
+    if (!reason || !reason.trim()) { return; }
+    if (!window.confirm('确认退款订单 ' + orderNo + '？\n\n规则：已核销不可退；未开演释放座位，已开演仅做财务冲正。')) return;
+    api('POST', '/v1/ticket/orders/' + encodeURIComponent(orderNo) + '/refund', { reason: reason.trim() }).then(function (j) {
+      var d = j.data || {};
+      toast('退款完成：¥' + money(d.amount) + '，释放座位 ' + (d.seatsReleased || 0) + ' 个', 'success');
+      loadOrders(state.orderPage);
+    }).catch(function (e) { toast('退款失败：' + e.message, 'error'); });
   }
 
   // ---------------------------------------------------------------- 核销
@@ -1306,7 +1319,9 @@
     var c = e.target.closest ? e.target.closest('[data-order-confirm]') : null;
     if (c) { confirmOrderPayment(c.getAttribute('data-order-confirm')); return; }
     var x = e.target.closest ? e.target.closest('[data-order-cancel]') : null;
-    if (x) cancelPendingOrder(x.getAttribute('data-order-cancel'));
+    if (x) { cancelPendingOrder(x.getAttribute('data-order-cancel')); return; }
+    var r = e.target.closest ? e.target.closest('[data-order-refund]') : null;
+    if (r) refundOrder(r.getAttribute('data-order-refund'));
   });
   document.getElementById('oStatus').addEventListener('change', function () { loadOrders(1); });
   document.getElementById('btnOrderSearch').addEventListener('click', function () { loadOrders(1); });
