@@ -16,6 +16,8 @@ const WRITE_ROLES = ['super_admin', 'ops', 'director'];
 const CHECK_ROLES = ['super_admin', 'ops', 'director', 'staff'];
 // 线下收款确认：售票/运营人员与财务均可确认到账
 const PAY_CONFIRM_ROLES = ['super_admin', 'ops', 'director', 'finance_admin'];
+// 退款冲正：仅超管与财务可操作（已核销不可退）
+const REFUND_ROLES = ['super_admin', 'finance_admin'];
 
 const typeEnum = Joi.string().valid('temple_fair', 'commercial', 'public_welfare');
 
@@ -484,6 +486,31 @@ module.exports = v1 => {
   );
   // 管理端取消待支付订单（释放座位）
   v1.post('/ticket/orders/:orderNo/cancel', requireRole(WRITE_ROLES), admin.cancelOrder);
+  // 退款冲正（已核销不可退；未开演释放座位，已开演仅财务冲正）
+  v1.post(
+    '/ticket/orders/:orderNo/refund',
+    validate({
+      body: Joi.object({
+        reason: Joi.string().trim().min(2).max(200).required(),
+        channel: Joi.string().valid('offline', 'original').default('offline')
+      })
+    }),
+    requireRole(REFUND_ROLES),
+    admin.refundOrder
+  );
+  v1.get(
+    '/ticket/refunds',
+    validate({
+      paginate: true,
+      query: Joi.object({
+        status: Joi.string().allow('').max(20).optional(),
+        orderNo: Joi.string().allow('').max(40).optional()
+      })
+    }),
+    requireRole(READ_ROLES),
+    admin.listRefunds
+  );
+  v1.get('/ticket/refunds/:refundNo', requireRole(READ_ROLES), admin.getRefund);
 
   v1.post(
     '/ticket/check-in',

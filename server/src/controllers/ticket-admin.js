@@ -247,6 +247,42 @@ async function subscribeTest(ctx) {
   success(ctx, await wxSubscribe.sendTest({ openid: body.openid, scene: body.scene, orderNo: body.orderNo }));
 }
 
+/** 退款冲正：已核销不可退；未开演释放座位，已开演只做财务冲正 */
+async function refundOrder(ctx) {
+  const body = ctx.request.body || {};
+  const data = await service.refundTicketOrder(ctx.params.orderNo, {
+    reason: body.reason,
+    channel: body.channel,
+    operator: (ctx.state.user && (ctx.state.user.accountId || ctx.state.user.username)) || 'admin'
+  });
+  success(ctx, {
+    refundNo: data.refund.refundNo,
+    orderNo: data.refund.orderNo,
+    status: data.refund.status,
+    amount: data.refund.amount,
+    feeAmount: data.refund.feeAmount,
+    splitAmount: data.refund.splitAmount,
+    netAmount: data.refund.netAmount,
+    seatsReleased: data.refund.seatsReleased,
+    duplicated: !!data.duplicated,
+    orderStatus: 'refunded'
+  });
+}
+
+async function listRefunds(ctx) {
+  const result = await service.listRefunds({
+    status: ctx.query.status,
+    orderNo: ctx.query.orderNo,
+    page: ctx.query.page,
+    pageSize: ctx.query.pageSize
+  });
+  pagedSuccess(ctx, result.rows, result.total, ctx.query.page || 1, ctx.query.pageSize || 20);
+}
+
+async function getRefund(ctx) {
+  success(ctx, await service.getRefund(ctx.params.refundNo));
+}
+
 module.exports = {
   listVenues,
   saveVenue,
@@ -260,6 +296,9 @@ module.exports = {
   updateSessionPricing,
   setSessionStatus,
   listOrders,
+  refundOrder,
+  listRefunds,
+  getRefund,
   confirmPayment,
   cancelOrder,
   checkIn,

@@ -1696,6 +1696,9 @@ model TicketOrderV1 {
   splitRate      Decimal   @default(1.0000) @map("split_rate")
   splitAmount    Decimal   @default(0) @map("split_amount")
   netAmount      Decimal   @default(0) @map("net_amount")
+  refundNo       String?   @map("refund_no")
+  refundAmount   Decimal   @default(0) @map("refund_amount")
+  refundedAt     DateTime? @map("refunded_at")
   paymentMethod  String?   @map("payment_method") // wxpay / free
   transactionId  String?   @map("transaction_id")
   paidAt         DateTime? @map("paid_at")
@@ -1796,6 +1799,39 @@ model TicketFinanceEntryV1 {
   @@unique([orderId, entryType], map: "idx_tfe_order_type")
   @@index([status, createdAt], map: "idx_tfe_status")
   @@map("ticket_finance_entries_v1")
+}
+
+// 票务退款单：一次退款一行，财务冲正按支付快照复制，保证可追溯
+model TicketRefundV1 {
+  id            String    @id
+  refundNo      String    @unique(map: "idx_trefund_no") @map("refund_no")
+  orderId       String    @map("order_id")
+  orderNo       String    @map("order_no")
+  eventId       String?   @map("event_id")
+  sessionId     String?   @map("session_id")
+  refundType    String    @default("full") @map("refund_type") // full / partial（预留）
+  amount        Decimal   @default(0)
+  feeAmount     Decimal   @default(0) @map("fee_amount")
+  splitRate     Decimal   @default(1.0000) @map("split_rate")
+  splitAmount   Decimal   @default(0) @map("split_amount")
+  netAmount     Decimal   @default(0) @map("net_amount")
+  channel       String    @default("offline") // offline / original
+  status        String    @default("pending") // pending / succeeded / failed / cancelled
+  reason        String?
+  requestedBy   String?   @map("requested_by")
+  approvedBy    String?   @map("approved_by")
+  externalRef   String?   @map("external_ref")
+  voucherNo     String?   @map("voucher_no")
+  ledgerId      String?   @map("ledger_id")
+  seatsReleased Int       @default(0) @map("seats_released")
+  refundedAt    DateTime? @map("refunded_at")
+  createdAt     DateTime  @default(now()) @map("created_at")
+  updatedAt     DateTime  @updatedAt @map("updated_at")
+  ts            BigInt    @map("_ts")
+
+  @@index([orderId], map: "idx_trefund_order")
+  @@index([status, createdAt], map: "idx_trefund_status")
+  @@map("ticket_refunds_v1")
 }
 
 // 票务对账（按月自动生成）
