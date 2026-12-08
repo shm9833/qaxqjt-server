@@ -152,7 +152,37 @@ const schema = joi
       .min(5)
       .max(1440)
       .default(120)
-      .description('开演前多少分钟发送提醒')
+      .description('开演前多少分钟发送提醒'),
+
+    /* ===== 通用入站消息 worker ===== */
+    INBOUND_WORKER_ENABLED: joi.boolean().default(true).description('入站消息 worker 总开关'),
+    INBOUND_WORKER_INTERVAL_MS: joi
+      .number()
+      .integer()
+      .min(1000)
+      .max(600000)
+      .default(5000)
+      .description('轮询间隔（毫秒）'),
+    INBOUND_WORKER_CONCURRENCY: joi.number().integer().min(1).max(20).default(3).description('单批并发处理上限'),
+    INBOUND_WORKER_BATCH_SIZE: joi.number().integer().min(1).max(50).default(10).description('单轮抢占条数'),
+    INBOUND_STALE_MS: joi
+      .number()
+      .integer()
+      .min(60000)
+      .max(86400000)
+      .default(300000)
+      .description('processing 僵死回收阈值（毫秒）'),
+
+    /* ===== 外部系统入站签名（HMAC-SHA256） ===== */
+    INBOUND_HMAC_SECRET: joi.string().allow('').default('').description('外部入站共享密钥；留空则禁用签名入口'),
+    INBOUND_HMAC_KEY_ID: joi.string().max(40).default('default').description('外部入站密钥标识'),
+    INBOUND_HMAC_TOLERANCE_MS: joi
+      .number()
+      .integer()
+      .min(1000)
+      .max(3600000)
+      .default(300000)
+      .description('时间戳允许偏差（毫秒）')
   })
   .unknown()
   .required();

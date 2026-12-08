@@ -20,7 +20,9 @@ const publicUrls = [
   // 各业务族的 /public 公开只读接口（剧目/排期/演员/内容/票务等）
   /^\/v1\/(plays|play-categories|performers|schedules|stats|cast-sheets|contents|site-assets|ticket)\/public(\/.*)?$/,
   // 预约对外自助段：仅 /appointments/public/*（按手机号查询/取消）
-  /^\/v1\/appointments\/public(\/.*)?$/
+  /^\/v1\/appointments\/public(\/.*)?$/,
+  // 外部系统入站：HMAC 签名鉴权，不走后台 JWT
+  /^\/v1\/inbound\/events$/
 ];
 
 // 预约提交仅 POST /v1/appointments 匿名；GET 列表、流转、回调等仍必须登录

@@ -2534,3 +2534,70 @@ model RiskConfig {
   @@index([isActive], map: "idx_riskcfg_active")
   @@map("risk_configs")
 }
+
+// ==============================================================================
+// 通用入站消息处理（与出站 messages / message_deliveries 解耦）
+// 状态机：pending → processing → done
+//                    ↘ failed（达到最大次数或不可重试）
+// 语义：至少一次；处理器必须幂等
+// ==============================================================================
+model InboundMessage {
+  id          String    @id
+  type        String
+  source      String?
+  status      String    @default("pending") // pending/processing/done/failed
+  payloadJson String    @map("payload_json")
+  resultJson  String?   @map("result_json")
+  dedupeKey   String?   @unique(map: "uk_inbound_dedupe") @map("dedupe_key")
+  attempts    Int       @default(0)
+  maxAttempts Int       @default(3) @map("max_attempts")
+  errorCode   String?   @map("error_code")
+  lastError   String?   @map("last_error")
+  lockedBy    String?   @map("locked_by")
+  lockedAt    DateTime? @map("locked_at")
+  nextRunAt   DateTime  @default(now()) @map("next_run_at")
+  finishedAt  DateTime? @map("finished_at")
+  createdAt   DateTime  @default(now()) @map("created_at")
+  updatedAt   DateTime  @updatedAt @map("updated_at")
+  ts          BigInt    @map("_ts")
+
+  @@index([status, nextRunAt], map: "idx_inbound_status_run")
+  @@index([type, createdAt], map: "idx_inbound_type_created")
+  @@index([status, lockedAt], map: "idx_inbound_stale")
+  @@map("inbound_messages")
+}
+
+model InboundMessageLog {
+  id         String   @id
+  messageId  String   @map("message_id")
+  attempt    Int
+  status     String // processing/done/failed/retry
+  errorCode  String?  @map("error_code")
+  error      String?
+  durationMs Int?     @map("duration_ms")
+  createdAt  DateTime @default(now()) @map("created_at")
+  ts         BigInt   @map("_ts")
+
+  @@index([messageId, createdAt], map: "idx_inbound_log_msg")
+  @@map("inbound_message_logs")
+}
+
+// 外部入站业务事件镜像：处理器写入/更新状态的示例落点
+model InboundBusinessEvent {
+  id          String   @id
+  source      String
+  eventId     String   @map("event_id")
+  eventType   String   @map("event_type")
+  entity      String?
+  entityId    String?  @map("entity_id")
+  status      String   @default("received")
+  payloadJson String?  @map("payload_json")
+  resultJson  String?  @map("result_json")
+  createdAt   DateTime @default(now()) @map("created_at")
+  updatedAt   DateTime @updatedAt @map("updated_at")
+  ts          BigInt   @map("_ts")
+
+  @@unique([source, eventId], map: "uk_inbound_biz_source_event")
+  @@index([entity, entityId], map: "idx_inbound_biz_entity")
+  @@map("inbound_business_events")
+}

@@ -25,6 +25,7 @@ const {
   startRetryWorker: startNotifyRetryWorker,
   stopRetryWorker: stopNotifyRetryWorker
 } = require('./services/notify');
+const { startWorker: startInboundWorker, stopWorker: stopInboundWorker } = require('./services/inbound-message/worker');
 const { startWorker: startRetentionWorker, stopWorker: stopRetentionWorker } = require('./services/data-retention');
 const { startCallbackWorker, stopCallbackWorker } = require('./services/callback-worker');
 const { startWorker: startWxUserSyncWorker, stopWorker: stopWxUserSyncWorker } = require('./services/wx-user-sync');
@@ -50,6 +51,7 @@ const shutdown = async signal => {
   stopApprovalTimeoutWorker();
   stopWxUserSyncWorker();
   stopRetentionWorker();
+  await stopInboundWorker({ timeoutMs: 5000 });
   realtimeGateway.stop();
   const prisma = require('./utils/prisma');
   try {
@@ -88,6 +90,15 @@ const server = app.listen(PORT, HOST, async () => {
   startRetentionWorker();
   // 消息中心：微信渠道投递重试（每 60 秒扫描，失败按 1/5/30 分钟退避，3 次置 dead）
   startNotifyRetryWorker();
+  // 通用入站消息：DB 轮询 + 有限并发（默认 5 秒一轮、并发 3、单轮 10 条）
+  if (env.INBOUND_WORKER_ENABLED) {
+    startInboundWorker({
+      intervalMs: env.INBOUND_WORKER_INTERVAL_MS,
+      concurrency: env.INBOUND_WORKER_CONCURRENCY,
+      batchSize: env.INBOUND_WORKER_BATCH_SIZE,
+      staleMs: env.INBOUND_STALE_MS
+    });
+  }
   // 预约回访：30 分钟时限扫描（临期提醒 + 超时升级，每 60 秒）
   startCallbackWorker();
   // 审批节点超时：按节点 timeout 执行提醒/自动通过/自动驳回/升级（每 60 秒）
