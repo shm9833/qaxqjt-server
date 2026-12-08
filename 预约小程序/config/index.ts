@@ -26,12 +26,29 @@ export default defineConfig<'webpack5'>(async (merge) => {
     framework: 'react',
     compiler: {
       type: 'webpack5',
+      // 依赖预编译（prebundle）在本机是负优化：enhanced-resolve 5.27 与 Taro 4.1.9
+      // 传参不兼容（roots 需数组），即便 patch 后预编译 700MB 依赖也要 9 分钟以上，
+      // 反而比直接编译慢。保持关闭，压缩器改用 esbuild（见下方 jsMinimizer）。
       prebundle: {
         enable: false,
       },
     },
     cache: {
-      enable: false, // Webpack 持久化缓存配置，建议开启。默认配置请参考：https://docs.taro.zone/docs/config-detail#cache
+      // 持久化缓存在本机（中文长路径 + junction）是负优化：pack 文件反复读写/重建，
+      // 第二次构建反而比首次慢 3 倍以上。保持关闭，配合 esbuild 压缩每次稳定 30-40 秒。
+      enable: false,
+    },
+    // 生产压缩器：默认 terser 是单线程 JS 压缩，本项目全量构建要 40 分钟以上；
+    // 改用 esbuild（Go 原生、多线程）压缩，同样的产物压缩率，耗时降到秒级。
+    jsMinimizer: 'esbuild',
+    // CSS 保留默认 csso：esbuild 的 CSS minify 与 Taro4.1.9 传参不兼容（preset 选项报错），
+    // 且 CSS 体积小、csso 耗时可忽略。
+    esbuild: {
+      minify: {
+        // esbuild 不支持把 const/let 降级到 ES5，微信小程序基础库全面支持 ES2015，
+        // 用 es2015 目标即可正常压缩，也符合真机运行环境。
+        config: { target: 'es2015' },
+      },
     },
     mini: {
       // CSS Modules 类名带哈希，跨文件的同名选择器不会互相覆盖；

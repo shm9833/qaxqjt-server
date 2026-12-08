@@ -7,7 +7,7 @@ import VersionUpdate from '../../components/version-update'
 import LotteryBubble from '../../components/LotteryBubble'
 import { useTabBarSync } from '../../hooks/useTabBarSync'
 import { useVersionUpdate } from '../../hooks/useVersionUpdate'
-import { getProfile, getUpcoming, UpcomingItem } from '../../services/api'
+import { getUpcoming, UpcomingItem } from '../../services/api'
 import { onRealtimeChange } from '../../services/realtime'
 import { clearAppointmentNotice, readAppointmentNotice, AppointmentNotice } from '../../utils/appointmentNotice'
 import { priceText, relativeDay } from '../../utils/format'
@@ -34,7 +34,6 @@ export default function Home() {
   const [banners, setBanners] = useState<UpcomingItem[]>([])
   const [upcoming, setUpcoming] = useState<UpcomingItem[]>([])
   const [loading, setLoading] = useState(true)
-  const [nickname, setNickname] = useState('')
   const [appointmentNotice, setAppointmentNotice] = useState<AppointmentNotice | null>(null)
 
   const loadUpcoming = () => {
@@ -54,8 +53,6 @@ export default function Home() {
 
   // 首次进入与每次切回首页都重新拉取，避免余票长时间停留在旧数据
   useDidShow(() => {
-    const profile = getProfile()
-    setNickname(profile?.name || '')
     setAppointmentNotice(readAppointmentNotice())
     loadUpcoming()
   })
@@ -100,10 +97,8 @@ export default function Home() {
       />
       <View className={styles.hero} id='smoke-home-hero'>
         <View className={styles.heroText}>
-          <Text className={styles.troupe}>秦安县秦剧团文化演出有限公司</Text>
-          <Text className={styles.slogan}>
-            {nickname ? `${nickname}，戏已备好` : '云端预约 · 好戏开锣'}
-          </Text>
+          <Text className={styles.slogan}>演出预约登记</Text>
+          <Text className={styles.troupe}>剧院演出订座与票务</Text>
         </View>
         <View className={styles.searchBar} onClick={goPlays}>
           <Text className={styles.searchIcon}>⌕</Text>
