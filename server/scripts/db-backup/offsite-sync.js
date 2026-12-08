@@ -54,7 +54,11 @@ const OUT = path.resolve(val('--out', DEFAULT_LOCAL));
 const KEEP_DAYS = Number(val('--keep-days', 30));
 const MAX_FILES = Number(val('--max-files', 40));
 const MIN_INTERVAL_H = Number(val('--min-interval-hours', 20));
-const FORCE = has('--force');
+// 默认等价于每次 --apply 都带 --force：忽略 20h 时间节流。
+// 去重交给后面的 SKIP_ALREADY_HAVE（按远端最新那份是否同名同 SHA 判断），比按墙钟时间更准；
+// 否则生产 04:00 出新备份后，会被 87 分钟前的那次同步挡住，异地副本 RPO 被拉长到近 20h。
+// 如需恢复原节流行为，显式传 --respect-throttle（窗口仍可用 --min-interval-hours 调整）。
+const FORCE = !has('--respect-throttle');
 const LOCAL_MANIFEST = path.join(OUT, 'offsite-manifest.jsonl');
 const LOCAL_LOG = path.join(OUT, 'offsite-sync.log');
 
@@ -337,12 +341,16 @@ async function main() {
       ' only /^qaxqjt-prod-\\d{8}-\\d{6}\\.db$/ inside out'
   );
 
-  // 3. 节流（仅 apply 生效）
+  // 3. 节流（仅 apply 生效；默认由 FORCE 关闭，去重交给下面的 SKIP_ALREADY_HAVE）
   const last = lastSyncTs();
   if (MODE === 'apply' && !FORCE && last && Date.now() - last < MIN_INTERVAL_H * 3600000) {
     out(
       'SKIP_THROTTLED',
-      '距上次同步 ' + Math.round((Date.now() - last) / 60000) + ' 分钟 < ' + MIN_INTERVAL_H + 'h；用 --force 可忽略'
+      '距上次同步 ' +
+        Math.round((Date.now() - last) / 60000) +
+        ' 分钟 < ' +
+        MIN_INTERVAL_H +
+        'h；此分支仅在 --respect-throttle 下触发'
     );
     process.exit(0);
   }
@@ -356,9 +364,10 @@ async function main() {
     'TASK_NOTE',
     '本机 SSH 私钥在用户配置文件下，SYSTEM 账户读不到；且登录密码未知 -> ' +
       '不能用 /ru SYSTEM 或 /ru 用户+密码。推荐 ONLOGON 任务（登录触发、无需密码）' +
-      '配合脚本自带的 ' +
+      '或 WorkBuddy 定时自动化；重复触发由 SKIP_ALREADY_HAVE 按内容去重，' +
+      '默认不启用 ' +
       MIN_INTERVAL_H +
-      'h 节流；或 WorkBuddy 定时自动化。二者均需单独确认。'
+      'h 时间节流（如需恢复传 --respect-throttle）。二者均需单独确认。'
   );
   out(
     'TASK_EXAMPLE',
@@ -366,7 +375,7 @@ async function main() {
       fwd(process.execPath) +
       ' script=' +
       fwd(path.join(__dirname, 'offsite-sync.js')) +
-      ' | schtasks /create /tn QaxqjtOffsiteSync /sc ONLOGON /tr "<node> <script> --apply" /f'
+      ' | schtasks /create /tn QaxqjtOffsiteSync /sc ONLOGON /tr "<node> <script> --apply --force" /f'
   );
 
   if (MODE === 'dry-run') {
