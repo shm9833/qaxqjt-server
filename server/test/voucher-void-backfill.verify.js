@@ -509,7 +509,7 @@ async function phaseStateMachine(prisma, orders, syncOrderPayments) {
     checkEq(G, 'V2 已复核不可撤回为草稿', 'CONFLICT', r.key);
   }
 
-  /* V3 draft→checked 正向复核（super_admin 豁免 M-15） */
+  /* V3 draft→checked 正向复核（M-01：复核人≠制单人） */
   {
     currentOld = base();
     captured = {};

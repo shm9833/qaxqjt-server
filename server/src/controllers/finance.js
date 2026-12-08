@@ -182,13 +182,9 @@ const update = async ctx => {
   if (patch.status === 'checked') {
     patch.checkerAccountId = ctx.state.user?.sub || null;
     patch.checkedAt = new Date();
-    // M-15 双角色：admin/super_admin 角色豁免（允许复核自己制单的凭证）；其他角色仍强制制单≠复核
-    const M15_EXEMPT_ROLES = ['admin', 'super_admin'];
-    if (
-      !M15_EXEMPT_ROLES.includes(ctx.state.user?.role) &&
-      String(patch.checkerAccountId) === String(old.makerAccountId)
-    ) {
-      throw new BusinessError('FORBIDDEN', '制单人与复核人不可为同一人（M-15 双角色）');
+    // M-01：任何角色（含 admin/super_admin）均不可复核自己制单的凭证；系统自动凭证（maker 为空）不受限
+    if (old.makerAccountId && String(patch.checkerAccountId) === String(old.makerAccountId)) {
+      throw new BusinessError('FORBIDDEN', '制单人不可复核自己制单的凭证，请由其他人员复核（M-01 双人复核）');
     }
   }
   patch.updatedAt = new Date();

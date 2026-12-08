@@ -28,7 +28,10 @@ function extractBatchCheck() {
     if (src[i] === '{') depth++;
     else if (src[i] === '}') {
       depth--;
-      if (depth === 0) { end = i + 1; break; }
+      if (depth === 0) {
+        end = i + 1;
+        break;
+      }
     }
   }
   assert.ok(end > start, 'batchCheck 函数体抽取失败（花括号未配平）');
@@ -47,16 +50,29 @@ function mkRow(id, statusText) {
 
 /** 构造测试环境：返回 { fn, calls }；fn 为注入缝后的真实 batchCheck */
 function makeEnv(opts = {}) {
-  const { rows = [], patchImpl = null, tbodyPresent = true, withPathHelper = true, loadImpl = null, tbodyImpl = null } = opts;
+  const {
+    rows = [],
+    patchImpl = null,
+    tbodyPresent = true,
+    withPathHelper = true,
+    loadImpl = null,
+    tbodyImpl = null
+  } = opts;
   // confirmResult 不能用解构默认值：显式传 undefined（falsy 取消场景）必须保留
   const confirmResult = Object.prototype.hasOwnProperty.call(opts, 'confirmResult') ? opts.confirmResult : true;
   const calls = { patch: [], toasts: [], confirms: [], load: 0 };
   const boxes = rows.map(r => ({ closest: sel => (sel === 'tr' ? r : null) }));
   const tbody = { querySelectorAll: sel => (sel === 'input.batch-row-check:checked' ? boxes : []) };
   const sandbox = {
-    _tbody: () => { if (tbodyImpl) return tbodyImpl(); return tbodyPresent ? tbody : null; },
+    _tbody: () => {
+      if (tbodyImpl) return tbodyImpl();
+      return tbodyPresent ? tbody : null;
+    },
     T: (msg, type, dur) => calls.toasts.push({ msg: String(msg), type, dur }),
-    confirm: msg => { calls.confirms.push(String(msg)); return confirmResult; },
+    confirm: msg => {
+      calls.confirms.push(String(msg));
+      return confirmResult;
+    },
     API: {
       patch: async (url, body) => {
         calls.patch.push({ url: String(url), body });
@@ -65,7 +81,10 @@ function makeEnv(opts = {}) {
       }
     },
     QAXQJT_PATHS: withPathHelper ? { FIN_LEDGER_BY_ID: id => '/v1/fin/ledger/' + id } : {},
-    load: async () => { calls.load++; if (loadImpl) return loadImpl(); }
+    load: async () => {
+      calls.load++;
+      if (loadImpl) return loadImpl();
+    }
   };
   const fn = vm.runInNewContext(BATCH_SRC + '\nbatchCheck;', sandbox);
   assert.strictEqual(typeof fn, 'function');
@@ -121,17 +140,20 @@ test('batchCheck: 混合勾选 → confirm 文案含草稿数与跳过数', asyn
   assert.match(calls.confirms[0], /将跳过 1 笔非草稿凭证/);
 });
 
-test('batchCheck: confirm 文案不再含 M-15 制单复核互斥提示（admin 可自审，v20261007d）', async () => {
+test('batchCheck: confirm 文案提示制单人不可自审（M-01）', async () => {
   const { fn, calls } = makeEnv({ rows: [mkRow('led_1', '草稿')], confirmResult: false });
   await fn();
-  assert.ok(!/制单人与复核人不可为同一人/.test(calls.confirms[0]), 'confirm 文案不应再出现 M-15 互斥提示');
+  assert.match(calls.confirms[0], /制单人不可复核自己制单的凭证/);
 });
 
 test('batchCheck: 全部草稿且确认 → 逐条 PATCH checked，成功提示并刷新', async () => {
   const { fn, calls } = makeEnv({ rows: [mkRow('led_1', '草稿'), mkRow('led_2', '草稿')] });
   await fn();
   assert.strictEqual(calls.patch.length, 2);
-  assert.deepStrictEqual(calls.patch.map(p => p.url), ['/v1/fin/ledger/led_1', '/v1/fin/ledger/led_2']);
+  assert.deepStrictEqual(
+    calls.patch.map(p => p.url),
+    ['/v1/fin/ledger/led_1', '/v1/fin/ledger/led_2']
+  );
   calls.patch.forEach(p => assert.strictEqual(p.body.status, 'checked'));
   assert.strictEqual(calls.toasts.length, 1);
   assert.strictEqual(calls.toasts[0].type, 'success');
@@ -139,12 +161,12 @@ test('batchCheck: 全部草稿且确认 → 逐条 PATCH checked，成功提示�
   assert.strictEqual(calls.load, 1);
 });
 
-test('batchCheck: 部分失败（M-15 403 语义）→ warning 透传后端 message 且仍刷新', async () => {
+test('batchCheck: 部分失败（M-01 403 语义）→ warning 透传后端 message 且仍刷新', async () => {
   const { fn, calls } = makeEnv({
     rows: [mkRow('led_ok', '草稿'), mkRow('led_bad', '草稿')],
     patchImpl: url => {
       if (String(url).includes('led_bad')) {
-        const e = new Error('制单人与复核人不可为同一人（M-15 双角色）');
+        const e = new Error('制单人不可复核自己制单的凭证，请由其他人员复核（M-01 双人复核）');
         e.status = 403;
         throw e;
       }
@@ -155,14 +177,16 @@ test('batchCheck: 部分失败（M-15 403 语义）→ warning 透传后端 mess
   assert.strictEqual(calls.toasts.length, 1);
   assert.strictEqual(calls.toasts[0].type, 'warning');
   assert.match(calls.toasts[0].msg, /已核销 1 笔，1 笔失败/);
-  assert.match(calls.toasts[0].msg, /M-15/);
+  assert.match(calls.toasts[0].msg, /M-01/);
   assert.strictEqual(calls.load, 1);
 });
 
 test('batchCheck: 全部失败 → error 提示且不吞错误消息，仍刷新列表', async () => {
   const { fn, calls } = makeEnv({
     rows: [mkRow('led_x', '草稿')],
-    patchImpl: () => { throw new Error('Network Error'); }
+    patchImpl: () => {
+      throw new Error('Network Error');
+    }
   });
   await fn();
   assert.strictEqual(calls.toasts.length, 1);
@@ -232,7 +256,10 @@ test('边界: 大批量 20 笔草稿全部成功 → 20 次 PATCH + 计数正确
 test('边界: PATCH 顺序与勾选顺序一致（逐条串行）', async () => {
   const { fn, calls } = makeEnv({ rows: [mkRow('led_c', '草稿'), mkRow('led_a', '草稿'), mkRow('led_b', '草稿')] });
   await fn();
-  assert.deepStrictEqual(calls.patch.map(p => p.url), ['/v1/fin/ledger/led_c', '/v1/fin/ledger/led_a', '/v1/fin/ledger/led_b']);
+  assert.deepStrictEqual(
+    calls.patch.map(p => p.url),
+    ['/v1/fin/ledger/led_c', '/v1/fin/ledger/led_a', '/v1/fin/ledger/led_b']
+  );
 });
 
 test('边界: API.patch 抛非 Error 对象（字符串/null）→ lastErr 兜底为"未知错误"', async () => {
@@ -259,7 +286,9 @@ test('边界: confirm 期间无任何异常 → confirm 只弹一次', async () 
 test('边界: load() 抛异常 → 已核销 toast 已提示，异常向上传播不吞', async () => {
   const { fn, calls } = makeEnv({
     rows: [mkRow('led_1', '草稿')],
-    loadImpl: () => { throw new Error('reload failed'); }
+    loadImpl: () => {
+      throw new Error('reload failed');
+    }
   });
   await assert.rejects(fn, /reload failed/);
   assert.strictEqual(calls.patch.length, 1);
@@ -282,18 +311,22 @@ test('边界: 重复连续调用 → 每次独立处理（无共享状态泄漏�
 test('兜底: 勾选框 closest("tr") 为 null（孤立 checkbox）→ 该行被忽略', async () => {
   // 构造：一个 closest 返回 null 的孤立 checkbox + 一个正常行
   const calls = { patch: [], toasts: [], confirms: [], load: 0 };
-  const boxes = [
-    { closest: () => null },
-    { closest: sel => (sel === 'tr' ? mkRow('led_ok', '草稿') : null) }
-  ];
+  const boxes = [{ closest: () => null }, { closest: sel => (sel === 'tr' ? mkRow('led_ok', '草稿') : null) }];
   const tbody = { querySelectorAll: () => boxes };
   const sandbox = {
     _tbody: () => tbody,
     T: (m, t) => calls.toasts.push({ msg: String(m), type: t }),
     confirm: () => true,
-    API: { patch: async url => { calls.patch.push(String(url)); return {}; } },
+    API: {
+      patch: async url => {
+        calls.patch.push(String(url));
+        return {};
+      }
+    },
     QAXQJT_PATHS: { FIN_LEDGER_BY_ID: id => '/v1/fin/ledger/' + id },
-    load: async () => { calls.load++; }
+    load: async () => {
+      calls.load++;
+    }
   };
   const fn = vm.runInNewContext(BATCH_SRC + '\nbatchCheck;', sandbox);
   await fn();
@@ -318,7 +351,9 @@ test('兜底: 首笔 PATCH 失败不短路，后续草稿仍继续核销', async
 test('兜底: patch 抛带 message 的非 Error 对象字面量 → message 透传', async () => {
   const { fn, calls } = makeEnv({
     rows: [mkRow('led_o', '草稿')],
-    patchImpl: () => { throw { message: 'HTTP 409 CONFLICT: 仅草稿状态凭证可提交复核' }; }
+    patchImpl: () => {
+      throw { message: 'HTTP 409 CONFLICT: 仅草稿状态凭证可提交复核' };
+    }
   });
   await fn();
   assert.strictEqual(calls.toasts[0].type, 'error');
@@ -328,7 +363,9 @@ test('兜底: patch 抛带 message 的非 Error 对象字面量 → message 透�
 test('兜底: patch 抛空 message 的 Error → String(e) 兜底为 "Error"', async () => {
   const { fn, calls } = makeEnv({
     rows: [mkRow('led_e', '草稿')],
-    patchImpl: () => { throw new Error(''); }
+    patchImpl: () => {
+      throw new Error('');
+    }
   });
   await fn();
   assert.strictEqual(calls.toasts[0].type, 'error');
@@ -345,7 +382,9 @@ test('兜底: confirm 返回 falsy 非 false（undefined）→ 同样视为取�
 
 test('兜底: _tbody() 自身抛异常（DOM 已卸载）→ 向上传播不吞，无副作用', async () => {
   const { fn, calls } = makeEnv({
-    tbodyImpl: () => { throw new Error('dom gone'); }
+    tbodyImpl: () => {
+      throw new Error('dom gone');
+    }
   });
   await assert.rejects(fn, /dom gone/);
   assert.strictEqual(calls.toasts.length, 0);

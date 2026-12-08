@@ -1515,7 +1515,7 @@ window.__finApi = (function(){
     var draft=items.filter(function(it){ return it.statusTxt.indexOf('草稿')>=0; });
     var skip=items.length-draft.length;
     if(!draft.length){ T('⚠️ 选中的凭证均非草稿状态，无法核销（仅草稿可提交复核）','warning'); return; }
-    if(!confirm('确认核销 '+draft.length+' 笔草稿凭证？\n'+(skip?'将跳过 '+skip+' 笔非草稿凭证。\n':'')+'核销=提交复核，复核后不可撤回。')) return;
+    if(!confirm('确认核销 '+draft.length+' 笔草稿凭证？\n'+(skip?'将跳过 '+skip+' 笔非草稿凭证。\n':'')+'制单人不可复核自己制单的凭证，不符合的将失败。\n核销=提交复核，复核后不可撤回。')) return;
     var okCnt=0, failCnt=0, lastErr='';
     for(var i=0;i<draft.length;i++){
       try{ await API.patch((QAXQJT_PATHS.FIN_LEDGER_BY_ID || function (i) { return '/v1/fin/ledger/' + i; })(draft[i].id), { status:'checked' }); okCnt++; }

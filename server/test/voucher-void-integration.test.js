@@ -34,7 +34,10 @@ const http = require('http');
 const { execSync } = require('child_process');
 
 const SERVER_ROOT = path.resolve(__dirname, '..');
-const RUN_TAG = new Date().toISOString().replace(/[-:.TZ]/g, '').slice(0, 14);
+const RUN_TAG = new Date()
+  .toISOString()
+  .replace(/[-:.TZ]/g, '')
+  .slice(0, 14);
 const TMP_DB = path.join(os.tmpdir(), `qaxqjt-it-${RUN_TAG}.db`);
 const DB_URL = 'file:' + TMP_DB.replace(/\\/g, '/');
 
@@ -46,12 +49,17 @@ function check(group, name, expected, actual, extra) {
   CHECKS.push({ seq: ++SEQ, group, name, expected, actual, pass, note: extra || '' });
   return pass;
 }
-function checkTrue(group, name, cond, extra) { return check(group, name, true, !!cond, extra); }
+function checkTrue(group, name, cond, extra) {
+  return check(group, name, true, !!cond, extra);
+}
 const pad2 = n => String(n).padStart(2, '0');
 const monthKey = d => `${d.getFullYear()}-${pad2(d.getMonth() + 1)}`;
 
 /* ────────────────────────── 全局句柄 ────────────────────────── */
-let prisma = null, server = null, BASE = '', TOKENS = {};
+let prisma = null,
+  server = null,
+  BASE = '',
+  TOKENS = {};
 
 /* ────────────────────────── HTTP 客户端（内置 fetch） ────────────────────────── */
 async function req(method, p, opts) {
@@ -62,7 +70,11 @@ async function req(method, p, opts) {
   if (opts.body !== undefined) init.body = JSON.stringify(opts.body);
   const res = await fetch(BASE + p, init);
   let json = null;
-  try { json = await res.json(); } catch (_) { json = null; }
+  try {
+    json = await res.json();
+  } catch (_) {
+    json = null;
+  }
   return { status: res.status, json: json, body: json };
 }
 /* 便捷断言：响应状态码 + 错误码 */
@@ -70,7 +82,9 @@ function expectStatus(group, name, r, status, code) {
   check(group, name + ' · HTTP 状态', status, r.status, 'code=' + (r.json && r.json.error && r.json.error.code));
   if (code) check(group, name + ' · 错误码', code, r.json && r.json.error && r.json.error.code);
 }
-function errMsg(r) { return (r.json && r.json.error && r.json.error.message) || ''; }
+function errMsg(r) {
+  return (r.json && r.json.error && r.json.error.message) || '';
+}
 
 /* ────────────────────────── Phase 0：环境准备 ────────────────────────── */
 async function setup() {
@@ -84,7 +98,8 @@ async function setup() {
   execSync('npx prisma db push --accept-data-loss --skip-generate', {
     cwd: SERVER_ROOT,
     env: Object.assign({}, process.env, { DATABASE_URL: DB_URL }),
-    stdio: 'pipe', timeout: 180000
+    stdio: 'pipe',
+    timeout: 180000
   });
   console.log('  prisma db push : OK');
 
@@ -103,26 +118,28 @@ async function setup() {
   const _origSetInterval = global.setInterval;
   global.setInterval = function () {
     const h = _origSetInterval.apply(null, arguments);
-    try { if (h && typeof h.unref === 'function') h.unref(); } catch (_) {}
+    try {
+      if (h && typeof h.unref === 'function') h.unref();
+    } catch (_) {}
     _timers.push(h);
     return h;
   };
   global.__IT_TIMERS = _timers;
 
   const app = require('../src/app');
-  prisma = require('../src/utils/prisma');          // 与 app 同一单例（临时库）
+  prisma = require('../src/utils/prisma'); // 与 app 同一单例（临时库）
   const { signAccess } = require('../src/utils/crypto');
-  await prisma.finLedgerV1.count();                  // 连接自检
+  await prisma.finLedgerV1.count(); // 连接自检
   console.log('  PrismaClient 连接自检 OK（临时库）');
 
   // ④ 真实 JWT（与生产同密钥/同 signAccess，仅 payload 不同）
   const mk = (sub, username, role) => signAccess({ sub, username, role, realName: 'IT-' + role, roles: [role] });
   TOKENS = {
-    superAdmin:   mk('acc_it_super',   'it_super',   'super_admin'),
+    superAdmin: mk('acc_it_super', 'it_super', 'super_admin'),
     financeAdmin: mk('acc_it_finadmin', 'it_finadmin', 'finance_admin'),
-    financeMaker: mk('acc_it_maker',   'it_maker',   'finance_maker'),
-    checker:      mk('acc_it_checker', 'it_checker', 'finance_checker'),
-    ops:          mk('acc_it_ops',     'it_ops',     'ops')
+    financeMaker: mk('acc_it_maker', 'it_maker', 'finance_maker'),
+    checker: mk('acc_it_checker', 'it_checker', 'finance_checker'),
+    ops: mk('acc_it_ops', 'it_ops', 'ops')
   };
 
   // ⑤ 起服务（app.callback() → 独立 http server，随机端口）
@@ -145,10 +162,11 @@ async function seed() {
     if (r.status !== 201) throw new Error('制单失败 HTTP ' + r.status + ' ' + JSON.stringify(r.json));
     return r.json.data;
   };
-  // 复核（super_admin 属 M-15 豁免名单，可复核自己制单）
+  // 复核（M-01：复核人必须≠制单人，改用 finance_checker 身份）
   const toChecked = async id => {
-    const r = await req('PATCH', '/v1/fin/ledger/' + id, { token: TOKENS.superAdmin, body: { status: 'checked' } });
-    if (r.status !== 200 || r.json.data.status !== 'checked') throw new Error('复核失败 HTTP ' + r.status + ' ' + JSON.stringify(r.json));
+    const r = await req('PATCH', '/v1/fin/ledger/' + id, { token: TOKENS.checker, body: { status: 'checked' } });
+    if (r.status !== 200 || r.json.data.status !== 'checked')
+      throw new Error('复核失败 HTTP ' + r.status + ' ' + JSON.stringify(r.json));
     return r.json.data;
   };
 
@@ -163,10 +181,25 @@ async function seed() {
   await prisma.finLedgerV1.update({ where: { id: out.v4.id }, data: { isReconciled: true, reconciledAt: new Date() } });
   out.v4 = await prisma.finLedgerV1.findUnique({ where: { id: out.v4.id } });
 
-  check('P1 数据准备', 'V1 状态/金额', { status: 'checked', credit: '1000' }, { status: out.v1.status, credit: String(out.v1.creditAmount) });
-  check('P1 数据准备', 'V2 状态/支出', { status: 'checked', debit: '200' }, { status: out.v2.status, debit: String(out.v2.debitAmount) });
+  check(
+    'P1 数据准备',
+    'V1 状态/金额',
+    { status: 'checked', credit: '1000' },
+    { status: out.v1.status, credit: String(out.v1.creditAmount) }
+  );
+  check(
+    'P1 数据准备',
+    'V2 状态/支出',
+    { status: 'checked', debit: '200' },
+    { status: out.v2.status, debit: String(out.v2.debitAmount) }
+  );
   check('P1 数据准备', 'V3 为草稿', 'draft', out.v3.status);
-  check('P1 数据准备', 'V4 已复核且已对账', { status: 'checked', isReconciled: true }, { status: out.v4.status, isReconciled: out.v4.isReconciled });
+  check(
+    'P1 数据准备',
+    'V4 已复核且已对账',
+    { status: 'checked', isReconciled: true },
+    { status: out.v4.status, isReconciled: out.v4.isReconciled }
+  );
   console.log('  已备：V1(checked 收入1000) V2(checked 支出200) V3(draft) V4(checked+已对账)');
   return out;
 }
@@ -178,42 +211,142 @@ async function phaseExecute(d) {
   const reasonOk = '集成测试-数据清理';
 
   // 鉴权
-  expectStatus(G, 'I1 未登录', await req('PATCH', '/v1/fin/ledger/' + d.v1.id + '/void', { body: { reason: reasonOk } }), 401, 'UNAUTHORIZED');
-  expectStatus(G, 'I2 ops 角色', await req('PATCH', '/v1/fin/ledger/' + d.v1.id + '/void', { token: TOKENS.ops, body: { reason: reasonOk } }), 403, 'FORBIDDEN');
-  expectStatus(G, 'I3 finance_maker 角色', await req('PATCH', '/v1/fin/ledger/' + d.v1.id + '/void', { token: TOKENS.financeMaker, body: { reason: reasonOk } }), 403, 'FORBIDDEN');
-  expectStatus(G, 'I4 finance_checker 角色', await req('PATCH', '/v1/fin/ledger/' + d.v1.id + '/void', { token: TOKENS.checker, body: { reason: reasonOk } }), 403, 'FORBIDDEN');
+  expectStatus(
+    G,
+    'I1 未登录',
+    await req('PATCH', '/v1/fin/ledger/' + d.v1.id + '/void', { body: { reason: reasonOk } }),
+    401,
+    'UNAUTHORIZED'
+  );
+  expectStatus(
+    G,
+    'I2 ops 角色',
+    await req('PATCH', '/v1/fin/ledger/' + d.v1.id + '/void', { token: TOKENS.ops, body: { reason: reasonOk } }),
+    403,
+    'FORBIDDEN'
+  );
+  expectStatus(
+    G,
+    'I3 finance_maker 角色',
+    await req('PATCH', '/v1/fin/ledger/' + d.v1.id + '/void', {
+      token: TOKENS.financeMaker,
+      body: { reason: reasonOk }
+    }),
+    403,
+    'FORBIDDEN'
+  );
+  expectStatus(
+    G,
+    'I4 finance_checker 角色',
+    await req('PATCH', '/v1/fin/ledger/' + d.v1.id + '/void', { token: TOKENS.checker, body: { reason: reasonOk } }),
+    403,
+    'FORBIDDEN'
+  );
 
   // 入参校验（Joi）
-  expectStatus(G, 'I5 reason 缺失', await req('PATCH', '/v1/fin/ledger/' + d.v1.id + '/void', { token: TOKENS.superAdmin, body: {} }), 400, 'VALIDATION_ERROR');
-  expectStatus(G, 'I6 reason 仅1字', await req('PATCH', '/v1/fin/ledger/' + d.v1.id + '/void', { token: TOKENS.superAdmin, body: { reason: 'a' } }), 400, 'VALIDATION_ERROR');
-  expectStatus(G, 'I7 reason 201字', await req('PATCH', '/v1/fin/ledger/' + d.v1.id + '/void', { token: TOKENS.superAdmin, body: { reason: 'x'.repeat(201) } }), 400, 'VALIDATION_ERROR');
+  expectStatus(
+    G,
+    'I5 reason 缺失',
+    await req('PATCH', '/v1/fin/ledger/' + d.v1.id + '/void', { token: TOKENS.superAdmin, body: {} }),
+    400,
+    'VALIDATION_ERROR'
+  );
+  expectStatus(
+    G,
+    'I6 reason 仅1字',
+    await req('PATCH', '/v1/fin/ledger/' + d.v1.id + '/void', { token: TOKENS.superAdmin, body: { reason: 'a' } }),
+    400,
+    'VALIDATION_ERROR'
+  );
+  expectStatus(
+    G,
+    'I7 reason 201字',
+    await req('PATCH', '/v1/fin/ledger/' + d.v1.id + '/void', {
+      token: TOKENS.superAdmin,
+      body: { reason: 'x'.repeat(201) }
+    }),
+    400,
+    'VALIDATION_ERROR'
+  );
 
   // 状态机 / 存在性
-  expectStatus(G, 'I8 凭证不存在', await req('PATCH', '/v1/fin/ledger/led_not_exist_zzz/void', { token: TOKENS.superAdmin, body: { reason: reasonOk } }), 404, 'NOT_FOUND');
-  const rDraft = await req('PATCH', '/v1/fin/ledger/' + d.v3.id + '/void', { token: TOKENS.superAdmin, body: { reason: reasonOk } });
+  expectStatus(
+    G,
+    'I8 凭证不存在',
+    await req('PATCH', '/v1/fin/ledger/led_not_exist_zzz/void', {
+      token: TOKENS.superAdmin,
+      body: { reason: reasonOk }
+    }),
+    404,
+    'NOT_FOUND'
+  );
+  const rDraft = await req('PATCH', '/v1/fin/ledger/' + d.v3.id + '/void', {
+    token: TOKENS.superAdmin,
+    body: { reason: reasonOk }
+  });
   expectStatus(G, 'I9 草稿不可作废', rDraft, 409, 'CONFLICT');
   checkTrue(G, 'I9 提示指向"已复核/直接删除"', /已复核|草稿/.test(errMsg(rDraft)), errMsg(rDraft));
-  expectStatus(G, 'I10 已对账不可作废', await req('PATCH', '/v1/fin/ledger/' + d.v4.id + '/void', { token: TOKENS.superAdmin, body: { reason: reasonOk } }), 409, 'CONFLICT');
+  expectStatus(
+    G,
+    'I10 已对账不可作废',
+    await req('PATCH', '/v1/fin/ledger/' + d.v4.id + '/void', { token: TOKENS.superAdmin, body: { reason: reasonOk } }),
+    409,
+    'CONFLICT'
+  );
 
   // 成功路径 ①：super_admin 作废 V1
-  const rV1 = await req('PATCH', '/v1/fin/ledger/' + d.v1.id + '/void', { token: TOKENS.superAdmin, body: { reason: reasonOk } });
+  const rV1 = await req('PATCH', '/v1/fin/ledger/' + d.v1.id + '/void', {
+    token: TOKENS.superAdmin,
+    body: { reason: reasonOk }
+  });
   expectStatus(G, 'I11 super_admin 作废成功', rV1, 200);
-  checkTrue(G, 'I11 响应体 ok:true 且 data.status=void', !!rV1.json && rV1.json.ok === true && rV1.json.data && rV1.json.data.status === 'void');
+  checkTrue(
+    G,
+    'I11 响应体 ok:true 且 data.status=void',
+    !!rV1.json && rV1.json.ok === true && rV1.json.data && rV1.json.data.status === 'void'
+  );
   check(G, 'I11 响应回填 voidReason = 请求原因', reasonOk, rV1.json.data.voidReason);
 
   // 成功路径 ②：finance_admin 作废 V2（证明第二放行角色）
-  const rV2 = await req('PATCH', '/v1/fin/ledger/' + d.v2.id + '/void', { token: TOKENS.financeAdmin, body: { reason: '财务管理员作废' } });
+  const rV2 = await req('PATCH', '/v1/fin/ledger/' + d.v2.id + '/void', {
+    token: TOKENS.financeAdmin,
+    body: { reason: '财务管理员作废' }
+  });
   expectStatus(G, 'I12 finance_admin 作废成功', rV2, 200);
   check(G, 'I12 V2 落 void', 'void', rV2.json.data.status);
 
   // 幂等：重复作废
-  expectStatus(G, 'I13 重复作废同一凭证', await req('PATCH', '/v1/fin/ledger/' + d.v1.id + '/void', { token: TOKENS.superAdmin, body: { reason: reasonOk } }), 409, 'CONFLICT');
+  expectStatus(
+    G,
+    'I13 重复作废同一凭证',
+    await req('PATCH', '/v1/fin/ledger/' + d.v1.id + '/void', { token: TOKENS.superAdmin, body: { reason: reasonOk } }),
+    409,
+    'CONFLICT'
+  );
   // 终态保护：不可改 / 不可删
-  expectStatus(G, 'I14 作废后 PATCH 修改被拒', await req('PATCH', '/v1/fin/ledger/' + d.v1.id, { token: TOKENS.superAdmin, body: { summary: '试图修改' } }), 409, 'CONFLICT');
-  expectStatus(G, 'I15 作废后 DELETE 被拒', await req('DELETE', '/v1/fin/ledger/' + d.v1.id, { token: TOKENS.superAdmin }), 409, 'CONFLICT');
+  expectStatus(
+    G,
+    'I14 作废后 PATCH 修改被拒',
+    await req('PATCH', '/v1/fin/ledger/' + d.v1.id, { token: TOKENS.superAdmin, body: { summary: '试图修改' } }),
+    409,
+    'CONFLICT'
+  );
+  expectStatus(
+    G,
+    'I15 作废后 DELETE 被拒',
+    await req('DELETE', '/v1/fin/ledger/' + d.v1.id, { token: TOKENS.superAdmin }),
+    409,
+    'CONFLICT'
+  );
   // 绕过防护：通用 PATCH 写 status=void —— 必须用非终态凭证（草稿 V3），
   // 否则会先被"已作废不可修改"(409) 拦截，测不到状态白名单(400)这条防线
-  expectStatus(G, 'I16 通用 PATCH 无法写 void（status 白名单外）', await req('PATCH', '/v1/fin/ledger/' + d.v3.id, { token: TOKENS.superAdmin, body: { status: 'void' } }), 400, 'VALIDATION_ERROR');
+  expectStatus(
+    G,
+    'I16 通用 PATCH 无法写 void（status 白名单外）',
+    await req('PATCH', '/v1/fin/ledger/' + d.v3.id, { token: TOKENS.superAdmin, body: { status: 'void' } }),
+    400,
+    'VALIDATION_ERROR'
+  );
 
   return { reasonOk: reasonOk };
 }
@@ -236,9 +369,19 @@ async function phaseVerify(d) {
 
   // ② 未作废的失败用例对象保持原状（无副作用）
   const v3 = await prisma.finLedgerV1.findUnique({ where: { id: d.v3.id } });
-  check(G, 'D7 草稿 V3 未被改动（仍 draft、无 voidReason）', { status: 'draft', voidReason: null }, { status: v3.status, voidReason: v3.voidReason });
+  check(
+    G,
+    'D7 草稿 V3 未被改动（仍 draft、无 voidReason）',
+    { status: 'draft', voidReason: null },
+    { status: v3.status, voidReason: v3.voidReason }
+  );
   const v4 = await prisma.finLedgerV1.findUnique({ where: { id: d.v4.id } });
-  check(G, 'D8 已对账 V4 未被改动（仍 checked、无 voidReason）', { status: 'checked', voidReason: null }, { status: v4.status, voidReason: v4.voidReason });
+  check(
+    G,
+    'D8 已对账 V4 未被改动（仍 checked、无 voidReason）',
+    { status: 'checked', voidReason: null },
+    { status: v4.status, voidReason: v4.voidReason }
+  );
 
   // ③ 审计留痕 LEDGER_VOID
   const audits = await prisma.auditLog.findMany({ where: { action: 'LEDGER_VOID', targetId: d.v1.id } });
@@ -246,8 +389,15 @@ async function phaseVerify(d) {
   if (audits.length) {
     check(G, 'D10 审计账号 = 发起人', 'acc_it_super', audits[0].accountId);
     let detail = {};
-    try { detail = JSON.parse(audits[0].detailJson || '{}'); } catch (_) {}
-    check(G, 'D11 审计 detail 含凭证号与原因', { no: v1.voucherNo, reason: d.phase2.reasonOk }, { no: detail.no, reason: detail.reason });
+    try {
+      detail = JSON.parse(audits[0].detailJson || '{}');
+    } catch (_) {}
+    check(
+      G,
+      'D11 审计 detail 含凭证号与原因',
+      { no: v1.voucherNo, reason: d.phase2.reasonOk },
+      { no: detail.no, reason: detail.reason }
+    );
   }
 
   // ④ 汇总排除 void：作废前基线 → 造一张收入凭证 → 作废 → 回到基线
@@ -259,10 +409,19 @@ async function phaseVerify(d) {
     return row ? Number(row.totalIncome) : 0;
   };
   const base = await incomeOf();
-  const v5 = await req('POST', '/v1/fin/ledger', { token: TOKENS.superAdmin, body: { summary: 'IT-汇总排除验证', creditAmount: 1000 } });
-  const v5d = await req('PATCH', '/v1/fin/ledger/' + v5.json.data.id, { token: TOKENS.superAdmin, body: { status: 'checked' } });
+  const v5 = await req('POST', '/v1/fin/ledger', {
+    token: TOKENS.superAdmin,
+    body: { summary: 'IT-汇总排除验证', creditAmount: 1000 }
+  });
+  const v5d = await req('PATCH', '/v1/fin/ledger/' + v5.json.data.id, {
+    token: TOKENS.superAdmin,
+    body: { status: 'checked' }
+  });
   const afterAdd = await incomeOf();
-  await req('PATCH', '/v1/fin/ledger/' + v5.json.data.id + '/void', { token: TOKENS.superAdmin, body: { reason: '汇总排除验证' } });
+  await req('PATCH', '/v1/fin/ledger/' + v5.json.data.id + '/void', {
+    token: TOKENS.superAdmin,
+    body: { reason: '汇总排除验证' }
+  });
   const afterVoid = await incomeOf();
   check(G, 'D12 新增已复核收入凭证 → 汇总收入 +1000', 1000, Math.round(afterAdd - base));
   check(G, 'D13 作废后 → 汇总收入同比回落（不计入收支）', 0, Math.round(afterVoid - base));
@@ -270,18 +429,32 @@ async function phaseVerify(d) {
   // ⑤ v20261028 口径：列表默认排除作废凭证（收支统计与展示不含 void），
   //    审计痕迹保留 —— 显式传 status=void 仍可查（非物理删除）
   const listR = await req('GET', '/v1/fin/ledger?page=1&pageSize=200', { token: TOKENS.superAdmin });
-  checkTrue(G, 'D14 列表默认不含作废凭证（v20261028 收支口径排除 void）',
-    listR.status === 200 && Array.isArray(listR.json.data) && !listR.json.data.some(x => x.id === d.v1.id));
+  checkTrue(
+    G,
+    'D14 列表默认不含作废凭证（v20261028 收支口径排除 void）',
+    listR.status === 200 && Array.isArray(listR.json.data) && !listR.json.data.some(x => x.id === d.v1.id)
+  );
   const listVoidR = await req('GET', '/v1/fin/ledger?page=1&pageSize=200&status=void', { token: TOKENS.superAdmin });
-  checkTrue(G, 'D15 status=void 显式查询仍可查（审计痕迹保留）',
-    listVoidR.status === 200 && Array.isArray(listVoidR.json.data) && listVoidR.json.data.some(x => x.id === d.v1.id && x.status === 'void'));
+  checkTrue(
+    G,
+    'D15 status=void 显式查询仍可查（审计痕迹保留）',
+    listVoidR.status === 200 &&
+      Array.isArray(listVoidR.json.data) &&
+      listVoidR.json.data.some(x => x.id === d.v1.id && x.status === 'void')
+  );
 }
 
 /* ────────────────────────── Phase 4：清理 ────────────────────────── */
 async function cleanup() {
   console.log('[Phase 4] 清理');
   // ① 清掉被拦截的后台定时器（否则事件循环不空、进程不退出）
-  try { (global.__IT_TIMERS || []).forEach(h => { try { clearInterval(h); } catch (_) {} }); } catch (_) {}
+  try {
+    (global.__IT_TIMERS || []).forEach(h => {
+      try {
+        clearInterval(h);
+      } catch (_) {}
+    });
+  } catch (_) {}
   // ② 关服务：先强断 keep-alive 连接，再 close，避免 undici 客户端 socket 悬挂
   try {
     if (server) {
@@ -290,9 +463,15 @@ async function cleanup() {
     }
   } catch (_) {}
   // ③ 断 Prisma
-  try { if (prisma) await prisma.$disconnect(); } catch (_) {}
+  try {
+    if (prisma) await prisma.$disconnect();
+  } catch (_) {}
   // ④ 删临时 SQLite（含 journal/wal 边车文件）
-  [TMP_DB, TMP_DB + '-journal', TMP_DB + '-wal', TMP_DB + '-shm'].forEach(f => { try { fs.unlinkSync(f); } catch (_) {} });
+  [TMP_DB, TMP_DB + '-journal', TMP_DB + '-wal', TMP_DB + '-shm'].forEach(f => {
+    try {
+      fs.unlinkSync(f);
+    } catch (_) {}
+  });
   await new Promise(r => setTimeout(r, 250)); // 留给句柄关闭收尾，规避 libuv UV_HANDLE_CLOSING 断言
   console.log('  临时 SQLite 已删除（报告仅保留在标准输出）');
 }
@@ -318,7 +497,9 @@ async function cleanup() {
   await cleanup();
 
   const groups = {};
-  CHECKS.forEach(c => { (groups[c.group] = groups[c.group] || []).push(c); });
+  CHECKS.forEach(c => {
+    (groups[c.group] = groups[c.group] || []).push(c);
+  });
   let pass = 0;
   console.log('');
   for (const g of Object.keys(groups)) {
@@ -326,15 +507,36 @@ async function cleanup() {
     const ok = list.filter(c => c.pass).length;
     console.log(C.BLD + '── ' + g + '  ' + ok + '/' + list.length + ' ──' + C.CLR);
     list.forEach(c => {
-      console.log((c.pass ? C.G + '  ✅' + C.CLR : C.R + '  ❌' + C.CLR) + ' ' + c.name
-        + (c.pass ? '' : ('\n' + C.Y + '       预期=' + JSON.stringify(c.expected) + '  实际=' + JSON.stringify(c.actual) + C.CLR + (c.note ? '  (' + c.note + ')' : ''))));
+      console.log(
+        (c.pass ? C.G + '  ✅' + C.CLR : C.R + '  ❌' + C.CLR) +
+          ' ' +
+          c.name +
+          (c.pass
+            ? ''
+            : '\n' +
+              C.Y +
+              '       预期=' +
+              JSON.stringify(c.expected) +
+              '  实际=' +
+              JSON.stringify(c.actual) +
+              C.CLR +
+              (c.note ? '  (' + c.note + ')' : ''))
+      );
       if (c.pass) pass++;
     });
     console.log('');
   }
-  const total = CHECKS.length, allPass = pass === total && !fatal;
+  const total = CHECKS.length,
+    allPass = pass === total && !fatal;
   console.log('═'.repeat(64));
-  console.log((allPass ? C.G + C.BLD + '✅ 集成测试 TOTAL ' : C.R + C.BLD + '❌ 集成测试 TOTAL ') + pass + '/' + total + ' PASS' + C.CLR);
+  console.log(
+    (allPass ? C.G + C.BLD + '✅ 集成测试 TOTAL ' : C.R + C.BLD + '❌ 集成测试 TOTAL ') +
+      pass +
+      '/' +
+      total +
+      ' PASS' +
+      C.CLR
+  );
   console.log('═'.repeat(64) + '\n');
   // 先设退出码，让事件循环自然收尾（最稳）；1.5s 兜底强退（此时句柄已清理，不触发 libuv 断言）
   process.exitCode = allPass ? 0 : 2;

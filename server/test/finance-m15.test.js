@@ -1,12 +1,13 @@
 'use strict';
 
 /**
- * finance 控制器 M-15 双角色约束单元测试
+ * finance 控制器双人复核约束单元测试（M-01 修复后：无角色豁免）
  * 覆盖：update() 提交复核（status: draft→checked）时
- *   - admin / super_admin 角色豁免「制单人≠复核人」（2026-10-07 修复：线上 admin 实际 role=super_admin）
- *   - finance_maker / finance_checker / finance_admin 仍强制制单≠复核
- *   - 非豁免角色复核他人凭证正常放行
- *   - 状态机守卫未被豁免改动破坏（checked 不可重复提交）
+ *   - admin / super_admin 复核自己制单的凭证 → 一律 403
+ *   - finance_maker / finance_checker / finance_admin 同样强制制单≠复核
+ *   - 复核他人凭证正常放行
+ *   - 系统自动凭证（makerAccountId 为空）可被复核
+ *   - 状态机守卫未被改动破坏（checked 不可重复提交）
  * 使用 require.cache 桩替换 prisma / audit-service（沿用 schedules-controller.test.js 模式）。
  */
 const test = require('node:test');
@@ -21,8 +22,14 @@ let currentOld = null;
 let captured = {};
 const stubPrisma = {
   finLedgerV1: {
-    findUnique: async args => { captured.findUnique = args; return currentOld; },
-    update: async args => { captured.update = args; return { ...currentOld, ...args.data }; }
+    findUnique: async args => {
+      captured.findUnique = args;
+      return currentOld;
+    },
+    update: async args => {
+      captured.update = args;
+      return { ...currentOld, ...args.data };
+    }
   }
 };
 require.cache[prismaId] = { id: prismaId, filename: prismaId, loaded: true, exports: stubPrisma };
@@ -57,67 +64,77 @@ const DRAFT_BY_ADMIN = {
   isReconciled: false
 };
 
-// ========== M-15 豁免：admin / super_admin ==========
+// ========== M-01：取消角色豁免，admin / super_admin 也不可自审 ==========
 
-test('M-15: super_admin 复核自己制单的凭证 → 放行（线上 admin 账号实际角色）', async () => {
+test('M-01: super_admin 复核自己制单的凭证 → 403 FORBIDDEN', async () => {
   reset({ ...DRAFT_BY_ADMIN });
+  const ctx = mkCtx({ role: 'super_admin', sub: 'acc_superadmin_001', body: { status: 'checked' } });
+  await assert.rejects(finance.update(ctx), err => {
+    assert.strictEqual(err.key, 'FORBIDDEN');
+    assert.match(err.message, /M-01/);
+    return true;
+  });
+  assert.strictEqual(captured.update, undefined);
+});
+
+test('M-01: admin 角色复核自己制单的凭证 → 403 FORBIDDEN', async () => {
+  reset({ ...DRAFT_BY_ADMIN, makerAccountId: 'acc_admin_002' });
+  const ctx = mkCtx({ role: 'admin', sub: 'acc_admin_002', body: { status: 'checked' } });
+  await assert.rejects(finance.update(ctx), err => {
+    assert.strictEqual(err.key, 'FORBIDDEN');
+    assert.match(err.message, /M-01/);
+    return true;
+  });
+  assert.strictEqual(captured.update, undefined);
+});
+
+test('M-01: 系统自动凭证（maker 为空）→ super_admin 可复核', async () => {
+  reset({ ...DRAFT_BY_ADMIN, makerAccountId: null });
   const ctx = mkCtx({ role: 'super_admin', sub: 'acc_superadmin_001', body: { status: 'checked' } });
   await finance.update(ctx);
   assert.strictEqual(ctx.status, 200);
-  assert.strictEqual(ctx.body.ok, true);
   assert.strictEqual(ctx.body.data.status, 'checked');
-  // checker 允许等于 maker
   assert.strictEqual(captured.update.data.checkerAccountId, 'acc_superadmin_001');
-  assert.ok(captured.update.data.checkedAt instanceof Date);
-});
-
-test('M-15: admin 角色复核自己制单的凭证 → 放行', async () => {
-  reset({ ...DRAFT_BY_ADMIN, makerAccountId: 'acc_admin_002' });
-  const ctx = mkCtx({ role: 'admin', sub: 'acc_admin_002', body: { status: 'checked' } });
-  await finance.update(ctx);
-  assert.strictEqual(ctx.status, 200);
-  assert.strictEqual(ctx.body.data.status, 'checked');
-  assert.strictEqual(captured.update.data.checkerAccountId, 'acc_admin_002');
 });
 
 // ========== M-15 保持强制：财务角色族 ==========
 
-test('M-15: finance_maker 复核自己制单的凭证 → 403 FORBIDDEN', async () => {
+test('M-01: finance_maker 复核自己制单的凭证 → 403 FORBIDDEN', async () => {
   reset({ ...DRAFT_BY_ADMIN, makerAccountId: 'acc_maker_01' });
   const ctx = mkCtx({ role: 'finance_maker', sub: 'acc_maker_01', body: { status: 'checked' } });
   await assert.rejects(finance.update(ctx), err => {
     assert.strictEqual(err.key, 'FORBIDDEN');
-    assert.match(err.message, /M-15/);
+    assert.match(err.message, /M-01/);
     return true;
   });
   // 拦截发生在 update 之前，不得落库
   assert.strictEqual(captured.update, undefined);
 });
 
-test('M-15: finance_checker 复核自己制单的凭证 → 403 FORBIDDEN', async () => {
+test('M-01: finance_checker 复核自己制单的凭证 → 403 FORBIDDEN', async () => {
   reset({ ...DRAFT_BY_ADMIN, makerAccountId: 'acc_checker_01' });
   const ctx = mkCtx({ role: 'finance_checker', sub: 'acc_checker_01', body: { status: 'checked' } });
   await assert.rejects(finance.update(ctx), err => {
     assert.strictEqual(err.key, 'FORBIDDEN');
-    assert.match(err.message, /M-15/);
+    assert.match(err.message, /M-01/);
     return true;
   });
   assert.strictEqual(captured.update, undefined);
 });
 
-test('M-15: finance_admin 不在豁免名单，复核自己制单 → 403 FORBIDDEN', async () => {
+test('M-01: finance_admin 复核自己制单 → 403 FORBIDDEN', async () => {
   reset({ ...DRAFT_BY_ADMIN, makerAccountId: 'acc_finadmin_01' });
   const ctx = mkCtx({ role: 'finance_admin', sub: 'acc_finadmin_01', body: { status: 'checked' } });
   await assert.rejects(finance.update(ctx), err => {
     assert.strictEqual(err.key, 'FORBIDDEN');
-    assert.match(err.message, /M-15/);
+    assert.match(err.message, /M-01/);
     return true;
   });
 });
 
 // ========== 正常复核路径不受影响 ==========
 
-test('M-15: finance_checker 复核他人制单的凭证 → 放行', async () => {
+test('M-01: finance_checker 复核他人制单的凭证 → 放行', async () => {
   reset({ ...DRAFT_BY_ADMIN, makerAccountId: 'acc_maker_01' });
   const ctx = mkCtx({ role: 'finance_checker', sub: 'acc_checker_01', body: { status: 'checked' } });
   await finance.update(ctx);
@@ -126,7 +143,7 @@ test('M-15: finance_checker 复核他人制单的凭证 → 放行', async () =>
   assert.strictEqual(captured.update.data.checkerAccountId, 'acc_checker_01');
 });
 
-test('M-15: super_admin 复核他人制单的凭证 → 放行', async () => {
+test('M-01: super_admin 复核他人制单的凭证 → 放行', async () => {
   reset({ ...DRAFT_BY_ADMIN, makerAccountId: 'acc_maker_01' });
   const ctx = mkCtx({ role: 'super_admin', sub: 'acc_superadmin_001', body: { status: 'checked' } });
   await finance.update(ctx);
