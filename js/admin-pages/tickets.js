@@ -1008,7 +1008,7 @@
           ? '<button class="btn btn-primary btn-sm" data-order-confirm="' + esc(o.orderNo) + '">确认收款</button>' +
             ' <button class="btn btn-secondary btn-sm" data-order-cancel="' + esc(o.orderNo) + '">取消</button>'
           : '—';
-        return '<tr>' +
+        return '<tr data-order-no="' + esc(o.orderNo) + '">' +
           '<td>' + esc(o.orderNo) + '</td>' +
           '<td>' + badge(TYPE_LABEL[o.orderType] || o.orderType, o.orderType === 'public_welfare' ? 'green' : o.orderType === 'temple_fair' ? 'orange' : 'blue') + '</td>' +
           '<td>' + esc(o.customerName) + '<div class="tk-sub">' + esc(o.phone) + (o.idCardMasked ? ' · ' + esc(o.idCardMasked) : '') + '</div></td>' +
@@ -1342,6 +1342,40 @@
   if (window.MutationObserver) {
     new MutationObserver(markRealButtons).observe(document.querySelector('.admin-content') || document.body, { childList: true, subtree: true });
   }
+
+  // ---------------------------------------------------------------- 消息直达：订座消息
+  // tickets.html?tab=orders&orderNo=<订单号>&highlight=1
+  try {
+    var _mq = new URLSearchParams(window.location.search || '');
+    if (_mq.get('tab') === 'orders') {
+      var _ordersTab = document.querySelector('.tk-tab[data-tab="orders"]');
+      if (_ordersTab) _ordersTab.click();
+      var _ono = _mq.get('orderNo') || _mq.get('keyword') || '';
+      if (_ono) {
+        var _phone = document.getElementById('oPhone');
+        var _st = document.getElementById('oStatus');
+        if (_phone) _phone.value = '';
+        if (_st) _st.value = '';
+        loadOrders(1);
+        var _tries = 0;
+        (function _scanOrder() {
+          _tries += 1;
+          var _rows = document.querySelectorAll('#orderTbody tr[data-order-no]');
+          var _hit = null;
+          for (var _i = 0; _i < _rows.length; _i += 1) {
+            if (_rows[_i].getAttribute('data-order-no') === _ono) { _hit = _rows[_i]; break; }
+          }
+          if (_hit) {
+            _hit.style.outline = '2px solid #d4af37';
+            _hit.style.background = '#fff8e1';
+            try { _hit.scrollIntoView({ block: 'center', behavior: 'smooth' }); } catch (_) { try { _hit.scrollIntoView(); } catch (__) {} }
+            return;
+          }
+          if (_tries < 20) setTimeout(_scanOrder, 400);
+        })();
+      }
+    }
+  } catch (_err) { /* 参数异常不影响页面正常初始化 */ }
 
   // ---------------------------------------------------------------- 初始化
   if (isStaffOnly) {

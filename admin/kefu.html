@@ -110,6 +110,7 @@
 
 <div class="toast" id="toast"></div>
 
+<script src="../js/admin-pages/message-guard.js?v=20261208b"></script>
 <script>
 (function () {
   'use strict';
@@ -177,7 +178,13 @@
       tbody.innerHTML = '<tr><td colspan="5" class="empty">暂无记录</td></tr>';
     } else {
       tbody.innerHTML = rows.map(function (r) {
-        var st = r.status === 'new' ? '待处理' : (r.status === 'handled' ? '已处理' : (r.status === 'ignored' ? '已忽略' : '自动答复'));
+        // 自动回复状态统一走枚举归一：未知值不再冒充「自动答复」
+        var rep = (window.MsgGuard && window.MsgGuard.normalizeReplyStatus)
+          ? window.MsgGuard.normalizeReplyStatus(r.status)
+          : { code: 'unknown', label: '状态未知', raw: r.status };
+        var repCls = rep.code === 'replied' ? 'handled' : rep.code === 'pending' ? 'new'
+          : rep.code === 'auto' ? 'auto' : 'ignored';
+        var st = rep.label;
         var ops = '';
         if (r.status === 'new') {
           ops = '<input class="note-in" data-note="' + esc(r.id) + '" placeholder="备注（可选）" />' +
@@ -191,7 +198,7 @@
           '<td class="t">' + esc(fmtTime(r.createdAt)) + '</td>' +
           '<td class="q">' + esc(r.question) + '</td>' +
           '<td class="t">' + esc(r.page || '-') + '</td>' +
-          '<td><span class="tag ' + esc(r.status) + '">' + st + '</span></td>' +
+          '<td><span class="tag ' + repCls + '">' + st + '</span>' + (rep.raw && rep.valid === false ? '<div style="font-size:11px;color:#a33a2c">原值：' + esc(rep.raw) + '</div>' : '') + '</td>' +
           '<td>' + ops + '</td>' +
           '</tr>';
       }).join('');

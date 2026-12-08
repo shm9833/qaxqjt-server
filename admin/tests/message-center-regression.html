@@ -1,0 +1,125 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>消息列表回归测试</title>
+<style>
+  body{font-family:"Microsoft YaHei",sans-serif;padding:24px;background:#f7f7f5;color:#222}
+  .ok{color:#1f7a44}.bad{color:#b91c1c}pre{background:#fff;border:1px solid #ddd;padding:12px;white-space:pre-wrap}
+</style>
+</head>
+<body>
+<h3>后台消息列表 · 浏览器回归</h3>
+<button class="admin-header-btn" title="通知">🔔</button>
+<button class="admin-header-btn" title="消息">✉️</button>
+<pre id="out">running…</pre>
+
+<script>
+window.__TEST_ERRORS__ = [];
+window.addEventListener('error', function (e) { window.__TEST_ERRORS__.push(String(e.message || e)); });
+var _err = console.error;
+console.error = function () { window.__TEST_ERRORS__.push(Array.prototype.join.call(arguments, ' ')); _err.apply(console, arguments); };
+
+window.QAXQJT_API = {
+  get: function (path, opts) {
+    var q = (opts && opts.query) || {};
+    if (path === '/v1/admin/messages/unread') return Promise.resolve({ count: 4 });
+    if (path === '/v1/admin/messages') return Promise.resolve([
+      { id: 'm-appointment', type: 'appointment_submitted', category: 'appointment', title: '演出预约已受理', body: '您的预约 AP20261208-001 已受理。剧团专人将在 30 分钟内电话回访，确认演出剧目、日期、地点、场次等细节。客户张三，电话 13800000000。', payloadJson: JSON.stringify({ appointmentNo: 'AP20261208-001', customerName: '张三', phone: '13800000000', autoReplyStatus: 'handled' }), createdAt: new Date().toISOString() },
+      { id: 'm-seat', type: 'ticket_order_paid', category: 'ticket', bizType: 'ticket', title: '订座订单已支付', body: '订座订单 TK20261208-001 已完成支付，座位已锁定，等待出票。', payloadJson: JSON.stringify({ orderNo: 'TK20261208-001', customerName: '李四', eventTitle: '惠民演出走进西川镇', autoReplyStatus: 'new' }), createdAt: new Date().toISOString() },
+      { id: 'm-corrupt', type: 'notice', title: '异常格式消息', body: '正文仍在', payloadJson: '{bad-json' },
+      { id: 'm-unknown', type: '', title: '' }
+    ]);
+    if (path === '/v1/appointments') {
+      if (String(q.keyword || '').indexOf('AP2026') < 0) return Promise.resolve([]);
+      return Promise.resolve({ data: [{ id: 'a1', appointmentNo: 'AP20261208-001', status: 'pending', customerName: '张三', phone: '13800000000', createdAt: new Date().toISOString() }] });
+    }
+    if (path === '/v1/ticket/orders') {
+      return Promise.resolve({ data: [{ id: 'o1', orderNo: 'TK20261208-001', status: 'paid', customerName: '李四', eventTitle: '惠民演出走进西川镇', createdAt: new Date().toISOString() }] });
+    }
+    return Promise.reject(new Error('unexpected GET ' + path));
+  },
+  post: function (path) {
+    if (/read/.test(path)) return Promise.resolve({ unread: 0 });
+    return Promise.reject(new Error('unexpected POST ' + path));
+  }
+};
+</script>
+<script src="../../js/admin-pages/message-guard.js?v=20261208b"></script>
+<script src="../../js/admin-pages/message-center.js?v=20261208b"></script>
+<script>
+(function () {
+  'use strict';
+  var results = [];
+  function ok(name, cond, detail) { results.push((cond ? 'PASS ' : 'FAIL ') + name + (detail ? ' :: ' + detail : '')); }
+  function wait(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
+  function q(s) { return document.querySelector(s); }
+  function text(s) { var e = q(s); return e ? e.textContent : ''; }
+
+  (async function () {
+    await wait(900);
+    ok('消息中心已初始化', !!window.__QAXQJT_MSG_CENTER_READY__, String(window.__QAXQJT_MSG_CENTER_READY__));
+    ok('校验模块已加载', !!window.MsgGuard);
+
+    var bell = q('button.admin-header-btn[title="通知"]');
+    bell.click();
+    await wait(300);
+    var items = document.querySelectorAll('.qaxqjt-msg-item');
+    ok('消息列表渲染 4 条', items.length === 4, '实际 ' + items.length);
+
+    items[0].click();
+    await wait(350);
+    ok('演出预约：专属状态单类型', text('#qd-kind') === '演出预约', text('#qd-kind'));
+    ok('演出预约：正文完整未截断', text('#qd-body').indexOf('30 分钟内电话回访') > 0, text('#qd-body').slice(0, 60));
+    ok('演出预约：自动回复状态=已回复', text('#qd-reply').indexOf('已回复') >= 0, text('#qd-reply'));
+    ok('演出预约：状态单=待受理', text('#qaxqjt-msg-sheet').indexOf('待受理') >= 0, text('#qaxqjt-msg-sheet').slice(0, 120));
+    ok('演出预约：未串到订座页', text('#qaxqjt-msg-sheet').indexOf('订座 · 受理状态单') < 0);
+    q('[data-detail-close]').click();
+
+    items[1].click();
+    await wait(350);
+    ok('订座：专属状态单类型', text('#qd-kind') === '订座', text('#qd-kind'));
+    ok('订座：正文完整', text('#qd-body').indexOf('座位已锁定') > 0);
+    ok('订座：自动回复状态=待回复', text('#qd-reply').indexOf('待回复') >= 0, text('#qd-reply'));
+    ok('订座：状态单=已支付·待出票', text('#qaxqjt-msg-sheet').indexOf('已支付·待出票') >= 0, text('#qaxqjt-msg-sheet').slice(0, 120));
+    ok('订座：未串到预约页', text('#qaxqjt-msg-sheet').indexOf('演出预约 · 受理状态单') < 0);
+    q('[data-detail-close]').click();
+
+    items[2].click();
+    await wait(250);
+    ok('异常格式消息：不崩溃且给出完整性提示', text('#qd-body').indexOf('数据完整性提示') >= 0, text('#qd-body').slice(0, 80));
+    ok('异常格式消息：状态未知', text('#qd-reply').indexOf('状态未知') >= 0, text('#qd-reply'));
+    q('[data-detail-close]').click();
+
+    items[3].click();
+    await wait(250);
+    ok('空数据消息：兜底展示', text('#qd-title').indexOf('未命名消息') >= 0 || text('#qd-title').indexOf('消息详情') >= 0, text('#qd-title'));
+    ok('空数据消息：无专属状态单提示', text('#qaxqjt-msg-sheet').indexOf('没有专属状态单') >= 0, text('#qaxqjt-msg-sheet').slice(0, 100));
+
+    // 接口失败降级：状态单接口返回失败时，消息正文仍完整可读且有友好提示
+    var _get = window.QAXQJT_API.get;
+    window.__FAIL_STATUS__ = true;
+    window.QAXQJT_API.get = function (path, opts) {
+      if (path === '/v1/ticket/orders') return Promise.reject(new Error('模拟状态单接口 500'));
+      return _get(path, opts);
+    };
+    items[1].click();
+    await wait(300);
+    ok('接口失败：友好降级提示', text('#qaxqjt-msg-sheet').indexOf('状态单接口不可用') >= 0, text('#qaxqjt-msg-sheet').slice(0, 120));
+    ok('接口失败：消息正文仍完整', text('#qd-body').indexOf('座位已锁定') > 0);
+    ok('接口失败：未出现页面崩溃', !!q('#qaxqjtMsgDetail') && !q('#qaxqjtMsgDetail').hidden);
+    q('[data-detail-close]').click();
+
+    ok('无控制台报错', window.__TEST_ERRORS__.length === 0, window.__TEST_ERRORS__.join(' | '));
+    var failed = results.filter(function (r) { return r.indexOf('FAIL') === 0; }).length;
+    var summary = '结果：' + (results.length - failed) + '/' + results.length + ' PASS\n' + results.join('\n');
+    q('#out').textContent = summary;
+    window.__TEST_RESULT__ = { total: results.length, failed: failed, text: summary };
+  })().catch(function (e) {
+    q('#out').textContent = 'EXCEPTION ' + (e && e.stack || e);
+    window.__TEST_RESULT__ = { total: 1, failed: 1, text: 'EXCEPTION ' + (e && e.message || e) };
+  });
+})();
+</script>
+</body>
+</html>

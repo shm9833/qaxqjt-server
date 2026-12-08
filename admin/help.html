@@ -137,7 +137,7 @@
 <div class="admin-help-wrap">
   <div class="admin-help-topbar">
     <h1>🛠 后台帮助中心</h1>
-    <p>秦安县秦剧团 · 云端预约管理系统 · 版本 V2026.8.3 &nbsp;|&nbsp; <span style="font-size:0.85rem;opacity:0.9;">帮助中心 v2.0 · 2026-11-10</span></p>
+    <p>秦安县秦剧团 · 云端预约管理系统 · 版本 <span id="ahAppVer">—</span> &nbsp;|&nbsp; <span style="font-size:0.85rem;opacity:0.9;">帮助中心 v2.0 · 2026-11-10</span></p>
     <div class="search-box">
       <input type="text" id="ahSearch" placeholder="🔍 搜索：考勤、工资、财务、备份、权限、角色、密码…">
       <span class="i">🔍</span>
@@ -537,6 +537,16 @@ ahData.forEach(it=>{ const el=document.getElementById(it.id); if(el) io.observe(
 if(location.hash && document.getElementById(location.hash.slice(1))){
   setTimeout(()=>{ const el=document.getElementById(location.hash.slice(1)); if(el){ el.scrollIntoView({behavior:'smooth'}); setActive(el.id); } }, 300);
 }
+</script>
+<script>
+(function () {
+  var el = document.getElementById('ahAppVer');
+  if (!el) return;
+  fetch('/api/v1/healthz', { cache: 'no-store' })
+    .then(function (r) { return r.json(); })
+    .then(function (d) { if (d && d.version) el.textContent = d.version; })
+    .catch(function () {});
+})();
 </script>
 </body>
 </html>
