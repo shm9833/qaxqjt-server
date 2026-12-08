@@ -326,6 +326,7 @@
           <button class="tk-tab" data-tab="orders">票务订单</button>
           <button class="tk-tab" data-tab="checkin">验票核销</button>
           <button class="tk-tab" data-tab="finance">收入与对账</button>
+          <button class="tk-tab" data-tab="split">分账配置</button>
         </div>
 
         <div class="tk-panel active" id="panel-sessions">
@@ -516,8 +517,62 @@
             </table>
           </div>
         </div>
+
+        <div class="tk-panel" id="panel-split">
+          <div class="lc-filters">
+            <button class="btn btn-primary btn-sm" id="btnNewSplit">➕ 新建分账方案</button>
+            <button class="btn btn-secondary btn-sm" id="btnSplitRefresh">🔄 刷新</button>
+            <span class="tk-sub">仅作用于剧院订座演出；三方比例均按实付金额计算，合计必须 100%，发布后对新支付订单生效</span>
+          </div>
+          <div class="lc-keybar" id="splitActive">当前生效方案加载中…</div>
+          <div class="table-wrapper">
+            <table>
+              <thead>
+                <tr>
+                  <th style="width:200px;">方案名称</th>
+                  <th>手续费</th>
+                  <th>平台</th>
+                  <th>剧院</th>
+                  <th style="width:90px;">状态</th>
+                  <th style="width:70px;">版本</th>
+                  <th style="width:160px;">生效时间</th>
+                  <th style="width:180px;">操作</th>
+                </tr>
+              </thead>
+              <tbody id="splitTbody"><tr><td colspan="8" class="lc-empty">加载中…</td></tr></tbody>
+            </table>
+          </div>
+        </div>
       </section>
     </main>
+  </div>
+
+  <!-- 分账方案弹窗 -->
+  <div class="lc-modal-backdrop" id="splitModal">
+    <div class="lc-modal">
+      <div class="lc-modal-head">
+        <h3 id="splitModalTitle">新建分账方案</h3>
+        <button class="lc-modal-close" data-close="splitModal">✕</button>
+      </div>
+      <div class="lc-modal-body">
+        <div class="lc-form-grid">
+          <div class="full"><label>方案名称 <span class="req">*</span></label><input id="sName" maxlength="40" placeholder="如：2026 年剧院订座默认分账" /></div>
+          <div><label>手续费角色名称</label><input id="sFeeName" maxlength="40" value="XX手续费" /></div>
+          <div><label>手续费比例（%）</label><input id="sFeeRate" type="number" step="0.01" min="0" max="100" value="0.60" /></div>
+          <div><label>平台角色名称</label><input id="sPlatformName" maxlength="40" value="XX平台" /></div>
+          <div><label>平台比例（%）</label><input id="sPlatformRate" type="number" step="0.01" min="0" max="100" value="9.94" /></div>
+          <div><label>剧院角色名称</label><input id="sTheatreName" maxlength="40" value="剧院" /></div>
+          <div><label>剧院比例（%）</label><input id="sTheatreRate" type="number" step="0.01" min="0" max="100" value="89.46" /></div>
+          <div class="full"><label>比例合计</label><div class="lc-keybar" id="sSum">合计 100.00%（需等于 100.00%）</div></div>
+          <div class="full"><label>备注</label><input id="sRemark" maxlength="200" /></div>
+          <div class="lc-form-err" id="sErr"></div>
+        </div>
+      </div>
+      <div class="lc-modal-foot">
+        <button class="btn btn-secondary btn-sm" data-close="splitModal">取消</button>
+        <button class="btn btn-primary btn-sm" id="btnSplitSave">保存草稿</button>
+      </div>
+    </div>
   </div>
 
   <!-- 场馆弹窗 -->
@@ -583,8 +638,8 @@
           <div class="full"><label>副标题</label><input id="eSubtitle" maxlength="120" /></div>
           <div><label>主办单位</label><input id="eOrganizer" maxlength="80" /></div>
           <div><label>咨询电话</label><input id="eContact" maxlength="30" /></div>
-          <div><label>平台手续费率（0.006 = 0.6%）</label><input id="eFeeRate" type="number" step="0.0001" min="0" max="1" /></div>
-          <div><label>剧团分成比例（0.9 = 90%）</label><input id="eSplitRate" type="number" step="0.0001" min="0" max="1" /></div>
+          <div><label>平台手续费率（0.006 = 0.6%，范围 0~0.2）</label><input id="eFeeRate" type="number" step="0.0001" min="0" max="0.2" placeholder="0.006" /></div>
+          <div><label>剧团分成比例（0.9 = 90%，范围 0~1）</label><input id="eSplitRate" type="number" step="0.0001" min="0" max="1" placeholder="0.9" /></div>
           <div class="full"><label>演出简介</label><textarea id="eDesc" rows="3"></textarea></div>
           <div><label><input type="checkbox" id="eFree" /> 免费演出（应付 0 元）</label></div>
           <div><label><input type="checkbox" id="eIdentity" /> 需实名核验（身份证）</label></div>
@@ -694,6 +749,6 @@
   <script src="../js/app-20261206.js?v=20261206a"></script>
   <script src="../js/admin-top-actions.js?v=20261205a"></script>
   <script src="../js/components/venue-seat-map/venue-seat-map.js?v=20261205b"></script>
-  <script src="../js/admin-pages/tickets.js?v=20261209a"></script>
+  <script src="../js/admin-pages/tickets.js?v=20261209c"></script>
 </body>
 </html>

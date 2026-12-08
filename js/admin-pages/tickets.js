@@ -22,6 +22,7 @@
   var userLevel = roleLevel(currentSession.role);
   var roleCode = currentSession.role || '';
   var canWrite = ['super_admin', 'ops', 'director'].indexOf(roleCode) >= 0;
+  var canEditSplit = roleCode === 'super_admin';
   // 检票员（staff）只能使用核销台，其余角色按后端 READ_ROLES 放开只读视图
   var isStaffOnly = roleCode === 'staff' || roleCode === 'employee';
   if (isStaffOnly) {
@@ -152,6 +153,7 @@
       if (tab === 'orders') loadOrders(1);
       if (tab === 'checkin') loadCheckinLogs();
       if (tab === 'finance') loadFinance();
+      if (tab === 'split') loadSplitSchemes();
     });
   });
 
@@ -405,17 +407,31 @@
     var freeEl = document.getElementById('eFree');
     var identityEl = document.getElementById('eIdentity');
     if (type === 'public_welfare') { freeEl.checked = true; identityEl.checked = true; }
+    var feeText = document.getElementById('eFeeRate').value.trim();
+    var splitText = document.getElementById('eSplitRate').value.trim();
+    var feeRate = feeText === '' ? 0 : Number(feeText);
+    var splitRate = splitText === '' ? 0 : Number(splitText);
+    if (!isFinite(feeRate) || feeRate < 0 || feeRate > 0.2) {
+      return showErr('平台手续费率需在 0 ~ 0.2 之间（0.006 表示 0.6%）');
+    }
+    if (!isFinite(splitRate) || splitRate < 0 || splitRate > 1) {
+      return showErr('剧团分成比例需在 0 ~ 1 之间（0.9 表示 90%）');
+    }
+    var desc = document.getElementById('eDesc').value.trim();
+    if (desc.length > 5000) {
+      return showErr('演出简介不能超过 5000 字（当前 ' + desc.length + ' 字）');
+    }
     var body = {
       type: type,
       title: title,
       subtitle: document.getElementById('eSubtitle').value.trim(),
       organizer: document.getElementById('eOrganizer').value.trim(),
       contactPhone: document.getElementById('eContact').value.trim(),
-      description: document.getElementById('eDesc').value.trim(),
+      description: desc,
       freeFlag: freeEl.checked,
       identityRequired: identityEl.checked,
-      feeRate: Number(document.getElementById('eFeeRate').value) || 0,
-      splitRate: Number(document.getElementById('eSplitRate').value) || 0,
+      feeRate: feeRate,
+      splitRate: splitRate,
       status: document.getElementById('eStatus').value
     };
     var btn = document.getElementById('btnEventSave');
@@ -425,7 +441,15 @@
       toast(editingEventId ? '演出信息已保存' : '演出已创建', 'success');
       closeModal('eventModal');
       loadEvents();
-    }).catch(function (e) { showErr(e.message); }).then(function () { btn.disabled = false; });
+    }).catch(function (e) {
+      var extra = '';
+      if (e.detail && e.detail.length) {
+        extra = '：' + e.detail.map(function (d) { return (d.field || '') + ' ' + (d.message || ''); }).join('；');
+      } else if (e.code === 'VALIDATION_ERROR') {
+        extra = '（请检查费率范围 0~0.2、分成范围 0~1、简介不超过 5000 字）';
+      }
+      showErr((e.message || '保存失败') + extra);
+    }).then(function () { btn.disabled = false; });
   }
 
   // ---------------------------------------------------------------- 场次与票种
@@ -1056,6 +1080,143 @@
     }).catch(function (e) { toast('退款失败：' + e.message, 'error'); });
   }
 
+  // ---------------------------------------------------------------- 分账配置
+  var splitState = { rows: [], active: null, editingId: null };
+  var SPLIT_STATUS = { draft: '草稿', active: '已生效', archived: '已归档' };
+  function splitPctText(ratio) {
+    return (Number(ratio) * 100).toFixed(2) + '%';
+  }
+  function loadSplitSchemes() {
+    return api('GET', '/v1/ticket/split-schemes?page=1&pageSize=50').then(function (j) {
+      var d = j.data || {};
+      splitState.rows = d.rows || [];
+      splitState.active = d.active || null;
+      renderSplitSchemes();
+    }).catch(function (e) { toast('分账方案加载失败：' + e.message, 'error'); });
+  }
+  function renderSplitSchemes() {
+    var activeEl = document.getElementById('splitActive');
+    if (activeEl) {
+      var a = splitState.active;
+      activeEl.textContent = a
+        ? '当前生效：' + a.name + '（v' + a.version + '）｜手续费 ' + splitPctText(a.feeRatio) +
+          '｜平台 ' + splitPctText(a.platformRatio) + '｜剧院 ' + splitPctText(a.theatreRatio) +
+          (a.effectiveAt ? '｜生效于 ' + fmtTime(a.effectiveAt) : '')
+        : '当前无生效分账方案，新订单按演出自身费率结算';
+    }
+    var tb = document.getElementById('splitTbody');
+    if (!tb) return;
+    if (!splitState.rows.length) {
+      tb.innerHTML = '<tr><td colspan="8" class="lc-empty">暂无分账方案</td></tr>';
+      return;
+    }
+    tb.innerHTML = splitState.rows.map(function (s) {
+      var roleMap = {};
+      (s.roles || []).forEach(function (r) { roleMap[r.key] = r; });
+      var fee = roleMap.fee || { name: '', ratio: s.feeRatio };
+      var platform = roleMap.platform || { name: '', ratio: s.platformRatio };
+      var theatre = roleMap.theatre || { name: '', ratio: s.theatreRatio };
+      var actions = canEditSplit && s.status === 'draft'
+        ? '<button class="btn btn-secondary btn-sm" data-split-edit="' + esc(s.id) + '">编辑</button> ' +
+          '<button class="btn btn-primary btn-sm" data-split-publish="' + esc(s.id) + '">发布生效</button> ' +
+          '<button class="btn btn-secondary btn-sm" data-split-archive="' + esc(s.id) + '">归档</button>'
+        : '—';
+      return '<tr>' +
+        '<td>' + esc(s.name) + '<div class="tk-sub">' + esc(s.schemeNo) + '</div></td>' +
+        '<td>' + esc(fee.name) + '<div class="tk-sub">' + splitPctText(fee.ratio) + '</div></td>' +
+        '<td>' + esc(platform.name) + '<div class="tk-sub">' + splitPctText(platform.ratio) + '</div></td>' +
+        '<td>' + esc(theatre.name) + '<div class="tk-sub">' + splitPctText(theatre.ratio) + '</div></td>' +
+        '<td>' + badge(SPLIT_STATUS[s.status] || s.status, s.status === 'active' ? 'green' : s.status === 'draft' ? 'orange' : '') + '</td>' +
+        '<td>v' + (s.version || 1) + '</td>' +
+        '<td>' + (s.effectiveAt ? fmtTime(s.effectiveAt) : '—') + '</td>' +
+        '<td>' + actions + '</td>' +
+        '</tr>';
+    }).join('');
+  }
+  function openSplitModal(id) {
+    var row = null;
+    for (var i = 0; i < splitState.rows.length; i += 1) {
+      if (splitState.rows[i].id === id) row = splitState.rows[i];
+    }
+    splitState.editingId = row ? row.id : null;
+    document.getElementById('splitModalTitle').textContent = row ? '编辑分账方案（草稿）' : '新建分账方案';
+    var defaults = {
+      fee: { name: 'XX手续费', ratio: 0.006 },
+      platform: { name: 'XX平台', ratio: 0.0994 },
+      theatre: { name: '剧院', ratio: 0.8946 }
+    };
+    var map = {};
+    if (row && row.roles) row.roles.forEach(function (r) { map[r.key] = r; });
+    document.getElementById('sName').value = row ? row.name : '';
+    document.getElementById('sFeeName').value = (map.fee && map.fee.name) || defaults.fee.name;
+    document.getElementById('sFeeRate').value = ((map.fee ? map.fee.ratio : defaults.fee.ratio) * 100).toFixed(2);
+    document.getElementById('sPlatformName').value = (map.platform && map.platform.name) || defaults.platform.name;
+    document.getElementById('sPlatformRate').value = ((map.platform ? map.platform.ratio : defaults.platform.ratio) * 100).toFixed(2);
+    document.getElementById('sTheatreName').value = (map.theatre && map.theatre.name) || defaults.theatre.name;
+    document.getElementById('sTheatreRate').value = ((map.theatre ? map.theatre.ratio : defaults.theatre.ratio) * 100).toFixed(2);
+    document.getElementById('sRemark').value = row && row.remark ? row.remark : '';
+    document.getElementById('sErr').style.display = 'none';
+    updateSplitSum();
+    openModal('splitModal');
+  }
+  function updateSplitSum() {
+    var fee = Number(document.getElementById('sFeeRate').value) || 0;
+    var platform = Number(document.getElementById('sPlatformRate').value) || 0;
+    var theatre = Number(document.getElementById('sTheatreRate').value) || 0;
+    var sum = Math.round((fee + platform + theatre) * 100) / 100;
+    var el = document.getElementById('sSum');
+    el.textContent = '合计 ' + sum.toFixed(2) + '%（需等于 100.00%）';
+    el.style.color = Math.abs(sum - 100) < 0.001 ? '#2e7d32' : '#c62828';
+  }
+  function submitSplitScheme() {
+    var errEl = document.getElementById('sErr');
+    function showErr(msg) { errEl.textContent = msg; errEl.style.display = 'block'; }
+    var name = document.getElementById('sName').value.trim();
+    if (!name) return showErr('请填写方案名称');
+    function readRole(key, label, nameId, rateId) {
+      var roleName = document.getElementById(nameId).value.trim();
+      var pct = Number(document.getElementById(rateId).value);
+      if (!roleName) throw new Error('请填写' + label + '角色名称');
+      if (!isFinite(pct) || pct < 0 || pct > 100) throw new Error(roleName + ' 比例需在 0% ~ 100% 之间');
+      return { key: key, name: roleName, ratio: Math.round(pct * 100) / 10000 };
+    }
+    var roles;
+    try {
+      roles = [
+        readRole('fee', '手续费', 'sFeeName', 'sFeeRate'),
+        readRole('platform', '平台', 'sPlatformName', 'sPlatformRate'),
+        readRole('theatre', '剧院', 'sTheatreName', 'sTheatreRate')
+      ];
+    } catch (e) {
+      return showErr(e.message);
+    }
+    var sumBp = roles.reduce(function (s, r) { return s + Math.round(r.ratio * 10000); }, 0);
+    if (sumBp !== 10000) {
+      return showErr('手续费、平台、剧院三方比例合计必须为 100%（当前 ' + (sumBp / 100).toFixed(2) + '%）');
+    }
+    var body = { name: name, roles: roles, remark: document.getElementById('sRemark').value.trim() };
+    var path = splitState.editingId ? ('/v1/ticket/split-schemes/' + splitState.editingId) : '/v1/ticket/split-schemes';
+    api('POST', path, body).then(function () {
+      toast('分账方案已保存为草稿', 'success');
+      closeModal('splitModal');
+      loadSplitSchemes();
+    }).catch(function (e) { showErr(e.message); });
+  }
+  function publishSplitScheme(id) {
+    if (!window.confirm('发布后立即对新支付订单生效，并自动归档当前生效方案。确认发布？')) return;
+    api('POST', '/v1/ticket/split-schemes/' + encodeURIComponent(id) + '/publish', {}).then(function () {
+      toast('分账方案已生效', 'success');
+      loadSplitSchemes();
+    }).catch(function (e) { toast('发布失败：' + e.message, 'error'); });
+  }
+  function archiveSplitScheme(id) {
+    if (!window.confirm('确认归档该草稿方案？')) return;
+    api('POST', '/v1/ticket/split-schemes/' + encodeURIComponent(id) + '/archive', {}).then(function () {
+      toast('方案已归档', 'success');
+      loadSplitSchemes();
+    }).catch(function (e) { toast('归档失败：' + e.message, 'error'); });
+  }
+
   // ---------------------------------------------------------------- 核销
   var CHECKIN_RESULT = { success: '成功', duplicate: '重复核销', invalid: '状态异常', revoked: '已撤销' };
   function loadCheckinLogs() {
@@ -1331,6 +1492,25 @@
   document.getElementById('btnRefreshLogs').addEventListener('click', loadCheckinLogs);
   document.getElementById('btnFinanceLoad').addEventListener('click', loadFinance);
   document.getElementById('btnReconcile').addEventListener('click', doReconcile);
+  document.getElementById('btnNewSplit').addEventListener('click', function () { openSplitModal(''); });
+  document.getElementById('btnSplitRefresh').addEventListener('click', function () { loadSplitSchemes(); });
+  document.getElementById('btnSplitSave').addEventListener('click', submitSplitScheme);
+  ['sFeeRate', 'sPlatformRate', 'sTheatreRate'].forEach(function (id) {
+    document.getElementById(id).addEventListener('input', updateSplitSum);
+  });
+  document.getElementById('splitTbody').addEventListener('click', function (e) {
+    var ed = e.target.closest ? e.target.closest('[data-split-edit]') : null;
+    if (ed) { openSplitModal(ed.getAttribute('data-split-edit')); return; }
+    var pb = e.target.closest ? e.target.closest('[data-split-publish]') : null;
+    if (pb) { publishSplitScheme(pb.getAttribute('data-split-publish')); return; }
+    var ar = e.target.closest ? e.target.closest('[data-split-archive]') : null;
+    if (ar) archiveSplitScheme(ar.getAttribute('data-split-archive'));
+  });
+  if (!canEditSplit) {
+    var newSplitBtn = document.getElementById('btnNewSplit');
+    if (newSplitBtn) newSplitBtn.style.display = 'none';
+  }
+  loadSplitSchemes();
   bindTypeRows();
   // 初始化财务维度控件显隐（默认按月）
   var dimInit = document.getElementById('fDimension');
