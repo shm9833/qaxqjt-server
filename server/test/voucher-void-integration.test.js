@@ -414,7 +414,7 @@ async function phaseVerify(d) {
     body: { summary: 'IT-汇总排除验证', creditAmount: 1000 }
   });
   const v5d = await req('PATCH', '/v1/fin/ledger/' + v5.json.data.id, {
-    token: TOKENS.superAdmin,
+    token: TOKENS.checker,
     body: { status: 'checked' }
   });
   const afterAdd = await incomeOf();
