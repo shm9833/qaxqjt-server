@@ -400,3 +400,32 @@ test('worker: start/stop 生命周期', async () => {
   await worker.stopWorker({ timeoutMs: 500 });
   assert.equal(worker.isRunning(), false);
 });
+
+test('worker: 停止后不再抢占新消息（计数探针）', async () => {
+  reset();
+  registry.register('system.ping', async () => ({ pong: true }));
+  const first = seed({ id: 'w-before-stop' });
+
+  const started = worker.startWorker({ intervalMs: 1000, concurrency: 1, batchSize: 5 });
+  assert.equal(started.already, false);
+
+  // 先证明 worker 确实在工作：等待首轮 tick 处理完已有消息
+  const deadline = Date.now() + 2000;
+  while (first.status !== 'done' && Date.now() < deadline) {
+    await new Promise(r => setTimeout(r, 20));
+  }
+  assert.equal(first.status, 'done');
+
+  await worker.stopWorker({ timeoutMs: 500 });
+  assert.equal(worker.isRunning(), false);
+
+  // 停止后新入队一条到期消息；若定时器未清理，超过一个轮询周期后会被抢占
+  const second = seed({ id: 'w-after-stop' });
+  const logsBefore = state.logs.length;
+  await new Promise(r => setTimeout(r, 1300));
+
+  assert.equal(second.status, 'pending');
+  assert.equal(second.attempts, 0);
+  assert.equal(second.lockedBy, null);
+  assert.equal(state.logs.length, logsBefore);
+});
