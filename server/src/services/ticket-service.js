@@ -561,6 +561,34 @@ async function issueTickets(tx, order, seats, holderName, holderIdHash) {
   return tickets;
 }
 
+/**
+ * 计算三方分账金额：生效方案按实付金额占比（合计 100%，尾差归剧院）；
+ * 无生效方案时回退演出级 feeRate/splitRate（保留历史行为）。
+ */
+function computeSplitQuote(paid, scheme, event) {
+  const amount = round2(Math.max(0, Number(paid)));
+  if (scheme) {
+    const feeAmount = round2(amount * Number(scheme.feeRatio));
+    const netAmount = round2(amount * Number(scheme.platformRatio));
+    const splitAmount = round2(amount - feeAmount - netAmount);
+    return {
+      feeRate: Number(scheme.feeRatio),
+      splitRate: Number(scheme.theatreRatio),
+      feeAmount,
+      splitAmount,
+      netAmount,
+      splitSchemeId: scheme.id
+    };
+  }
+  const feeRate = Number(event && event.feeRate) || 0;
+  const splitRate = event && event.splitRate != null ? Number(event.splitRate) : 1;
+  const feeAmount = round2(amount * feeRate);
+  const afterFee = round2(amount - feeAmount);
+  const splitAmount = round2(afterFee * splitRate);
+  const netAmount = round2(afterFee - splitAmount);
+  return { feeRate, splitRate, feeAmount, splitAmount, netAmount, splitSchemeId: null };
+}
+
 /** 支付成功后：订单转已出票、座位转已售、票种销量、财务分录 + 台账凭证（同一事务） */
 async function settleOrder(tx, order, { transactionId, paymentMethod }) {
   const fresh = await tx.ticketOrderV1.findUnique({ where: { id: order.id } });
@@ -583,12 +611,11 @@ async function settleOrder(tx, order, { transactionId, paymentMethod }) {
 
   const items = await tx.ticketOrderItemV1.findMany({ where: { orderId: fresh.id } });
   const paid = round2(Math.max(0, Number(fresh.payableAmount)));
-  const feeRate = Number(event && event.feeRate) || 0;
-  const splitRate = Number(event && event.splitRate) || 1;
-  const feeAmount = round2(paid * feeRate);
-  const afterFee = round2(paid - feeAmount);
-  const splitAmount = round2(afterFee * splitRate);
-  const netAmount = round2(afterFee - splitAmount);
+  const activeScheme = await tx.ticketSplitSchemeV1.findFirst({
+    where: { status: 'active', scope: 'ticket' },
+    orderBy: { effectiveAt: 'desc' }
+  });
+  const { splitRate, feeAmount, splitAmount, netAmount, splitSchemeId } = computeSplitQuote(paid, activeScheme, event);
 
   const updated = await tx.ticketOrderV1.update({
     where: { id: fresh.id },
@@ -599,6 +626,7 @@ async function settleOrder(tx, order, { transactionId, paymentMethod }) {
       splitRate,
       splitAmount,
       netAmount,
+      splitSchemeId,
       paymentMethod: paymentMethod || 'wxpay',
       transactionId: transactionId || null,
       paidAt: now,
@@ -892,6 +920,210 @@ async function getRefund(refundNo) {
     throw new BusinessError('TICKET_REFUND_NOT_FOUND', '退款单不存在');
   }
   return plainRefund(row);
+}
+
+// ---------------------------------------------------------------- 分账方案
+const SPLIT_ROLE_KEYS = ['fee', 'platform', 'theatre'];
+const SPLIT_ROLE_LABEL = { fee: '手续费', platform: '平台', theatre: '剧院' };
+const DEFAULT_SPLIT_ROLES = [
+  { key: 'fee', name: 'XX手续费', ratio: 0.006 },
+  { key: 'platform', name: 'XX平台', ratio: 0.0994 },
+  { key: 'theatre', name: '剧院', ratio: 0.8946 }
+];
+const toBp = ratio => Math.round(Number(ratio) * 10000);
+const plainScheme = row => ({
+  ...row,
+  feeRatio: Number(row.feeRatio),
+  platformRatio: Number(row.platformRatio),
+  theatreRatio: Number(row.theatreRatio),
+  roles: parseJson(row.rolesJson, [])
+});
+
+/** 校验三方角色：名称 1~40 字，比例 0~1 且最多 4 位小数，合计必须 100% */
+function normalizeSplitRoles(input) {
+  const list = Array.isArray(input) && input.length ? input : DEFAULT_SPLIT_ROLES;
+  const map = {};
+  for (const role of list) {
+    const key = String((role && role.key) || '');
+    if (!SPLIT_ROLE_KEYS.includes(key)) {
+      throw new BusinessError('SPLIT_RATIO_INVALID', '分账角色仅支持手续费、平台、剧院');
+    }
+    if (map[key]) {
+      throw new BusinessError('SPLIT_RATIO_INVALID', `分账角色「${SPLIT_ROLE_LABEL[key]}」重复`);
+    }
+    const name = String((role && role.name) || '').trim();
+    if (!name || name.length > 40) {
+      throw new BusinessError('SPLIT_RATIO_INVALID', '分账角色名称不能为空且不超过 40 字');
+    }
+    const ratio = Number(role.ratio);
+    if (!Number.isFinite(ratio) || ratio < 0 || ratio > 1) {
+      throw new BusinessError('SPLIT_RATIO_INVALID', `「${name}」比例需在 0% ~ 100% 之间`);
+    }
+    if (Math.abs(ratio * 10000 - Math.round(ratio * 10000)) > 1e-6) {
+      throw new BusinessError('SPLIT_RATIO_INVALID', `「${name}」比例最多支持 4 位小数`);
+    }
+    map[key] = { key, name, ratio: Math.round(ratio * 10000) / 10000 };
+  }
+  if (!SPLIT_ROLE_KEYS.every(key => map[key])) {
+    throw new BusinessError('SPLIT_RATIO_INVALID', '请完整配置手续费、平台、剧院三个分账角色');
+  }
+  const sumBp = SPLIT_ROLE_KEYS.reduce((s, key) => s + toBp(map[key].ratio), 0);
+  if (sumBp !== 10000) {
+    throw new BusinessError(
+      'SPLIT_RATIO_INVALID',
+      `手续费、平台、剧院三方比例合计必须为 100%（当前 ${(sumBp / 100).toFixed(2)}%）`
+    );
+  }
+  return SPLIT_ROLE_KEYS.map(key => map[key]);
+}
+
+function splitSchemeRowData(roles) {
+  const byKey = new Map(roles.map(r => [r.key, r]));
+  return {
+    rolesJson: JSON.stringify(roles),
+    feeRatio: byKey.get('fee').ratio,
+    platformRatio: byKey.get('platform').ratio,
+    theatreRatio: byKey.get('theatre').ratio
+  };
+}
+
+async function createSplitScheme(input, operator) {
+  const name = String((input && input.name) || '').trim();
+  if (!name || name.length > 40) {
+    throw new BusinessError('SPLIT_SCHEME_NAME_INVALID', '方案名称不能为空且不超过 40 字');
+  }
+  const roles = normalizeSplitRoles(input.roles);
+  const row = await prisma.ticketSplitSchemeV1.create({
+    data: {
+      id: newId('tss', 12),
+      schemeNo:
+        'TSS' +
+        stamp() +
+        nanoid(4)
+          .toUpperCase()
+          .replace(/[^0-9A-Z]/g, '0'),
+      name,
+      scope: 'ticket',
+      ...splitSchemeRowData(roles),
+      status: 'draft',
+      version: 1,
+      remark: input.remark ? String(input.remark).slice(0, 200) : null,
+      createdBy: operator || 'admin',
+      updatedBy: operator || 'admin',
+      ts: BigInt(nowMs())
+    }
+  });
+  return plainScheme(row);
+}
+
+async function updateSplitScheme(id, input, operator) {
+  const row = await prisma.ticketSplitSchemeV1.findUnique({ where: { id } });
+  if (!row) {
+    throw new BusinessError('SPLIT_SCHEME_NOT_FOUND', '分账方案不存在');
+  }
+  if (row.status !== 'draft') {
+    throw new BusinessError('SPLIT_SCHEME_STATUS', '仅草稿方案可修改');
+  }
+  const data = { updatedBy: operator || 'admin', ts: BigInt(nowMs()) };
+  if (input.name != null) {
+    const name = String(input.name).trim();
+    if (!name || name.length > 40) {
+      throw new BusinessError('SPLIT_SCHEME_NAME_INVALID', '方案名称不能为空且不超过 40 字');
+    }
+    data.name = name;
+  }
+  if (input.roles != null) {
+    Object.assign(data, splitSchemeRowData(normalizeSplitRoles(input.roles)));
+  }
+  if (input.remark != null) {
+    data.remark = String(input.remark).slice(0, 200);
+  }
+  const next = await prisma.ticketSplitSchemeV1.update({ where: { id }, data });
+  return plainScheme(next);
+}
+
+async function listSplitSchemes(query) {
+  const { page = 1, pageSize = 20, status } = query || {};
+  const where = status ? { status } : {};
+  const take = Math.min(100, Math.max(1, Number(pageSize) || 20));
+  const skip = (Math.max(1, Number(page) || 1) - 1) * take;
+  const [total, rows, active] = await Promise.all([
+    prisma.ticketSplitSchemeV1.count({ where }),
+    prisma.ticketSplitSchemeV1.findMany({ where, orderBy: { createdAt: 'desc' }, skip, take }),
+    prisma.ticketSplitSchemeV1.findFirst({
+      where: { status: 'active', scope: 'ticket' },
+      orderBy: { effectiveAt: 'desc' }
+    })
+  ]);
+  return { total, rows: rows.map(plainScheme), active: active ? plainScheme(active) : null };
+}
+
+async function getSplitScheme(id) {
+  const row = await prisma.ticketSplitSchemeV1.findUnique({ where: { id } });
+  if (!row) {
+    throw new BusinessError('SPLIT_SCHEME_NOT_FOUND', '分账方案不存在');
+  }
+  return plainScheme(row);
+}
+
+async function getActiveSplitScheme() {
+  const row = await prisma.ticketSplitSchemeV1.findFirst({
+    where: { status: 'active', scope: 'ticket' },
+    orderBy: { effectiveAt: 'desc' }
+  });
+  return row ? plainScheme(row) : null;
+}
+
+/** 发布方案：当前生效方案归档，本方案生效；版本号递增 */
+async function publishSplitScheme(id, operator) {
+  return txRun(async tx => {
+    const row = await tx.ticketSplitSchemeV1.findUnique({ where: { id } });
+    if (!row) {
+      throw new BusinessError('SPLIT_SCHEME_NOT_FOUND', '分账方案不存在');
+    }
+    if (row.status === 'active') {
+      return { scheme: plainScheme(row), duplicated: true };
+    }
+    if (row.status !== 'draft') {
+      throw new BusinessError('SPLIT_SCHEME_STATUS', '仅草稿方案可发布');
+    }
+    const max = await tx.ticketSplitSchemeV1.aggregate({
+      where: { status: { in: ['active', 'archived'] } },
+      _max: { version: true }
+    });
+    await tx.ticketSplitSchemeV1.updateMany({
+      where: { status: 'active', scope: 'ticket' },
+      data: { status: 'archived', updatedBy: operator || 'admin', ts: BigInt(nowMs()) }
+    });
+    const next = await tx.ticketSplitSchemeV1.update({
+      where: { id },
+      data: {
+        status: 'active',
+        version: Number((max._max && max._max.version) || 0) + 1,
+        effectiveAt: new Date(),
+        publishedBy: operator || 'admin',
+        updatedBy: operator || 'admin',
+        ts: BigInt(nowMs())
+      }
+    });
+    return { scheme: plainScheme(next), duplicated: false };
+  });
+}
+
+/** 归档草稿方案（生效方案需先发布新方案替换，不允许直接归档） */
+async function archiveSplitScheme(id, operator) {
+  const row = await prisma.ticketSplitSchemeV1.findUnique({ where: { id } });
+  if (!row) {
+    throw new BusinessError('SPLIT_SCHEME_NOT_FOUND', '分账方案不存在');
+  }
+  if (row.status !== 'draft') {
+    throw new BusinessError('SPLIT_SCHEME_STATUS', '仅草稿方案可归档');
+  }
+  const next = await prisma.ticketSplitSchemeV1.update({
+    where: { id },
+    data: { status: 'archived', updatedBy: operator || 'admin', ts: BigInt(nowMs()) }
+  });
+  return plainScheme(next);
 }
 
 /** 创建订单（使用已锁定座位） */
@@ -2251,6 +2483,14 @@ module.exports = {
   refundTicketOrder,
   listRefunds,
   getRefund,
+  computeSplitQuote,
+  createSplitScheme,
+  updateSplitScheme,
+  listSplitSchemes,
+  getSplitScheme,
+  getActiveSplitScheme,
+  publishSplitScheme,
+  archiveSplitScheme,
   checkIn,
   upsertVenue,
   getVenueDetail,

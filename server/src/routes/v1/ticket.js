@@ -18,6 +18,8 @@ const CHECK_ROLES = ['super_admin', 'ops', 'director', 'staff'];
 const PAY_CONFIRM_ROLES = ['super_admin', 'ops', 'director', 'finance_admin'];
 // 退款冲正：仅超管与财务可操作（已核销不可退）
 const REFUND_ROLES = ['super_admin', 'finance_admin'];
+// 分账方案：超管编辑/发布，财务只读（READ_ROLES 已含 finance_admin）
+const SPLIT_EDIT_ROLES = ['super_admin'];
 
 const typeEnum = Joi.string().valid('temple_fair', 'commercial', 'public_welfare');
 
@@ -511,6 +513,52 @@ module.exports = v1 => {
     admin.listRefunds
   );
   v1.get('/ticket/refunds/:refundNo', requireRole(READ_ROLES), admin.getRefund);
+
+  // 分账方案（剧院订座演出）：手续费 / 平台 / 剧院 三方合计 100%
+  const splitRoleSchema = Joi.object({
+    key: Joi.string().valid('fee', 'platform', 'theatre').required(),
+    name: Joi.string().trim().min(1).max(40).required(),
+    ratio: Joi.number().min(0).max(1).required()
+  });
+  v1.get('/ticket/split-schemes/active', requireRole(READ_ROLES), admin.activeSplitScheme);
+  v1.get(
+    '/ticket/split-schemes',
+    validate({
+      paginate: true,
+      query: Joi.object({
+        status: Joi.string().valid('draft', 'active', 'archived').optional()
+      })
+    }),
+    requireRole(READ_ROLES),
+    admin.listSplitSchemes
+  );
+  v1.get('/ticket/split-schemes/:id', requireRole(READ_ROLES), admin.getSplitScheme);
+  v1.post(
+    '/ticket/split-schemes',
+    validate({
+      body: Joi.object({
+        name: Joi.string().trim().min(1).max(40).required(),
+        roles: Joi.array().items(splitRoleSchema).length(3).required(),
+        remark: Joi.string().allow('').max(200).optional()
+      })
+    }),
+    requireRole(SPLIT_EDIT_ROLES),
+    admin.createSplitScheme
+  );
+  v1.post(
+    '/ticket/split-schemes/:id',
+    validate({
+      body: Joi.object({
+        name: Joi.string().trim().min(1).max(40).optional(),
+        roles: Joi.array().items(splitRoleSchema).length(3).optional(),
+        remark: Joi.string().allow('').max(200).optional()
+      })
+    }),
+    requireRole(SPLIT_EDIT_ROLES),
+    admin.updateSplitScheme
+  );
+  v1.post('/ticket/split-schemes/:id/publish', requireRole(SPLIT_EDIT_ROLES), admin.publishSplitScheme);
+  v1.post('/ticket/split-schemes/:id/archive', requireRole(SPLIT_EDIT_ROLES), admin.archiveSplitScheme);
 
   v1.post(
     '/ticket/check-in',

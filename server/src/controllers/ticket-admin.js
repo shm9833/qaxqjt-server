@@ -283,6 +283,46 @@ async function getRefund(ctx) {
   success(ctx, await service.getRefund(ctx.params.refundNo));
 }
 
+// ---------------------------------------------------------------- 分账方案
+function operatorOf(ctx) {
+  return (ctx.state.user && (ctx.state.user.accountId || ctx.state.user.username)) || 'admin';
+}
+
+async function listSplitSchemes(ctx) {
+  success(
+    ctx,
+    await service.listSplitSchemes({
+      status: ctx.query.status,
+      page: ctx.query.page,
+      pageSize: ctx.query.pageSize
+    })
+  );
+}
+
+async function activeSplitScheme(ctx) {
+  success(ctx, { active: await service.getActiveSplitScheme() });
+}
+
+async function getSplitScheme(ctx) {
+  success(ctx, await service.getSplitScheme(ctx.params.id));
+}
+
+async function createSplitScheme(ctx) {
+  created(ctx, await service.createSplitScheme(ctx.request.body || {}, operatorOf(ctx)));
+}
+
+async function updateSplitScheme(ctx) {
+  success(ctx, await service.updateSplitScheme(ctx.params.id, ctx.request.body || {}, operatorOf(ctx)));
+}
+
+async function publishSplitScheme(ctx) {
+  success(ctx, await service.publishSplitScheme(ctx.params.id, operatorOf(ctx)));
+}
+
+async function archiveSplitScheme(ctx) {
+  success(ctx, await service.archiveSplitScheme(ctx.params.id, operatorOf(ctx)));
+}
+
 module.exports = {
   listVenues,
   saveVenue,
@@ -299,6 +339,13 @@ module.exports = {
   refundOrder,
   listRefunds,
   getRefund,
+  listSplitSchemes,
+  activeSplitScheme,
+  getSplitScheme,
+  createSplitScheme,
+  updateSplitScheme,
+  publishSplitScheme,
+  archiveSplitScheme,
   confirmPayment,
   cancelOrder,
   checkIn,

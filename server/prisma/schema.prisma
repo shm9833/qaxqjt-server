@@ -1696,6 +1696,7 @@ model TicketOrderV1 {
   splitRate      Decimal   @default(1.0000) @map("split_rate")
   splitAmount    Decimal   @default(0) @map("split_amount")
   netAmount      Decimal   @default(0) @map("net_amount")
+  splitSchemeId  String?   @map("split_scheme_id")
   refundNo       String?   @map("refund_no")
   refundAmount   Decimal   @default(0) @map("refund_amount")
   refundedAt     DateTime? @map("refunded_at")
@@ -1832,6 +1833,31 @@ model TicketRefundV1 {
   @@index([orderId], map: "idx_trefund_order")
   @@index([status, createdAt], map: "idx_trefund_status")
   @@map("ticket_refunds_v1")
+}
+
+// 剧院订座演出分账方案：手续费 / 平台 / 剧院 三方按实付金额占比，合计必须 100%
+model TicketSplitSchemeV1 {
+  id            String    @id
+  schemeNo      String    @unique(map: "idx_tss_no") @map("scheme_no")
+  name          String
+  scope         String    @default("ticket") // 适用：剧院订座演出
+  rolesJson     String    @map("roles_json") // [{key,name,ratio}]
+  feeRatio      Decimal   @map("fee_ratio")
+  platformRatio Decimal   @map("platform_ratio")
+  theatreRatio  Decimal   @map("theatre_ratio")
+  status        String    @default("draft") // draft / active / archived
+  version       Int       @default(1)
+  effectiveAt   DateTime? @map("effective_at")
+  remark        String?
+  createdBy     String?   @map("created_by")
+  updatedBy     String?   @map("updated_by")
+  publishedBy   String?   @map("published_by")
+  createdAt     DateTime  @default(now()) @map("created_at")
+  updatedAt     DateTime  @updatedAt @map("updated_at")
+  ts            BigInt    @map("_ts")
+
+  @@index([status, effectiveAt], map: "idx_tss_status")
+  @@map("ticket_split_schemes_v1")
 }
 
 // 票务对账（按月自动生成）
