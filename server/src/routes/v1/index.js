@@ -1378,6 +1378,65 @@ v1.patch(
   financeCtrl.voidVoucher
 );
 v1.delete('/fin/ledger/:id', requireRole(['super_admin', 'finance_admin']), financeCtrl.remove);
+
+/* ====== P0-2 科目体系 / 复式分录 + P0-3 税费计提 ====== */
+const finAccCtrl = require('../../controllers/finance-accounting');
+v1.get('/fin/accounts', requireRole(FIN_READ_ROLES), finAccCtrl.accounts);
+v1.get('/fin/journals', requireRole(FIN_READ_ROLES), finAccCtrl.journals);
+v1.get('/fin/journals/trial-balance', requireRole(FIN_READ_ROLES), finAccCtrl.trialBalance);
+v1.get('/fin/journals/balances', requireRole(FIN_READ_ROLES), finAccCtrl.balances);
+v1.get('/fin/tax/config', requireRole(FIN_READ_ROLES), finAccCtrl.taxConfig);
+v1.patch('/fin/tax/config', requireRole(['super_admin', 'finance_admin']), finAccCtrl.updateTaxConfig);
+v1.post('/fin/tax/accrue', requireRole(['super_admin', 'finance_admin']), finAccCtrl.accrue);
+v1.get('/fin/tax/accruals', requireRole(FIN_READ_ROLES), finAccCtrl.accruals);
+
+/* ====== I-03 银行对账 / I-04 告警闭环 / I-06 分账结算 / I-07 报表 / I-10 分类字典 ====== */
+const finOpsCtrl = require('../../controllers/finance-ops');
+const FIN_ADMIN_ROLES = ['super_admin', 'finance_admin'];
+
+// —— 告警闭环（I-04）——
+v1.get('/fin/alerts', requireRole(FIN_READ_ROLES), finOpsCtrl.alertList);
+v1.get('/fin/alerts/stats', requireRole(FIN_READ_ROLES), finOpsCtrl.alertStats);
+v1.post('/fin/alerts/:id/ack', requireRole(FIN_ADMIN_ROLES), finOpsCtrl.alertAck);
+v1.post('/fin/alerts/:id/resolve', requireRole(FIN_ADMIN_ROLES), finOpsCtrl.alertResolve);
+v1.post('/fin/alerts/:id/ignore', requireRole(FIN_ADMIN_ROLES), finOpsCtrl.alertIgnore);
+// —— 巡检与规则库 ——
+v1.post('/fin/audit/run', requireRole(FIN_ADMIN_ROLES), finOpsCtrl.auditRun);
+v1.get('/fin/audit/rules', requireRole(FIN_READ_ROLES), finOpsCtrl.auditRules);
+// —— 受控分类字典（I-10）——
+v1.get('/fin/categories', requireRole(FIN_READ_ROLES), finOpsCtrl.categories);
+// —— 银行对账（I-03）——
+v1.get('/fin/recons', requireRole(FIN_READ_ROLES), finOpsCtrl.reconList);
+v1.post('/fin/recons/import', requireRole(FIN_ADMIN_ROLES), finOpsCtrl.reconImport);
+v1.post('/fin/recons/match', requireRole(FIN_ADMIN_ROLES), finOpsCtrl.reconMatch);
+v1.post('/fin/recons/generate', requireRole(FIN_ADMIN_ROLES), finOpsCtrl.reconGenerate);
+// —— 分账结算（I-06）——
+v1.get('/fin/settlements', requireRole(FIN_READ_ROLES), finOpsCtrl.settlementList);
+v1.get('/fin/settlements/pending', requireRole(FIN_READ_ROLES), finOpsCtrl.settlementPending);
+v1.post('/fin/settlements/generate', requireRole(FIN_ADMIN_ROLES), finOpsCtrl.settlementGenerate);
+v1.post('/fin/settlements/:id/confirm', requireRole(FIN_ADMIN_ROLES), finOpsCtrl.settlementConfirm);
+v1.post('/fin/settlements/:id/pay', requireRole(FIN_ADMIN_ROLES), finOpsCtrl.settlementPay);
+// —— 报表（I-07）——
+v1.get('/fin/reports', requireRole(FIN_READ_ROLES), finOpsCtrl.reportList);
+v1.get('/fin/reports/subscriptions', requireRole(FIN_READ_ROLES), finOpsCtrl.subscriptionList);
+v1.post('/fin/reports/subscriptions', requireRole(FIN_ADMIN_ROLES), finOpsCtrl.subscriptionUpsert);
+v1.post('/fin/reports/snapshot/:id/push', requireRole(FIN_ADMIN_ROLES), finOpsCtrl.reportPush);
+v1.post('/fin/reports/:key/generate', requireRole(FIN_ADMIN_ROLES), finOpsCtrl.reportGenerate);
+v1.get('/fin/reports/:key/export', requireRole(FIN_READ_ROLES), finOpsCtrl.reportExport);
+// —— 定时任务状态 ——
+v1.get('/fin/worker/status', requireRole(FIN_READ_ROLES), finOpsCtrl.workerStatus);
+
+// ── 财务配置与推送日志（补建 G2 / G3）──
+v1.get('/fin/config', requireRole(FIN_READ_ROLES), finOpsCtrl.configGet);
+v1.put('/fin/config', requireRole(FIN_ADMIN_ROLES), finOpsCtrl.configSave);
+v1.post('/fin/config/test-push', requireRole(FIN_ADMIN_ROLES), finOpsCtrl.configTestPush);
+v1.get('/fin/push-logs', requireRole(FIN_READ_ROLES), finOpsCtrl.pushLogList);
+v1.post('/fin/push-logs/:id/retry', requireRole(FIN_ADMIN_ROLES), finOpsCtrl.pushLogRetry);
+// —— 退款审批工作流（I-09）——
+v1.get('/fin/refunds/pending', requireRole(FIN_READ_ROLES), finOpsCtrl.refundPending);
+v1.post('/fin/refunds/apply', requireRole(FIN_WRITE_ROLES), finOpsCtrl.refundApply);
+v1.post('/fin/refunds/:id/approve', requireRole(FIN_ADMIN_ROLES), finOpsCtrl.refundApprove);
+v1.post('/fin/refunds/:id/reject', requireRole(FIN_ADMIN_ROLES), finOpsCtrl.refundReject);
 /* ====== END 财务路由 ====== */
 
 /* ====== 库存 inventory 路由注册（v1）====== */

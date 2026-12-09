@@ -561,7 +561,7 @@
     document.getElementById('sEvent').value = eventId || '';
     document.getElementById('sVenue').value = '';
     document.getElementById('sStatus').value = 'onsale';
-    document.getElementById('sRemark').value = '';
+    document.getElementById('sSessionRemark').value = '';
     var start = new Date(Date.now() + 24 * 3600 * 1000);
     start.setMinutes(0, 0, 0);
     function local(d) {
@@ -618,7 +618,7 @@
       startAt: startAt,
       endAt: endAt,
       status: document.getElementById('sStatus').value,
-      remark: document.getElementById('sRemark').value.trim(),
+      remark: document.getElementById('sSessionRemark').value.trim(),
       ticketTypes: types.map(function (t) {
         return {
           name: t.name,

@@ -14,9 +14,9 @@ export interface BookingFormValues {
   agreed: boolean
 }
 
-/** 协议门禁提示：与页面实际展示的三项协议名称保持一致 */
+/** 协议门禁提示：与页面实际展示的五项协议名称保持一致 */
 export const AGREE_NOTICE_MESSAGE =
-  '提交预约前必须阅读并勾选《预约服务流程与交付标准》《违约民事责任细则》《未成年人保护政策》全部条款'
+  '提交预约前必须阅读并勾选《用户服务协议》《隐私政策》《预约服务流程与交付标准》《违约民事责任细则》《未成年人保护政策》全部条款'
 
 export function pad2(n: number): string {
   return n < 10 ? `0${n}` : `${n}`

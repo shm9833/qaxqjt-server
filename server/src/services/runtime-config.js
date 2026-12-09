@@ -235,7 +235,7 @@ async function saveBatch(list, actor) {
       plain = toStored(item, entry.value);
     }
 
-    const stored = storedForItem(item, plain);
+    const stored = entry.clear === true ? '' : storedForItem(item, plain);
     await prisma.setting.upsert({
       where: { key: item.key },
       create: {

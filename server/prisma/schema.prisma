@@ -604,6 +604,8 @@ model Order {
   finalAmount          Decimal   @default(0) @map("final_amount")
   depositAmount        Decimal?  @default(0) @map("deposit_amount")
   paidAmount           Decimal?  @default(0) @map("paid_amount")
+  payChannel           String?   @map("pay_channel") // 收款渠道 cash/transfer/wechat/alipay/cheque（I-09 不再硬编码 transfer）
+  payAccount           String?   @map("pay_account") // 资金账户（对账用）
   invoiceTitle         String?   @map("invoice_title")
   taxNo                String?   @map("tax_no")
   contractNo           String?   @map("contract_no")
@@ -685,7 +687,9 @@ model FinPaymentV1 {
   payNo           String   @unique(map: "idx_pay_no") @map("pay_no")
   payDate         DateTime @map("pay_date")
   payChannel      String   @map("pay_channel") // cash/transfer/wechat/alipay/cheque
+  payAccount      String?  @map("pay_account") // 资金账户（对账用，默认平台收款账户）
   payType         String   @default("in") @map("pay_type") // in=收/out=退
+  bizDomain       String?  @map("biz_domain") // 业务域：booking_service/ticket/other（I-05，资金流可按业务线拆分）
   amount          Decimal  @map("amount")
   currency        String   @default("CNY")
   payerAccount    String?  @map("payer_account")
@@ -715,12 +719,24 @@ model OrderRefund {
   reason        String?
   status        String   @default("pending")
   approvedBy    String?  @map("approved_by")
+  // 退款审批工作流（I-09）：pending=待审批 / approved=已批准可执行 / rejected=已驳回
+  approvalStatus String  @default("approved") @map("approval_status")
+  approvedAt    DateTime? @map("approved_at")
+  rejectedReason String? @map("rejected_reason")
+  refundChannelReal String? @map("refund_channel_real") // 实际出款渠道（微信原路退款后回写）
+  channelTxnId  String?  @map("channel_txn_id") // 微信退款单号
+  refundedAt    DateTime? @map("refunded_at")
+  // P0 红冲可追溯：退款单 ↔ 红字凭证 ↔ out 流水三方关联（与 TicketRefundV1 对齐）
+  voucherNo     String?  @map("voucher_no")
+  ledgerId      String?  @map("ledger_id")
+  payNo         String?  @map("pay_no")
   createdAt     DateTime @default(now()) @map("created_at")
   updatedAt     DateTime @updatedAt @map("updated_at")
   ts            BigInt   @map("_ts")
   Order         Order    @relation(fields: [orderId], references: [id])
 
   @@index([orderId], map: "idx_refund_order")
+  @@index([voucherNo], map: "idx_refund_voucher")
   @@map("order_refunds")
 }
 
@@ -993,6 +1009,8 @@ model FinLedgerV1 {
   voucherDate         DateTime  @map("voucher_date")
   voucherType         String    @map("voucher_type") // receipt/payment/transfer/adjustment
   voucherCategory     String?   @map("voucher_category")
+  categoryCode        String?   @map("category_code") // 受控分类编码（I-10，取自 fin_categories_v1）
+  bizDomain           String?   @map("biz_domain") // 业务域：booking_service/ticket/other（I-05）
   summary             String
   orderId             String?   @map("order_id")
   relatedBatchId      String?   @map("related_batch_id")
@@ -1023,6 +1041,243 @@ model FinLedgerV1 {
   @@index([voucherDate, voucherType], map: "idx_ledger_voucher_date")
   @@index([status, isReconciled], map: "idx_ledger_status_reconciled")
   @@map("fin_ledger_v1")
+}
+
+// P0-2 会计科目体系：Chart of Accounts（科目表）
+// 兼容增量：不改变 FinLedgerV1 单边流水与既有统计口径，仅提供标准科目编码维度。
+model FinAccountV1 {
+  id            String   @id
+  accountCode   String   @unique(map: "idx_facc_code") @map("account_code") // 4 位科目编码，如 6001 主营业务收入
+  accountName   String   @map("account_name")
+  accountType   String   @map("account_type") // asset/liability/equity/income/expense/cost
+  parentCode    String?  @map("parent_code")
+  direction     String   @default("credit") // 余额方向 debit/credit
+  status        String   @default("active")
+  remark        String?
+  createdAt     DateTime @default(now()) @map("created_at")
+  updatedAt     DateTime @updatedAt @map("updated_at") @default(now())
+  ts            BigInt   @map("_ts") @default(0)
+
+  @@index([accountType], map: "idx_facc_type")
+  @@map("fin_accounts_v1")
+}
+
+// P0-2 复式分录：每张凭证的借贷成对分录（借方科目 = 贷方科目，金额守恒）
+// 一条凭证对应多条分录：debitTotal === creditTotal === 凭证金额。
+model FinJournalLineV1 {
+  id            String   @id
+  voucherNo     String   @map("voucher_no")
+  ledgerId      String?  @map("ledger_id")
+  lineNo        Int      @map("line_no") // 同凭证内行序，1=借 2=贷
+  accountCode   String   @map("account_code")
+  accountName   String   @map("account_name")
+  summary       String?
+  debitAmount   Decimal  @default(0) @map("debit_amount")
+  creditAmount  Decimal  @default(0) @map("credit_amount")
+  bizType       String?  @map("biz_type") // order_income/ticket_income/refund/wage/...
+  source        String   @default("auto") // auto/manual
+  createdAt     DateTime @default(now()) @map("created_at")
+  ts            BigInt   @map("_ts") @default(0)
+
+  @@unique([voucherNo, lineNo], map: "idx_fjl_voucher_line")
+  @@index([accountCode], map: "idx_fjl_account")
+  @@index([voucherNo], map: "idx_fjl_voucher")
+  @@map("fin_journal_lines_v1")
+}
+
+// P0-3 税费配置：按业务类型的税率（存 settings 表，此处仅记录计提流水）
+model FinTaxAccrualV1 {
+  id            String   @id
+  accrualNo     String   @unique(map: "idx_ftax_no") @map("accrual_no")
+  taxPeriod     String   @map("tax_period") // YYYY-MM
+  taxType       String   @map("tax_type") // vat_output 销项税 / surcharge 附加税
+  baseAmount    Decimal  @default(0) @map("base_amount") // 计税基数（不含税收入）
+  taxRate       Decimal  @default(0) @map("tax_rate")
+  taxAmount     Decimal  @default(0) @map("tax_amount")
+  voucherNo     String?  @map("voucher_no") // 源凭证号（被计提的收入凭证）
+  taxVoucherNo  String?  @map("tax_voucher_no") // 本次计提生成的 TAXL 凭证号
+  ledgerId      String?  @map("ledger_id")
+  idempotencyKey String  @unique(map: "idx_ftax_idem") @map("idempotency_key") // 幂等键 = voucherNo:taxType
+  status        String   @default("draft") // draft/checked/void
+  remark        String?
+  createdAt     DateTime @default(now()) @map("created_at")
+  ts            BigInt   @map("_ts") @default(0)
+
+  @@index([taxPeriod, taxType], map: "idx_ftax_period_type")
+  @@index([voucherNo], map: "idx_ftax_voucher")
+  @@map("fin_tax_accruals_v1")
+}
+
+/// 异常账务告警（I-04）：账实差异、分录缺失/不平、税费重复、长期未复核草稿、银行对账差异等
+model FinAlertV1 {
+  id          String    @id
+  alertNo     String    @unique(map: "idx_falert_no") @map("alert_no")
+  fingerprint String    @unique(map: "idx_falert_fp") @map("fingerprint") // 去重指纹（同问题只留一条，重复命中累加次数）
+  alertType   String    @map("alert_type") // diff_mismatch/journal_missing/journal_unbalanced/tax_duplicate/stale_draft/recon_diff
+  severity    String    @default("warning") // info/warning/critical
+  title       String
+  detail      String?
+  bizType     String?   @map("biz_type")
+  bizId       String?   @map("biz_id")
+  amount      Decimal?  @map("amount") @default(0)
+  status      String    @default("open") // open/ack/resolved/ignored
+  occurrences Int       @default(1)
+  firstSeenAt DateTime  @default(now()) @map("first_seen_at")
+  lastSeenAt  DateTime  @default(now()) @map("last_seen_at")
+  notified    Boolean   @default(false)
+  notifiedAt  DateTime? @map("notified_at")
+  notifiedChannels String? @map("notified_channels") // JSON 数组：实际投递成功的渠道，如 ["email","wecom"]
+  ackBy       String?   @map("ack_by")
+  ackAt       DateTime? @map("ack_at")
+  resolvedBy  String?   @map("resolved_by")
+  resolvedAt  DateTime? @map("resolved_at")
+  resolution  String?
+  ts          BigInt    @map("_ts")
+
+  @@index([status, severity], map: "idx_falert_status_sev")
+  @@index([alertType], map: "idx_falert_type")
+  @@map("fin_alerts_v1")
+}
+
+/// 推送投递日志（补建 G3）：使每次推送可追溯、可重试、失败必告警
+model FinPushLogV1 {
+  id          String    @id
+  kind        String    // alert | report
+  channel     String    // email | wecom
+  target      String? // 收件人 / webhook（wecom 已脱敏）
+  subject     String?
+  refId       String?   @map("ref_id") // 关联 alert_id / snapshot_id
+  status      String    @default("pending") // pending | success | failed
+  attempt     Int       @default(0)
+  error       String?
+  nextRetryAt DateTime? @map("next_retry_at")
+  createdAt   DateTime  @default(now()) @map("created_at")
+  updatedAt   DateTime  @default(now()) @map("updated_at")
+  ts          BigInt    @map("_ts")
+
+  @@index([kind, status], map: "idx_fpush_kind_status")
+  @@index([refId], map: "idx_fpush_ref")
+  @@index([status, nextRetryAt], map: "idx_fpush_retry")
+  @@map("fin_push_logs_v1")
+}
+
+/// 凭证分类受控字典（I-10）：替代自由文本 voucherCategory，科目映射的唯一来源
+model FinCategoryV1 {
+  id             String   @id
+  code           String   @unique(map: "idx_fcat_code")
+  name           String
+  categoryType   String   @map("category_type") // income/expense
+  incomeAccount  String   @map("income_account") // 收入类科目编码
+  expenseAccount String   @map("expense_account") // 费用类科目编码
+  keywords       String? // 兼容历史自由文本的匹配关键词，逗号分隔
+  bizDomain      String?  @map("biz_domain") // booking_service/ticket/other
+  status         String   @default("active")
+  sortOrder      Int      @default(0) @map("sort_order")
+  remark         String?
+  createdAt      DateTime @default(now()) @map("created_at")
+  updatedAt      DateTime @updatedAt @map("updated_at") @default(now())
+  ts             BigInt   @map("_ts")
+
+  @@index([status, sortOrder], map: "idx_fcat_status_sort")
+  @@map("fin_categories_v1")
+}
+
+/// 分账结算单（I-06）：把"只算不结"补成可执行结算
+model FinSettlementV1 {
+  id           String    @id
+  settlementNo String    @unique(map: "idx_fset_no") @map("settlement_no")
+  bizDomain    String    @map("biz_domain") // ticket/booking_service
+  period       String // YYYY-MM
+  scopeType    String    @default("ticket") @map("scope_type") // ticket/booking_service
+  scopeId      String?   @map("scope_id")
+  grossAmount  Decimal   @default(0) @map("gross_amount")
+  feeAmount    Decimal   @default(0) @map("fee_amount")
+  splitAmount  Decimal   @default(0) @map("split_amount")
+  netAmount    Decimal   @default(0) @map("net_amount")
+  payeeName    String?   @map("payee_name")
+  payeeAccount String?   @map("payee_account")
+  status       String    @default("draft") // draft/confirmed/paid/void
+  dueDate      DateTime? @map("due_date")
+  paidAt       DateTime? @map("paid_at")
+  paidBy       String?   @map("paid_by")
+  payVoucherNo String?   @map("pay_voucher_no")
+  remark       String?
+  createdBy    String?   @map("created_by")
+  createdAt    DateTime  @default(now()) @map("created_at")
+  updatedAt    DateTime  @updatedAt @map("updated_at") @default(now())
+  ts           BigInt    @map("_ts")
+
+  @@index([bizDomain, period], map: "idx_fset_domain_period")
+  @@index([status], map: "idx_fset_status")
+  @@map("fin_settlements_v1")
+}
+
+/// 银行流水（I-03）：导入后与系统流水逐笔核销
+model FinBankTxnV1 {
+  id           String    @id
+  txnNo        String    @unique(map: "idx_fbank_no") @map("txn_no")
+  account      String
+  txnDate      DateTime  @map("txn_date")
+  direction    String // in/out
+  amount       Decimal @default(0)
+  counterparty String?   @map("counterparty")
+  summary      String?
+  bankRef      String?   @map("bank_ref")
+  matchStatus  String    @default("unmatched") @map("match_status") // unmatched/matched/diff
+  matchedPayId String?   @map("matched_pay_id")
+  matchedPayNo String?   @map("matched_pay_no")
+  reconId      String?   @map("recon_id")
+  diffReason   String?   @map("diff_reason")
+  createdBy    String?   @map("created_by")
+  createdAt    DateTime  @default(now()) @map("created_at")
+  updatedAt    DateTime  @updatedAt @map("updated_at") @default(now())
+  ts           BigInt    @map("_ts")
+
+  @@index([account, txnDate], map: "idx_fbank_account_date")
+  @@index([matchStatus], map: "idx_fbank_status")
+  @@map("fin_bank_txns_v1")
+}
+
+/// 报表快照（I-07）：定时生成落库，可追溯、可复算
+model FinReportSnapshotV1 {
+  id          String    @id
+  reportKey   String    @map("report_key") // finance_summary/trial_balance/receivables/settlement
+  periodType  String    @map("period_type") // month/quarter/year
+  period      String // YYYY-MM
+  title       String
+  payloadJson String    @map("payload_json")
+  rowCount    Int       @default(0) @map("row_count")
+  checksum    String
+  metricsJson String?   @map("metrics_json") // 校验规则命中结果
+  status      String    @default("draft") // draft/final
+  fileName    String?   @map("file_name")
+  filePath    String?   @map("file_path")
+  pushedAt    DateTime? @map("pushed_at")
+  pushedTo    String?   @map("pushed_to")
+  generatedBy String    @default("system") @map("generated_by")
+  generatedAt DateTime  @default(now()) @map("generated_at")
+  ts          BigInt    @map("_ts")
+
+  @@unique([reportKey, periodType, period], map: "idx_frep_key_period")
+  @@index([period], map: "idx_frep_period")
+  @@map("fin_report_snapshots_v1")
+}
+
+/// 报表订阅（推送路径）
+model FinReportSubscriptionV1 {
+  id         String   @id
+  reportKey  String   @map("report_key")
+  channel    String   @default("email") // email
+  target     String // 邮箱地址
+  roleFilter String?  @map("role_filter")
+  enabled    Boolean  @default(true)
+  createdBy  String?  @map("created_by")
+  createdAt  DateTime @default(now()) @map("created_at")
+  updatedAt  DateTime @updatedAt @map("updated_at") @default(now())
+  ts         BigInt   @map("_ts")
+
+  @@unique([reportKey, channel, target], map: "idx_fsub_key_channel_target")
+  @@map("fin_report_subscriptions_v1")
 }
 
 // 人员差旅路费（v20261015）：每笔路费单据归属到具体演出场次，用于工资条"演出周期路费"专项核算
@@ -1827,8 +2082,8 @@ model TicketRefundV1 {
   seatsReleased Int       @default(0) @map("seats_released")
   refundedAt    DateTime? @map("refunded_at")
   createdAt     DateTime  @default(now()) @map("created_at")
-  updatedAt     DateTime  @updatedAt @map("updated_at")
-  ts            BigInt    @map("_ts")
+  updatedAt     DateTime  @updatedAt @map("updated_at") @default(now())
+  ts            BigInt    @map("_ts") @default(0)
 
   @@index([orderId], map: "idx_trefund_order")
   @@index([status, createdAt], map: "idx_trefund_status")
@@ -1842,9 +2097,9 @@ model TicketSplitSchemeV1 {
   name          String
   scope         String    @default("ticket") // 适用：剧院订座演出
   rolesJson     String    @map("roles_json") // [{key,name,ratio}]
-  feeRatio      Decimal   @map("fee_ratio")
-  platformRatio Decimal   @map("platform_ratio")
-  theatreRatio  Decimal   @map("theatre_ratio")
+  feeRatio      Decimal   @map("fee_ratio") @default(0)
+  platformRatio Decimal   @map("platform_ratio") @default(0)
+  theatreRatio  Decimal   @map("theatre_ratio") @default(0)
   status        String    @default("draft") // draft / active / archived
   version       Int       @default(1)
   effectiveAt   DateTime? @map("effective_at")
@@ -1853,8 +2108,8 @@ model TicketSplitSchemeV1 {
   updatedBy     String?   @map("updated_by")
   publishedBy   String?   @map("published_by")
   createdAt     DateTime  @default(now()) @map("created_at")
-  updatedAt     DateTime  @updatedAt @map("updated_at")
-  ts            BigInt    @map("_ts")
+  updatedAt     DateTime  @updatedAt @map("updated_at") @default(now())
+  ts            BigInt    @map("_ts") @default(0)
 
   @@index([status, effectiveAt], map: "idx_tss_status")
   @@map("ticket_split_schemes_v1")

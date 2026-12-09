@@ -34,6 +34,11 @@ const GROUPS = [
     key: 'data_retention',
     label: '数据归档与清理',
     desc: '取消/驳回数据的归档与过期物理删除（保留期、扫描间隔、开关）'
+  },
+  {
+    key: 'finance',
+    label: '财务账务',
+    desc: '账务定时巡检、报表生成与推送、告警收件人、税率与结算配置'
   }
 ];
 
@@ -508,6 +513,169 @@ const ITEMS = [
     max: 1440,
     fallback: 60,
     desc: '后台清理任务多久扫描一次到期数据；保存后即时生效，无需重启'
+  },
+
+  /* ============ 财务账务（补建 G2：原 FINANCE_* 键未注册，只能改库） ============ */
+  {
+    key: 'FINANCE_WORKER_ENABLED',
+    group: 'finance',
+    label: '财务调度器总开关',
+    type: 'boolean',
+    fallback: 1,
+    desc: '关闭后不再执行账实巡检、报表生成与推送重试（总开关）'
+  },
+  {
+    key: 'FINANCE_AUDIT_INTERVAL_MIN',
+    group: 'finance',
+    label: '巡检间隔（分钟）',
+    type: 'number',
+    min: 5,
+    max: 1440,
+    fallback: 30,
+    desc: '账实差异巡检与推送重试的执行间隔（最低 5 分钟）'
+  },
+  {
+    key: 'FINANCE_REPORT_DAY',
+    group: 'finance',
+    label: '月报生成日',
+    type: 'number',
+    min: 1,
+    max: 28,
+    fallback: 1,
+    desc: '每月几号生成上月财务报表（避免 29–31 月短月问题，上限 28）'
+  },
+  {
+    key: 'FINANCE_REPORT_PUSH_HOUR',
+    group: 'finance',
+    label: '月报推送时刻（时）',
+    type: 'number',
+    min: 0,
+    max: 23,
+    fallback: 1,
+    desc: '生成日当天的几点后推送月报（0–23）。默认 1 点避开整点高峰：飞书等机器人平台在整点/半点限流更严，超限消息直接丢弃'
+  },
+  {
+    key: 'FINANCE_REPORT_PUSH_MINUTE',
+    group: 'finance',
+    label: '月报推送时刻（分）',
+    type: 'number',
+    min: 0,
+    max: 59,
+    fallback: 17,
+    desc: '生成日当天的几分推送月报（0–59）。默认 17 分刻意避开 00/30 整点与半点，进一步降低平台限流概率'
+  },
+  {
+    key: 'FINANCE_REPORT_PUSH',
+    group: 'finance',
+    label: '月报自动推送',
+    type: 'boolean',
+    fallback: 0,
+    desc: '开启后，月报生成即按订阅推送（需先配置订阅者与推送渠道）'
+  },
+  {
+    key: 'FINANCE_REPORT_EMAIL_ENABLED',
+    group: 'finance',
+    label: '报表邮件推送',
+    type: 'boolean',
+    fallback: 1,
+    desc: '允许通过邮件渠道推送报表订阅'
+  },
+  {
+    key: 'FINANCE_REPORT_WECOM_ENABLED',
+    group: 'finance',
+    label: '报表企微推送',
+    type: 'boolean',
+    fallback: 1,
+    desc: '允许通过企业微信机器人渠道推送报表订阅'
+  },
+  {
+    key: 'FINANCE_REPORT_FEISHU_ENABLED',
+    group: 'finance',
+    label: '报表飞书推送',
+    type: 'boolean',
+    fallback: 1,
+    desc: '允许通过飞书自定义机器人渠道推送报表订阅'
+  },
+  {
+    key: 'FINANCE_ALERT_EMAILS',
+    group: 'finance',
+    label: '告警收件人',
+    type: 'string',
+    placeholder: 'finance@example.com, boss@example.com',
+    desc: '账务告警邮件收件人，多个用逗号分隔；建议至少 2 人，避免休假期间告警无人处理'
+  },
+  {
+    key: 'FINANCE_ALERT_WECOM_WEBHOOK',
+    group: 'finance',
+    label: '账务企微机器人 Webhook',
+    type: 'string',
+    secret: true,
+    placeholder: 'https://qyapi.weixin.qq.com/cgi-bin/webhook/send?key=...',
+    desc: '账务告警专用企微群机器人地址（留空则回落通用 SOFTWARE_ALERT_WEBHOOK）'
+  },
+  {
+    key: 'FINANCE_FEISHU_WEBHOOK',
+    group: 'finance',
+    label: '通用飞书机器人 Webhook',
+    type: 'string',
+    secret: true,
+    placeholder: 'https://open.feishu.cn/open-apis/bot/v2/hook/...',
+    desc: '通用飞书自定义机器人地址；账务专用项 FINANCE_ALERT_FEISHU_WEBHOOK 留空时回落至此。与企微的 SOFTWARE_ALERT_WEBHOOK 通用项对称'
+  },
+  {
+    key: 'FINANCE_ALERT_FEISHU_WEBHOOK',
+    group: 'finance',
+    label: '账务飞书机器人 Webhook',
+    type: 'string',
+    secret: true,
+    placeholder: 'https://open.feishu.cn/open-apis/bot/v2/hook/...',
+    desc: '账务告警专用飞书自定义机器人地址（留空则回落通用 FINANCE_FEISHU_WEBHOOK）；建议在机器人安全设置中开启 IP 白名单'
+  },
+  {
+    key: 'FINANCE_FEISHU_SECRET',
+    group: 'finance',
+    label: '通用飞书签名密钥',
+    type: 'string',
+    secret: true,
+    placeholder: '机器人安全设置中的签名密钥 secret',
+    desc: '通用飞书机器人「签名校验」的密钥；账务专用项 FINANCE_ALERT_FEISHU_SECRET 留空时回落至此。机器人未开启签名校验时留空即可'
+  },
+  {
+    key: 'FINANCE_ALERT_FEISHU_SECRET',
+    group: 'finance',
+    label: '账务飞书签名密钥',
+    type: 'string',
+    secret: true,
+    placeholder: '机器人安全设置中的签名密钥 secret',
+    desc: '账务告警专用飞书机器人「签名校验」密钥（留空则回落通用 FINANCE_FEISHU_SECRET）；仅在机器人安全设置开启「签名校验」时需要填写'
+  },
+  {
+    key: 'FINANCE_ALERT_LEVEL',
+    group: 'finance',
+    label: '告警最低推送级别',
+    type: 'string',
+    fallback: 'warning',
+    desc: '低于该级别不推送（info 仅后台可见 / warning 汇总 / critical 立即推送）'
+  },
+  {
+    key: 'FINANCE_PUSH_RETRY_MAX',
+    group: 'finance',
+    label: '推送重试次数',
+    type: 'number',
+    min: 0,
+    max: 10,
+    fallback: 3,
+    desc: '推送失败后的重试上限（退避 1 分钟 / 5 分钟 / 30 分钟），耗尽后产生严重告警'
+  },
+  {
+    key: 'FINANCE_VAT_OUTPUT_RATE',
+    group: 'finance',
+    label: '销项税率',
+    type: 'number',
+    min: 0,
+    max: 1,
+    fallback: 0,
+    desc: '须由财务书面确认后填写；0 表示计提功能关闭，系统不会自动推断税率'
   }
 ];
 

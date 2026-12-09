@@ -20,7 +20,11 @@ const { audit } = require('../../services/audit-service');
 const notify = require('../../services/notify');
 const realtime = require('../../services/realtime');
 const { syncOrderPayments } = require('../../services/order-payment-sync');
+const { refundOrderLedger } = require('../../services/order-refund-sync');
 const retention = require('../../services/data-retention');
+
+/** I-09：合法收款渠道（与 fin_payments_v1.payChannel 取值域一致） */
+const PAY_CHANNELS = ['cash', 'transfer', 'wechat', 'alipay', 'cheque'];
 const {
   _normalizeAmounts,
   _mapOrderItems,
@@ -84,6 +88,9 @@ const create = async ctx => {
       finalAmount,
       depositAmount,
       paidAmount,
+      // I-09：收款渠道登记（不再由入账链路硬编码 transfer）
+      payChannel: PAY_CHANNELS.includes(String(b.payChannel || '')) ? String(b.payChannel) : null,
+      payAccount: b.payAccount || null,
       invoiceTitle: b.invoiceTitle || null,
       taxNo: b.taxNo || null,
       contractNo: b.contractNo || null,
@@ -183,6 +190,17 @@ const update = async ctx => {
   if (b.performanceCount != null) {
     patch.performanceCount = Number(b.performanceCount);
   }
+  // I-09：收款渠道可订正（取值域校验，非法值拒绝）
+  if (b.payChannel !== undefined) {
+    const ch = String(b.payChannel || '').trim();
+    if (ch && !PAY_CHANNELS.includes(ch)) {
+      throw new BusinessError('VALIDATION_ERROR', `payChannel 须为 ${PAY_CHANNELS.join('/')} 之一`);
+    }
+    patch.payChannel = ch || null;
+  }
+  if (b.payAccount !== undefined) {
+    patch.payAccount = b.payAccount || null;
+  }
   ['orderDate', 'performanceStartDate', 'performanceEndDate'].forEach(k => {
     if (b[k]) {
       patch[k] = new Date(b[k]);
@@ -222,6 +240,34 @@ const update = async ctx => {
   // 订单收款 → 收付款流水 + 台账收入凭证（paidAmount 增量自动补差；幂等，失败隔离）
   if (moneyTouched) {
     await _syncPaymentLedger(row, ctx);
+  }
+
+  // P0 退款红冲：PATCH 路径转 refunded 时同样触发三单联动（与 transition 入口一致，服务内幂等去重）
+  if (patch.status === 'refunded' && old.status !== 'refunded') {
+    try {
+      const rr = await refundOrderLedger(row, {
+        reason: (b.reason || b.cancellationReason || '').trim(),
+        actor: ctx.state.user?.sub || 'system',
+        ctx
+      });
+      if (rr.synced === 1) {
+        console.info(
+          '[orders] refund ledger created via PATCH:',
+          row.orderNo,
+          rr.refund.voucherNo,
+          '¥' + rr.refundAmount
+        );
+      }
+    } catch (e) {
+      console.error('[orders] refund ledger FAILED via PATCH (需财务人工补红冲):', row.orderNo, e && e.message);
+      await audit({
+        ctx,
+        module: 'finance',
+        action: 'AUTO_REFUND_LEDGER_FAILED',
+        targetId: id,
+        detail: { orderNo: row.orderNo, error: String((e && e.message) || e) }
+      }).catch(() => {});
+    }
   }
 
   realtime.bumpMany(['booking', 'schedule'], { action: 'order_update', id });
@@ -320,29 +366,28 @@ const transition = async ctx => {
     row.archivedAt = new Date();
     row.purgeAfter = new Date(Date.now() + retention.retentionMs());
   }
-  // v20261003 P3-7：退款原因不再丢弃——登记退款单（金额=订单已收余额，含原因/审批人）
+  // P0 退款红冲：订单转 refunded → 退款单 + out 退款流水 + LRO 红字凭证三单同事务。
+  // 旧逻辑仅登记 OrderRefund，不生成流水与红字凭证，导致台账虚增收入、账实不符。
+  // 失败隔离：红冲异常不得回滚订单状态流转，但写入错误日志与审计，由对账/核查兜底发现。
   if (to === 'refunded') {
-    const refundAmt = round2(Math.max(0, Number(old.paidAmount || 0)));
-    if (refundAmt > 0 || (reason || '').trim()) {
-      await prisma.orderRefund.create({
-        data: {
-          id: idByCtx('refund', 12, nanoid),
-          orderId: id,
-          refundNo:
-            'RF' +
-            _cnStamp() +
-            nanoid(5)
-              .toUpperCase()
-              .replace(/[^0-9A-Z]/g, '0'),
-          refundDate: new Date(),
-          refundChannel: 'transfer',
-          amount: refundAmt,
-          reason: reason || null,
-          status: 'confirmed',
-          approvedBy: ctx.state.user?.realName || ctx.state.user?.sub || 'system',
-          ts: BigInt(nowMs())
-        }
+    try {
+      const rr = await refundOrderLedger(old, {
+        reason: (reason || '').trim(),
+        actor: ctx.state.user?.sub || 'system',
+        ctx
       });
+      if (rr.synced === 1) {
+        console.info('[orders] refund ledger created:', old.orderNo, rr.refund.voucherNo, '¥' + rr.refundAmount);
+      }
+    } catch (e) {
+      console.error('[orders] refund ledger FAILED (需财务人工补红冲):', old.orderNo, e && e.message);
+      await audit({
+        ctx,
+        module: 'finance',
+        action: 'AUTO_REFUND_LEDGER_FAILED',
+        targetId: id,
+        detail: { orderNo: old.orderNo, error: String((e && e.message) || e) }
+      }).catch(() => {});
     }
   }
   // 取消/完成订单时同步排期状态
@@ -518,6 +563,13 @@ const registerPayment = async ctx => {
 const _syncPaymentLedger = async (row, ctx) => {
   try {
     if (!row || Number(row.paidAmount || 0) <= 0) {
+      return null;
+    }
+    // P0 红冲保护：refunded/cancelled 终态订单不得再自动补收款凭证。
+    // 红冲后 fin_payments 净额归零而 order.paidAmount 仍保留原值，
+    // 若不加守卫，syncOrderPayments 会算得 diff=paidAmount>0 重复生成收款凭证。
+    if (['refunded', 'cancelled'].includes(row.status)) {
+      console.warn('[orders.syncPaymentLedger] skip terminal order:', row.orderNo, row.status);
       return null;
     }
     const r = await syncOrderPayments(row, { actor: ctx.state.user?.sub || 'system' });

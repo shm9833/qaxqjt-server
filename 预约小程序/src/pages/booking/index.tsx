@@ -43,8 +43,15 @@ const SERVICE_TYPES = [
 const SERVICE_OPTIONS = ['请选择演出类型', ...SERVICE_TYPES]
 const PAYER_OPTIONS = ['剧团承担（计入总金额）', '甲方包干（不计入总金额）']
 
-/** 协议原文（与网页端一致） */
-const DOCS: Array<{ label: string; path: string }> = [
+/** 协议原文（与网页端一致）
+ * 本表单收集姓名、手机号、单位等个人信息，同意范围必须包含《用户服务协议》《隐私政策》
+ *
+ * native：已内置原生协议页的文档走原生页，不经 web-view —— 原生页不受小程序「业务域名」
+ * 白名单约束，且与授权弹窗 / 详情页 / 我的 / 结算页等既有入口保持同一条款同一渲染路径。
+ */
+const DOCS: Array<{ label: string; path: string; native?: string }> = [
+  { label: '《用户服务协议》', path: 'terms.html', native: '/pages/terms/index' },
+  { label: '《隐私政策》', path: 'privacy.html', native: '/pages/privacy/index' },
   { label: '《预约服务流程与交付标准》', path: 'delivery.html' },
   { label: '《违约民事责任细则》', path: 'breach-liability.html' },
   { label: '《未成年人保护政策》', path: 'minor-policy.html' }
@@ -299,7 +306,16 @@ export default function BookingRegistration() {
     })
   }
 
-  const openDoc = (path: string) => {
+  /** 打开协议原文
+   * 1) 已有原生协议页的文档（服务协议 / 隐私政策）直接开原生页 —— 不走 web-view，
+   *    因此不受小程序「业务域名」白名单约束，避免用户点开就是「页面加载失败」。
+   * 2) 其余文档走 web-view 加载站点原文；web-view 不可用时降级为「复制链接到浏览器打开」。
+   */
+  const openDoc = (path: string, native?: string) => {
+    if (native) {
+      Taro.navigateTo({ url: native }).catch(() => undefined)
+      return
+    }
     const url = `${`https://www.qaxqjt.cn`.replace(/\/$/, '')}/${path}`
     Taro.navigateTo({ url: `/pages/webview/index?url=${encodeURIComponent(url)}` }).catch(() =>
       Taro.setClipboardData({ data: url })
@@ -672,7 +688,7 @@ export default function BookingRegistration() {
           </View>
           <View className={styles.agreeLinks}>
             {DOCS.map((doc, index) => (
-              <Text key={doc.path} className={styles.agreeLink} onClick={() => openDoc(doc.path)}>
+              <Text key={doc.path} className={styles.agreeLink} onClick={() => openDoc(doc.path, doc.native)}>
                 {doc.label}
                 {index < DOCS.length - 1 ? '、' : ' '}
               </Text>

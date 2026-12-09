@@ -19,6 +19,8 @@ const { BusinessError } = require('../middleware/error-handler');
 const realtime = require('./realtime');
 const runtimeConfig = require('./runtime-config');
 const wxSubscribe = require('./wx-subscribe');
+const { postJournalLines } = require('./finance-accounting');
+const voucherNoSvc = require('./finance-voucher-no');
 
 const EPS = 0.001;
 /**
@@ -659,12 +661,8 @@ async function settleOrder(tx, order, { transactionId, paymentMethod }) {
   const tickets = await issueTickets(tx, updated, seats, fresh.customerName, fresh.idCardHash);
 
   // 财务：分录 + 台账收入凭证（草稿态），与出票同事务
-  const voucherNo =
-    'LSR' +
-    stamp() +
-    nanoid(4)
-      .toUpperCase()
-      .replace(/[^0-9A-Z]/g, '0');
+  // I-11：票务域独立凭证号段 TSR（与订单域 LSR 分离）
+  const voucherNo = await voucherNoSvc.generate(tx, 'TICKET_RECEIPT');
   const ledger = await tx.finLedgerV1.create({
     data: {
       id: idByCtx('ledger', 12, nanoid),
@@ -672,6 +670,8 @@ async function settleOrder(tx, order, { transactionId, paymentMethod }) {
       voucherDate: now,
       voucherType: 'receipt',
       voucherCategory: '演出票务收入',
+      categoryCode: 'ticket_income',
+      bizDomain: 'ticket',
       summary: `演出票务（${TYPE_LABEL[fresh.orderType] || fresh.orderType}）${fresh.orderNo}`,
       orderId: null,
       relatedBatchId: null,
@@ -710,6 +710,13 @@ async function settleOrder(tx, order, { transactionId, paymentMethod }) {
       ts: BigInt(nowMs())
     }
   });
+
+  // P0-2：票务收入凭证旁路生成复式分录（借 银行 / 贷 主营业务收入-票务收入），失败隔离
+  try {
+    await postJournalLines(ledger, { bizType: 'ticket_income' }, tx);
+  } catch (e) {
+    console.error('[ticket-service] journal post failed (sale):', e && e.message);
+  }
 
   return { order: updated, tickets, duplicated: false, feeAmount, splitAmount, netAmount };
 }
@@ -762,136 +769,197 @@ async function refundTicketOrder(orderNo, options) {
       .toUpperCase()
       .replace(/[^0-9A-Z]/g, '0');
 
-  return txRun(async tx => {
-    const tickets = await tx.ticketETicketV1.findMany({ where: { orderId: order.id } });
-    if (tickets.some(t => t.status === 'used')) {
-      throw new BusinessError('TICKET_REFUND_NOT_ALLOWED', '存在已使用的电子票，不可退款');
+  // I-09：原路退款 —— 微信支付订单必须走微信退款 API 真实出款（out_refund_no 为幂等键）
+  //   微信出款在 DB 事务之外先行完成，避免在长事务中挂起外部网络调用；
+  //   若出款成功而后续事务失败，将产生告警供财务人工兜底（见下方 catch）。
+  const wantOriginal = channel === 'original';
+  const canWxRefund = wantOriginal && order.paymentMethod === 'wxpay' && !!order.transactionId;
+  if (wantOriginal && !canWxRefund) {
+    throw new BusinessError(
+      'TICKET_REFUND_ORIGINAL_UNAVAILABLE',
+      '该订单不支持原路退款：缺少微信支付流水号或并非微信支付订单'
+    );
+  }
+  let wxRefund = null;
+  if (canWxRefund) {
+    const wxPay = require('./wechat-pay');
+    if (!wxPay.isPayEnabled()) {
+      throw new BusinessError('TICKET_REFUND_ORIGINAL_UNAVAILABLE', '微信支付未启用，无法执行原路退款');
     }
-    await tx.ticketETicketV1.updateMany({
-      where: { orderId: order.id, status: 'valid' },
-      data: { status: 'refunded', ts: BigInt(nowMs()) }
-    });
-
-    let released = 0;
-    if (releaseSeats) {
-      const seatRows = await tx.ticketSeatV1.findMany({
-        where: { orderId: order.id, status: 'sold' },
-        select: { id: true, ticketTypeId: true }
+    try {
+      wxRefund = await wxPay.refundPayment({
+        transactionId: order.transactionId,
+        outRefundNo: refundNo,
+        totalFen: Math.round(Number(order.payableAmount || order.totalAmount || 0) * 100),
+        refundFen: Math.round(paid * 100),
+        reason: text
       });
-      if (seatRows.length) {
-        const upd = await tx.ticketSeatV1.updateMany({
-          where: { id: { in: seatRows.map(s => s.id) }, status: 'sold' },
-          data: { status: 'available', orderId: null, holdToken: null, holdExpireAt: null, ts: BigInt(nowMs()) }
+    } catch (e) {
+      throw new BusinessError(
+        'TICKET_REFUND_WX_FAILED',
+        '微信原路退款失败：' + (e && e.message ? e.message : '未知错误')
+      );
+    }
+  }
+
+  try {
+    return await txRun(async tx => {
+      const tickets = await tx.ticketETicketV1.findMany({ where: { orderId: order.id } });
+      if (tickets.some(t => t.status === 'used')) {
+        throw new BusinessError('TICKET_REFUND_NOT_ALLOWED', '存在已使用的电子票，不可退款');
+      }
+      await tx.ticketETicketV1.updateMany({
+        where: { orderId: order.id, status: 'valid' },
+        data: { status: 'refunded', ts: BigInt(nowMs()) }
+      });
+
+      let released = 0;
+      if (releaseSeats) {
+        const seatRows = await tx.ticketSeatV1.findMany({
+          where: { orderId: order.id, status: 'sold' },
+          select: { id: true, ticketTypeId: true }
         });
-        released = upd.count;
-        const byType = new Map();
-        for (const s of seatRows) {
-          if (!s.ticketTypeId) {
-            continue;
+        if (seatRows.length) {
+          const upd = await tx.ticketSeatV1.updateMany({
+            where: { id: { in: seatRows.map(s => s.id) }, status: 'sold' },
+            data: { status: 'available', orderId: null, holdToken: null, holdExpireAt: null, ts: BigInt(nowMs()) }
+          });
+          released = upd.count;
+          const byType = new Map();
+          for (const s of seatRows) {
+            if (!s.ticketTypeId) {
+              continue;
+            }
+            byType.set(s.ticketTypeId, (byType.get(s.ticketTypeId) || 0) + 1);
           }
-          byType.set(s.ticketTypeId, (byType.get(s.ticketTypeId) || 0) + 1);
-        }
-        for (const [typeId, qty] of byType) {
-          await tx.ticketTypeV1.update({
-            where: { id: typeId },
-            data: { sold: { decrement: qty }, ts: BigInt(nowMs()) }
+          for (const [typeId, qty] of byType) {
+            await tx.ticketTypeV1.update({
+              where: { id: typeId },
+              data: { sold: { decrement: qty }, ts: BigInt(nowMs()) }
+            });
+          }
+          await tx.ticketSessionV1.update({
+            where: { id: order.sessionId },
+            data: { soldSeats: { decrement: released }, rowVersion: { increment: 1 }, ts: BigInt(nowMs()) }
           });
         }
-        await tx.ticketSessionV1.update({
-          where: { id: order.sessionId },
-          data: { soldSeats: { decrement: released }, rowVersion: { increment: 1 }, ts: BigInt(nowMs()) }
+      }
+
+      const cas = await tx.ticketOrderV1.updateMany({
+        where: { id: order.id, status: order.status },
+        data: { status: 'refunded', refundNo, refundAmount: paid, refundedAt: now, ts: BigInt(nowMs()) }
+      });
+      if (cas.count !== 1) {
+        throw new BusinessError('TICKET_REFUND_CONFLICT', '退款处理冲突，请刷新后重试');
+      }
+
+      const voucherNo = await voucherNoSvc.generate(tx, 'TICKET_REFUND');
+      const ledger = await tx.finLedgerV1.create({
+        data: {
+          id: idByCtx('ledger', 12, nanoid),
+          voucherNo,
+          voucherDate: now,
+          voucherType: 'refund',
+          voucherCategory: '演出票务收入',
+          categoryCode: 'ticket_income',
+          bizDomain: 'ticket',
+          summary: `演出票务退款 ${order.orderNo}`,
+          orderId: null,
+          relatedBatchId: null,
+          debitAmount: paid,
+          creditAmount: 0,
+          balanceAmount: 0,
+          offsetAccount: null,
+          cashFlowType: paid > 0 ? 'out' : null,
+          cashFlowAmount: paid,
+          status: 'draft',
+          makerAccountId: null,
+          madeAt: now,
+          doubleCheckRequired: paid >= 10000,
+          isReconciled: false,
+          remark: `红冲票务订单 ${order.orderNo}；退款单 ${refundNo}；手续费冲回 ${feeAmount}，分成冲回 ${splitAmount}`,
+          createdBy: 'ticket_service',
+          ts: BigInt(nowMs())
+        }
+      });
+      await tx.ticketFinanceEntryV1.create({
+        data: {
+          id: newId('tfe', 12),
+          orderNo: order.orderNo,
+          orderId: order.id,
+          eventId: order.eventId,
+          entryType: 'refund',
+          amount: paid,
+          feeAmount,
+          splitRate,
+          splitAmount,
+          netAmount,
+          voucherNo,
+          ledgerId: ledger.id,
+          status: 'synced',
+          syncedAt: now,
+          ts: BigInt(nowMs())
+        }
+      });
+      // P0-2：票务退款红字凭证旁路生成复式分录（借 收入 / 贷 银行），失败隔离
+      try {
+        await postJournalLines(ledger, { bizType: 'ticket_refund' }, tx);
+      } catch (e) {
+        console.error('[ticket-service] journal post failed (refund):', e && e.message);
+      }
+      const refund = await tx.ticketRefundV1.create({
+        data: {
+          id: newId('tref', 12),
+          refundNo,
+          orderId: order.id,
+          orderNo: order.orderNo,
+          eventId: order.eventId,
+          sessionId: order.sessionId,
+          refundType: 'full',
+          amount: paid,
+          feeAmount,
+          splitRate,
+          splitAmount,
+          netAmount,
+          channel: channel === 'original' ? 'original' : 'offline',
+          status: 'succeeded',
+          reason: text,
+          requestedBy: operator || 'admin',
+          approvedBy: operator || 'admin',
+          externalRef: wxRefund ? wxRefund.refundId : null,
+          voucherNo,
+          ledgerId: ledger.id,
+          seatsReleased: released,
+          refundedAt: now,
+          ts: BigInt(nowMs())
+        }
+      });
+      realtime.bumpMany(['ticket'], { action: 'ticket_refund', orderNo: order.orderNo });
+      return { refund: plainRefund(refund), order, duplicated: false, seatsReleased: released };
+    });
+  } catch (e) {
+    // I-09：微信已出款但账务事务失败 → 产生 critical 告警，交财务人工兜底（钱已退，账未平）
+    if (wxRefund) {
+      try {
+        const alerts = require('./finance-alerts');
+        await alerts.raise({
+          type: 'refund_ledger_failed',
+          severity: 'critical',
+          title: `票务原路退款已出款但账务未落账：${order.orderNo}`,
+          detail:
+            `微信退款单号 ${wxRefund.refundId || '-'}，退款额 ¥${paid}，错误：` +
+            (e && e.message ? e.message : String(e)),
+          bizType: 'ticket_order',
+          bizId: order.id,
+          amount: paid,
+          fingerprint: `refund_ledger_failed|${order.orderNo}|${refundNo}`
         });
+      } catch (_) {
+        /* 告警失败不掩盖原始异常 */
       }
     }
-
-    const cas = await tx.ticketOrderV1.updateMany({
-      where: { id: order.id, status: order.status },
-      data: { status: 'refunded', refundNo, refundAmount: paid, refundedAt: now, ts: BigInt(nowMs()) }
-    });
-    if (cas.count !== 1) {
-      throw new BusinessError('TICKET_REFUND_CONFLICT', '退款处理冲突，请刷新后重试');
-    }
-
-    const voucherNo =
-      'LST' +
-      stamp() +
-      nanoid(4)
-        .toUpperCase()
-        .replace(/[^0-9A-Z]/g, '0');
-    const ledger = await tx.finLedgerV1.create({
-      data: {
-        id: idByCtx('ledger', 12, nanoid),
-        voucherNo,
-        voucherDate: now,
-        voucherType: 'refund',
-        voucherCategory: '演出票务收入',
-        summary: `演出票务退款 ${order.orderNo}`,
-        orderId: null,
-        relatedBatchId: null,
-        debitAmount: paid,
-        creditAmount: 0,
-        balanceAmount: 0,
-        offsetAccount: null,
-        cashFlowType: paid > 0 ? 'out' : null,
-        cashFlowAmount: paid,
-        status: 'draft',
-        makerAccountId: null,
-        madeAt: now,
-        doubleCheckRequired: paid >= 10000,
-        isReconciled: false,
-        remark: `红冲票务订单 ${order.orderNo}；退款单 ${refundNo}；手续费冲回 ${feeAmount}，分成冲回 ${splitAmount}`,
-        createdBy: 'ticket_service',
-        ts: BigInt(nowMs())
-      }
-    });
-    await tx.ticketFinanceEntryV1.create({
-      data: {
-        id: newId('tfe', 12),
-        orderNo: order.orderNo,
-        orderId: order.id,
-        eventId: order.eventId,
-        entryType: 'refund',
-        amount: paid,
-        feeAmount,
-        splitRate,
-        splitAmount,
-        netAmount,
-        voucherNo,
-        ledgerId: ledger.id,
-        status: 'synced',
-        syncedAt: now,
-        ts: BigInt(nowMs())
-      }
-    });
-    const refund = await tx.ticketRefundV1.create({
-      data: {
-        id: newId('tref', 12),
-        refundNo,
-        orderId: order.id,
-        orderNo: order.orderNo,
-        eventId: order.eventId,
-        sessionId: order.sessionId,
-        refundType: 'full',
-        amount: paid,
-        feeAmount,
-        splitRate,
-        splitAmount,
-        netAmount,
-        channel: channel === 'original' ? 'original' : 'offline',
-        status: 'succeeded',
-        reason: text,
-        requestedBy: operator || 'admin',
-        approvedBy: operator || 'admin',
-        voucherNo,
-        ledgerId: ledger.id,
-        seatsReleased: released,
-        refundedAt: now,
-        ts: BigInt(nowMs())
-      }
-    });
-    realtime.bumpMany(['ticket'], { action: 'ticket_refund', orderNo: order.orderNo });
-    return { refund: plainRefund(refund), order, duplicated: false, seatsReleased: released };
-  });
+    throw e;
+  }
 }
 
 /** 退款单列表（后台） */
@@ -2354,40 +2422,60 @@ async function financeSummary(period, { dimension = 'month', date } = {}) {
     }
     where.createdAt = { gte: rangeFrom, lt: rangeTo };
   }
-  const rows = await prisma.ticketFinanceEntryV1.findMany({ where, orderBy: { createdAt: 'desc' }, take: 5000 });
-  const saleRows = rows.filter(r => r.entryType === 'sale');
-  const refundRows = rows.filter(r => r.entryType === 'refund');
-  const sum = (list, key) => round2(list.reduce((s, r) => s + Number(r[key]), 0));
-  const gross = sum(saleRows, 'amount');
-  const refundAmount = sum(refundRows, 'amount');
-  const fee = round2(sum(saleRows, 'feeAmount') - sum(refundRows, 'feeAmount'));
-  const split = round2(sum(saleRows, 'splitAmount') - sum(refundRows, 'splitAmount'));
-  const net = round2(sum(saleRows, 'netAmount') - sum(refundRows, 'netAmount'));
+  // I-08：取数改为「SQL 侧聚合 + 分页明细」，消除 take:5000 硬截断
+  //   原实现：findMany({ take: 5000 }) 后在 JS 内求和 → 数据量上升后汇总金额失真且无任何提示。
+  //   现实现：groupBy/aggregate 在库内完成汇总，明细单独分页取前 200 条并显式回报 truncated 标记。
+  const [grouped, ledgerGrouped, totalCount, detailRows] = await Promise.all([
+    prisma.ticketFinanceEntryV1.groupBy({
+      by: ['entryType'],
+      where,
+      _sum: { amount: true, feeAmount: true, splitAmount: true, netAmount: true },
+      _count: { _all: true }
+    }),
+    prisma.ticketFinanceEntryV1.groupBy({
+      by: ['entryType'],
+      where: { ...where, ledgerId: { not: null } },
+      _sum: { amount: true }
+    }),
+    prisma.ticketFinanceEntryV1.count({ where }),
+    prisma.ticketFinanceEntryV1.findMany({ where, orderBy: { createdAt: 'desc' }, take: 200 })
+  ]);
+  const _sumOf = (list, type, key) => {
+    const row = list.find(r => r.entryType === type);
+    return row && row._sum && row._sum[key] ? Number(row._sum[key]) : 0;
+  };
+  const _countOf = (list, type) => {
+    const row = list.find(r => r.entryType === type);
+    return row && row._count && row._count._all ? Number(row._count._all) : 0;
+  };
+  const gross = round2(_sumOf(grouped, 'sale', 'amount'));
+  const refundAmount = round2(_sumOf(grouped, 'refund', 'amount'));
+  const fee = round2(_sumOf(grouped, 'sale', 'feeAmount') - _sumOf(grouped, 'refund', 'feeAmount'));
+  const split = round2(_sumOf(grouped, 'sale', 'splitAmount') - _sumOf(grouped, 'refund', 'splitAmount'));
+  const net = round2(_sumOf(grouped, 'sale', 'netAmount') - _sumOf(grouped, 'refund', 'netAmount'));
   const ledger = round2(
-    rows.reduce((s, r) => {
-      if (!r.ledgerId) {
-        return s;
-      }
-      return s + (r.entryType === 'refund' ? -Number(r.amount) : Number(r.amount));
-    }, 0)
+    ledgerGrouped.reduce(
+      (s, r) =>
+        s +
+        (r.entryType === 'refund' ? -Number((r._sum && r._sum.amount) || 0) : Number((r._sum && r._sum.amount) || 0)),
+      0
+    )
   );
-  const byType = new Map();
-  for (const r of rows) {
-    const key = r.entryType;
-    const item = byType.get(key) || { entryType: key, count: 0, amount: 0, feeAmount: 0, splitAmount: 0 };
-    item.count += 1;
-    item.amount = round2(item.amount + Number(r.amount));
-    item.feeAmount = round2(item.feeAmount + Number(r.feeAmount));
-    item.splitAmount = round2(item.splitAmount + Number(r.splitAmount));
-    byType.set(key, item);
-  }
+  const byType = grouped.map(r => ({
+    entryType: r.entryType,
+    count: Number((r._count && r._count._all) || 0),
+    amount: round2(Number((r._sum && r._sum.amount) || 0)),
+    feeAmount: round2(Number((r._sum && r._sum.feeAmount) || 0)),
+    splitAmount: round2(Number((r._sum && r._sum.splitAmount) || 0))
+  }));
   return {
     period: period || 'all',
     dimension: hasRange ? dimension : 'all',
     rangeFrom: rangeFrom || null,
     rangeTo: rangeTo || null,
-    orderCount: saleRows.length,
-    refundCount: refundRows.length,
+    orderCount: _countOf(grouped, 'sale'),
+    refundCount: _countOf(grouped, 'refund'),
+    totalEntryCount: totalCount,
     grossAmount: gross,
     refundAmount,
     feeAmount: fee,
@@ -2395,8 +2483,10 @@ async function financeSummary(period, { dimension = 'month', date } = {}) {
     netAmount: net,
     ledgerAmount: ledger,
     diffAmount: round2(gross - refundAmount - ledger),
-    byType: Array.from(byType.values()),
-    entries: rows.slice(0, 200).map(r => ({
+    byType,
+    truncated: totalCount > detailRows.length, // 明细是否被截断（汇总不受影响）
+    detailTotal: totalCount,
+    entries: detailRows.map(r => ({
       orderNo: r.orderNo,
       entryType: r.entryType,
       amount: Number(r.amount),
@@ -2434,7 +2524,7 @@ async function reconcile(period) {
   const net = round2(sum(saleRows, 'netAmount') - sum(refundRows, 'netAmount'));
   const split = round2(sum(saleRows, 'splitAmount') - sum(refundRows, 'splitAmount'));
   const vouchers = await prisma.finLedgerV1.aggregate({
-    where: { voucherCategory: '演出票务收入', voucherDate: { gte: from, lt: to }, status: { not: 'void' } },
+    where: { bizDomain: 'ticket', voucherDate: { gte: from, lt: to }, status: { not: 'void' } },
     _sum: { creditAmount: true, debitAmount: true }
   });
   const ledgerAmount = round2(Number(vouchers._sum.creditAmount || 0) - Number(vouchers._sum.debitAmount || 0));

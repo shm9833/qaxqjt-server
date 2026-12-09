@@ -19,20 +19,14 @@ const { success, created, noContent, parsePage, pagedSuccess } = require('../uti
 const { idByCtx, nowMs } = require('../config');
 const { BusinessError } = require('../middleware/error-handler');
 const { audit } = require('../services/audit-service');
+const categorySvc = require('../services/finance-category');
+const voucherNoSvc = require('../services/finance-voucher-no');
 
-const _genVoucherNo = () => {
-  const d = new Date();
-  const pad = n => String(n).padStart(2, '0');
-  return (
-    'LED' +
-    d.getFullYear() +
-    pad(d.getMonth() + 1) +
-    pad(d.getDate()) +
-    pad(d.getHours()) +
-    pad(d.getMinutes()) +
-    nanoid(4).toUpperCase()
-  );
-};
+/**
+ * I-11：人工凭证号走独立段 LED + 日内连续序号
+ * 兼容旧调用方传入 voucherNo（此时尊重传入值）
+ */
+const _genVoucherNo = async client => voucherNoSvc.generate(client, 'MANUAL');
 
 const list = async ctx => {
   const { skip, take, page, pageSize } = parsePage(ctx.query);
@@ -85,13 +79,25 @@ const create = async ctx => {
   if (debit <= 0 && credit <= 0) {
     throw new BusinessError('VALIDATION_ERROR', 'creditAmount（收入）与 debitAmount（支出）至少一项大于 0');
   }
+  // I-10：分类受控值域化 —— 传入 categoryCode 时严格校验；只传自由文本时按固定关键词表反查，
+  //   未命中归入兜底分类并回填 categoryCode，保证台账分类不再有"游离文本"。
+  const catCheck = categorySvc.validate(b.categoryCode, b.voucherCategory);
+  if (!catCheck.ok) {
+    throw new BusinessError('VALIDATION_ERROR', catCheck.message);
+  }
+  const cat = categorySvc.resolve(catCheck.code, b.voucherCategory);
+  const bizDomain = b.bizDomain || cat.bizDomain || categorySvc.BIZ_DOMAINS.OTHER;
+
+  const voucherNo = b.voucherNo || (await _genVoucherNo(prisma));
   const row = await prisma.finLedgerV1.create({
     data: {
       id: b.id || idByCtx('ledger', 12, nanoid),
-      voucherNo: b.voucherNo || _genVoucherNo(),
+      voucherNo,
       voucherDate: b.voucherDate ? new Date(b.voucherDate) : new Date(),
       voucherType: b.voucherType || (credit > 0 ? 'receipt' : 'payment'),
-      voucherCategory: b.voucherCategory || null,
+      voucherCategory: b.voucherCategory || cat.name,
+      categoryCode: cat.code,
+      bizDomain,
       summary: b.summary,
       orderId: b.orderId || null,
       relatedBatchId: b.relatedBatchId || null,
@@ -116,7 +122,7 @@ const create = async ctx => {
     module: 'finance',
     action: 'LEDGER_CREATE',
     targetId: row.id,
-    detail: { no: row.voucherNo, credit, debit }
+    detail: { no: row.voucherNo, credit, debit, categoryCode: cat.code, bizDomain }
   });
   return created(ctx, row);
 };
@@ -157,6 +163,24 @@ const update = async ctx => {
       patch[k] = b[k];
     }
   });
+  // I-10：修改分类时同步受控编码（受控值域校验，未知编码直接拒绝）
+  if (b.categoryCode !== undefined || b.voucherCategory !== undefined) {
+    const catCheck = categorySvc.validate(
+      b.categoryCode,
+      b.voucherCategory !== undefined ? b.voucherCategory : old.voucherCategory
+    );
+    if (!catCheck.ok) {
+      throw new BusinessError('VALIDATION_ERROR', catCheck.message);
+    }
+    patch.categoryCode = catCheck.code;
+    if (b.voucherCategory === undefined) {
+      const cat = categorySvc.resolve(catCheck.code, null);
+      patch.voucherCategory = cat.name;
+    }
+  }
+  if (b.bizDomain !== undefined) {
+    patch.bizDomain = b.bizDomain;
+  }
   ['debitAmount', 'creditAmount', 'balanceAmount', 'cashFlowAmount'].forEach(k => {
     if (b[k] != null) {
       patch[k] = Number(b[k]);
@@ -271,12 +295,18 @@ const voidVoucher = async ctx => {
  * confirmedOnly=1 时结果中完全不包含草稿数据；作废（void）任何口径下均排除。
  */
 const summary = async ctx => {
-  const months = Math.min(24, Math.max(1, Number(ctx.query.months) || 6));
+  // 支持 year=YYYY（前端报表页传入）→ 取该年 12 个月；否则按 months 参数取近 N 个月
+  const year = Number(ctx.query.year) || 0;
+  const months = year ? 12 : Math.min(24, Math.max(1, Number(ctx.query.months) || 6));
   const confirmedOnly = ctx.query.confirmedOnly === '1' || ctx.query.confirmedOnly === 'true';
   const start = new Date();
-  start.setDate(1);
+  if (year) {
+    start.setFullYear(year, 0, 1);
+  } else {
+    start.setDate(1);
+    start.setMonth(start.getMonth() - (months - 1));
+  }
   start.setHours(0, 0, 0, 0);
-  start.setMonth(start.getMonth() - (months - 1));
 
   const [ledgers, orderAgg] = await Promise.all([
     prisma.finLedgerV1.findMany({
@@ -284,7 +314,15 @@ const summary = async ctx => {
         voucherDate: { gte: start },
         status: confirmedOnly ? 'checked' : { not: 'void' } // 作废凭证不计入收支汇总
       },
-      select: { voucherDate: true, voucherCategory: true, debitAmount: true, creditAmount: true, status: true }
+      select: {
+        voucherDate: true,
+        voucherCategory: true,
+        categoryCode: true,
+        bizDomain: true,
+        debitAmount: true,
+        creditAmount: true,
+        status: true
+      }
     }),
     prisma.order.findMany({
       where: { orderDate: { gte: start } },
@@ -309,11 +347,17 @@ const summary = async ctx => {
       staffCost: 0,
       propCost: 0,
       travelCost: 0,
+      taxCost: 0,
+      ticketIncome: 0,
+      bookingIncome: 0,
+      otherIncome: 0,
       otherCost: 0,
       netProfit: 0,
       margin: 0,
       unconfirmedIncome: 0,
       unconfirmedExpense: 0,
+      ticketDomainIncome: 0,
+      bookingDomainIncome: 0,
       orderCount: 0
     };
   }
@@ -330,16 +374,22 @@ const summary = async ctx => {
     }
     bucket[k].totalIncome += Number(l.creditAmount || 0);
     bucket[k].totalExpense += Number(l.debitAmount || 0);
-    const cat = l.voucherCategory || '其他';
-    const amt = Number(l.debitAmount || 0);
-    if (/人员|工资|薪酬|社保/.test(cat)) {
-      bucket[k].staffCost += amt;
-    } else if (/道具|设备|服装/.test(cat)) {
-      bucket[k].propCost += amt;
-    } else if (/差旅|交通|杂费|食宿/.test(cat)) {
-      bucket[k].travelCost += amt;
+    // I-10：分类桶与科目映射同源（finance-category），不再维护第二套正则
+    const cat = categorySvc.resolve(l.categoryCode, l.voucherCategory);
+    const bucketName = cat.costBucket;
+    // 收入类分类取贷方发生额，支出类分类取借方发生额（口径与科目方向一致）
+    const amt = cat.type === 'income' ? Number(l.creditAmount || 0) : Number(l.debitAmount || 0);
+    if (bucketName in bucket[k]) {
+      bucket[k][bucketName] += amt;
     } else {
       bucket[k].otherCost += amt;
+    }
+    // I-05：业务域维度（演出服务 vs 票务）
+    const inc = Number(l.creditAmount || 0);
+    if (l.bizDomain === 'ticket') {
+      bucket[k].ticketDomainIncome += inc;
+    } else if (l.bizDomain === 'booking_service') {
+      bucket[k].bookingDomainIncome += inc;
     }
   });
   for (const o of orderAgg) {

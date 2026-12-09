@@ -144,18 +144,18 @@ async function seedOrders(prisma) {
 async function phaseBackfill(prisma, syncOrderPayments, orders) {
   console.log('[Phase 2] backfill 集成验证（真实事务）');
   const G = 'B-backfill';
-  const rnd = /^LSR\d{12}[A-Z0-9]{4}$/;
+  // I-11 新凭证号规范：业务域段前缀 + YYYYMMDD + '-' + 4 位日内连续序号
+  const rnd = /^(LSR|LRO|TSR|TRO|TAXL|STL|LED)(\d{8})-(\d{4})$/;
   const pnd = /^PAY\d{12}[A-Z0-9]{6}$/;
   const counts = async orderId => ({
     pays: await prisma.finPaymentV1.count({ where: { orderId } }),
     leds: await prisma.finLedgerV1.count({ where: { orderId } })
   });
-  const stampOf = d => {
+  // 东八区自然日 YYYYMMDD
+  const ymdOf = d => {
     const x = new Date(d.getTime() + 8 * 3600 * 1000);
     const p = n => String(n).padStart(2, '0');
-    return (
-      '' + x.getUTCFullYear() + p(x.getUTCMonth() + 1) + p(x.getUTCDate()) + p(x.getUTCHours()) + p(x.getUTCMinutes())
-    );
+    return '' + x.getUTCFullYear() + p(x.getUTCMonth() + 1) + p(x.getUTCDate());
   };
 
   /* B1 初次回填：全字段断言 */
@@ -176,7 +176,7 @@ async function phaseBackfill(prisma, syncOrderPayments, orders) {
     checkTrue(G, 'B1.3 台账凭证已落库', !!led);
     if (pay && led) {
       checkEq(G, 'B1.4 payNo 格式 PAY+12位时间戳+6位', true, pnd.test(pay.payNo), pay.payNo);
-      checkEq(G, 'B1.5 voucherNo 格式 LSR+12位时间戳+4位', true, rnd.test(led.voucherNo), led.voucherNo);
+      checkEq(G, 'B1.5 voucherNo 格式 段前缀+YYYYMMDD+4位序号', true, rnd.test(led.voucherNo), led.voucherNo);
       checkEq(G, 'B1.6 流水↔凭证 voucherNo 一致', led.voucherNo, pay.voucherNo);
       checkEq(G, 'B1.7 payType=in', 'in', pay.payType);
       checkEq(G, 'B1.8 流水金额=diff', 1000, Number(pay.amount));
@@ -184,7 +184,7 @@ async function phaseBackfill(prisma, syncOrderPayments, orders) {
       checkEq(G, 'B1.10 payChannel 默认 transfer', 'transfer', pay.payChannel);
       checkEq(G, 'B1.11 payerName=客户名', '验证客户1', pay.payerName);
       checkEq(G, 'B1.12 凭证 voucherType=receipt', 'receipt', led.voucherType);
-      checkEq(G, 'B1.13 凭证 category=演出收入', '演出收入', led.voucherCategory);
+      checkEq(G, 'B1.13 凭证 category=演出服务收入', '演出服务收入', led.voucherCategory);
       checkEq(G, 'B1.14 summary 精确格式', '订单收款（' + o.orderNo + '） - 验证客户1', led.summary);
       checkEq(G, 'B1.15 creditAmount=diff（收入=贷）', 1000, Number(led.creditAmount));
       checkEq(G, 'B1.16 debitAmount=0', 0, Number(led.debitAmount));
@@ -204,7 +204,12 @@ async function phaseBackfill(prisma, syncOrderPayments, orders) {
         led.voucherDate.toISOString()
       );
       checkTrue(G, 'B1.26 ts BigInt 毫秒窗（±2min）', Math.abs(Number(led.ts) - Date.now()) < 120000, Number(led.ts));
-      checkEq(G, 'B1.27 voucherNo 时间戳=UTC+8(voucherDate)', stampOf(led.voucherDate), led.voucherNo.slice(3, 15));
+      checkEq(
+        G,
+        'B1.27 voucherNo 日期段=UTC+8(voucherDate)',
+        ymdOf(led.voucherDate),
+        (rnd.exec(led.voucherNo) || [])[2]
+      );
       checkTrue(
         G,
         'B1.28 payDate≈voucherDate（±5s）',
@@ -391,13 +396,16 @@ async function phaseBackfill(prisma, syncOrderPayments, orders) {
   /* B10 时间戳批量复核（跨全部生成凭证） */
   {
     const leds = await prisma.finLedgerV1.findMany({ where: { orderId: { in: orders.map(o => o.id) } } });
-    const badStamp = leds.filter(l => !rnd.test(l.voucherNo) || stampOf(l.voucherDate) !== l.voucherNo.slice(3, 15));
+    const badStamp = leds.filter(l => {
+      const m = rnd.exec(l.voucherNo || '');
+      return !m || m[2] !== ymdOf(l.voucherDate);
+    });
     const badWindow = leds.filter(
       l => Math.abs(l.voucherDate.getTime() - Date.now()) >= 120000 || Math.abs(Number(l.ts) - Date.now()) >= 120000
     );
     checkEq(
       G,
-      'B10.1 全部凭证 voucherNo 时间戳=UTC+8(voucherDate)',
+      'B10.1 全部凭证 voucherNo 日期段=UTC+8(voucherDate)',
       0,
       badStamp.length,
       JSON.stringify(badStamp.map(l => l.voucherNo))

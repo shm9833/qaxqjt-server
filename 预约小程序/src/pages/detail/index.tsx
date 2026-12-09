@@ -33,6 +33,8 @@ export default function Detail() {
   const [phone, setPhone] = useState('')
   const [remark, setRemark] = useState('')
   const [submitting, setSubmitting] = useState(false)
+  // 收集姓名/手机号前必须取得明示同意（对应审核 3.4）
+  const [agreed, setAgreed] = useState(false)
 
   // silent=true 用于实时事件/回到页面触发的静默刷新，避免 loading 遮罩闪烁、且失败时不清空已有数据
   const load = (silent = false) => {
@@ -159,6 +161,7 @@ export default function Detail() {
       Taro.showToast({ title: '该场次暂不可预约', icon: 'none' })
       return
     }
+    setAgreed(false)
     setShowForm(true)
   }
 
@@ -170,6 +173,10 @@ export default function Detail() {
     }
     if (!/^1[3-9]\d{9}$/.test(phone.trim())) {
       Taro.showToast({ title: '手机号格式不正确', icon: 'none' })
+      return
+    }
+    if (!agreed) {
+      Taro.showToast({ title: '请先阅读并同意《用户服务协议》与《隐私政策》', icon: 'none' })
       return
     }
     setSubmitting(true)
@@ -454,10 +461,34 @@ export default function Detail() {
               />
             </View>
 
+            <View className={styles.agreeRow}>
+              <View className={styles.agreeHead} onClick={() => setAgreed((v) => !v)}>
+                <View className={agreed ? styles.agreeBoxOn : styles.agreeBox}>
+                  {agreed && <Text className={styles.agreeTick}>✓</Text>}
+                </View>
+                <Text className={styles.agreeText}>我已阅读并同意</Text>
+              </View>
+              <View className={styles.agreeLinks}>
+                <Text
+                  className={styles.agreeLink}
+                  onClick={() => Taro.navigateTo({ url: '/pages/terms/index' }).catch(() => undefined)}
+                >
+                  《用户服务协议》
+                </Text>
+                <Text className={styles.agreeText}>与</Text>
+                <Text
+                  className={styles.agreeLink}
+                  onClick={() => Taro.navigateTo({ url: '/pages/privacy/index' }).catch(() => undefined)}
+                >
+                  《隐私政策》
+                </Text>
+              </View>
+            </View>
+
             <View className={styles.sheetSubmit} onClick={submit}>
               <Text className={styles.sheetSubmitText}>{submitting ? '提交中…' : '确认提交预约'}</Text>
             </View>
-            <Text className={styles.sheetTip}>提交即表示同意剧团演出预约须知</Text>
+            <Text className={styles.sheetTip}>授权手机号与姓名仅用于本次预约与取票核验，可随时在「我的 - 隐私与授权」撤回</Text>
           </View>
         </View>
       )}

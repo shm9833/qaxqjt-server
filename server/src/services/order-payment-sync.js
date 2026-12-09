@@ -20,9 +20,16 @@
 const { nanoid } = require('nanoid');
 const prisma = require('../utils/prisma');
 const { idByCtx, nowMs } = require('../config');
+const { postJournalLines } = require('./finance-accounting');
+const voucherNoSvc = require('./finance-voucher-no');
+const categorySvc = require('./finance-category');
 
 const EPS = 0.001;
 const round2 = n => Math.round((Number(n) + Number.EPSILON) * 100) / 100;
+
+/** 订单域固定业务域与默认收款账户 */
+const BIZ_DOMAIN = categorySvc.BIZ_DOMAINS.BOOKING; // booking_service
+const DEFAULT_PAY_ACCOUNT = '平台收款账户';
 
 const _stamp = () => {
   // v20261003 P3-10：固定按东八区，不依赖服务器时区
@@ -75,30 +82,31 @@ const syncOrderPayments = async (order, opts = {}) => {
     nanoid(6)
       .toUpperCase()
       .replace(/[^0-9A-Z]/g, '0');
-  const voucherNo =
-    'LSR' +
-    stamp +
-    nanoid(4)
-      .toUpperCase()
-      .replace(/[^0-9A-Z]/g, '0');
   const customerName = order.customerName || '';
   const summary = '订单收款（' + order.orderNo + '）' + (customerName ? ' - ' + customerName : '');
+  // I-09：收款渠道不再硬编码 transfer —— 取订单上的 payChannel（缺省 transfer）
+  const payChannel = String(order.payChannel || 'transfer').trim() || 'transfer';
+  const cat = categorySvc.resolve('booking_income', null);
 
   // 流水与凭证同事务原子提交，杜绝半成品（有流水无凭证 / 有凭证无流水）
   const { payment, ledger } = await prisma.$transaction(async tx => {
+    // I-11：凭证号按业务域分段 + 日内连续序号（LSR20261209-0001）
+    const voucherNo = await voucherNoSvc.generate(tx, 'BOOKING_RECEIPT');
     const payment = await tx.finPaymentV1.create({
       data: {
         id: idByCtx('pay', 12, nanoid),
         orderId: order.id,
         payNo,
         payDate: now,
-        payChannel: 'transfer', // 订单 PATCH 无单笔渠道信息，默认转账，可在财务侧订正
+        payChannel, // 收款渠道（来自订单，可在后台订正）
+        payAccount: order.payAccount || DEFAULT_PAY_ACCOUNT,
         payType: 'in',
         amount: diff,
         currency: 'CNY',
         payerName: customerName || null,
         voucherNo,
         status: 'confirmed',
+        bizDomain: BIZ_DOMAIN, // I-05：资金流水带业务域，可按业务线拆分
         remark: '订单收款自动联动（' + order.orderNo + '）',
         createdBy: actor,
         ts: BigInt(nowMs())
@@ -110,7 +118,9 @@ const syncOrderPayments = async (order, opts = {}) => {
         voucherNo,
         voucherDate: now,
         voucherType: 'receipt',
-        voucherCategory: '演出收入',
+        voucherCategory: cat.name,
+        categoryCode: cat.code,
+        bizDomain: BIZ_DOMAIN,
         summary,
         orderId: order.id,
         relatedBatchId: null,
@@ -130,6 +140,13 @@ const syncOrderPayments = async (order, opts = {}) => {
         ts: BigInt(nowMs())
       }
     });
+    // P0-2：同一事务内旁路生成复式分录（借 银行 / 贷 主营业务收入-演出服务）。
+    // 失败隔离：分录异常不得回滚收款凭证主流程。
+    try {
+      await postJournalLines(ledger, { bizType: BIZ_DOMAIN, actor }, tx);
+    } catch (e) {
+      console.error('[order-payment-sync] journal post failed:', e && e.message);
+    }
     return { payment, ledger };
   });
 

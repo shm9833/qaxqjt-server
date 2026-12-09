@@ -36,6 +36,7 @@ const {
 const runtimeConfig = require('./services/runtime-config');
 const realtime = require('./services/realtime');
 const realtimeGateway = require('./realtime/gateway');
+const financeWorker = require('./services/finance-worker');
 
 const PORT = Number(process.env.APP_PORT || env.APP_PORT || 3001);
 const HOST = process.env.APP_HOST || '0.0.0.0';
@@ -51,6 +52,7 @@ const shutdown = async signal => {
   stopApprovalTimeoutWorker();
   stopWxUserSyncWorker();
   stopRetentionWorker();
+  financeWorker.stop();
   await stopInboundWorker({ timeoutMs: 5000 });
   realtimeGateway.stop();
   const prisma = require('./utils/prisma');
@@ -101,6 +103,8 @@ const server = app.listen(PORT, HOST, async () => {
   }
   // 预约回访：30 分钟时限扫描（临期提醒 + 超时升级，每 60 秒）
   startCallbackWorker();
+  // 财务：账实差异巡检 + 分账结算逾期扫描 + 月度报表生成与推送（默认每 30 分钟一轮）
+  financeWorker.start();
   // 审批节点超时：按节点 timeout 执行提醒/自动通过/自动驳回/升级（每 60 秒）
   startApprovalTimeoutWorker();
   // 小程序用户双端同步：恢复中断任务 + 每秒消费任务队列（失败退避重试）

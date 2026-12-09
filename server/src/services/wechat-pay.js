@@ -348,6 +348,58 @@ async function code2Session(code) {
   };
 }
 
+/**
+ * 申请原路退款（I-09）
+ * 微信支付 v3：POST /v3/refund/domestic/refunds
+ * 金额单位为「分」。out_refund_no 为商户退款单号，**幂等键**：重复提交同一 out_refund_no 不会重复出款。
+ *
+ * @param {{transactionId:string, outRefundNo:string, totalFen:number, refundFen:number, reason?:string}} input
+ * @returns {Promise<{ok:boolean, refundId:string, status:string, outRefundNo:string, raw:object}>}
+ */
+async function refundPayment(input) {
+  const transactionId = String((input && input.transactionId) || '').trim();
+  const outRefundNo = String((input && input.outRefundNo) || '').trim();
+  const totalFen = Math.round(Number((input && input.totalFen) || 0));
+  const refundFen = Math.round(Number((input && input.refundFen) || 0));
+  if (!transactionId) throw new Error('WXPAY_REFUND_TRANSACTION_ID_MISSING');
+  if (!outRefundNo) throw new Error('WXPAY_REFUND_OUT_NO_MISSING');
+  if (!(refundFen > 0)) throw new Error('WXPAY_REFUND_AMOUNT_INVALID');
+  if (totalFen > 0 && refundFen > totalFen) throw new Error('WXPAY_REFUND_AMOUNT_EXCEEDS_TOTAL');
+
+  const body = {
+    transaction_id: transactionId,
+    out_refund_no: outRefundNo,
+    reason: String((input && input.reason) || '用户申请退款').slice(0, 80),
+    amount: { total: totalFen, refund: refundFen, currency: 'CNY' }
+  };
+  const notifyUrl = String(runtimeConfig.getStr('WXPAY_REFUND_NOTIFY_URL') || '').trim();
+  if (notifyUrl) body.notify_url = notifyUrl;
+
+  const data = await request('POST', '/v3/refund/domestic/refunds', body);
+  const status = String((data && data.status) || '');
+  return {
+    ok: true,
+    refundId: String((data && data.refund_id) || ''),
+    status, // SUCCESS / CLOSED / PROCESSING / ABNORMAL
+    outRefundNo: String((data && data.out_refund_no) || outRefundNo),
+    raw: data
+  };
+}
+
+/** 查询退款状态 */
+async function queryRefund(outRefundNo) {
+  const no = String(outRefundNo || '').trim();
+  if (!no) throw new Error('WXPAY_REFUND_OUT_NO_MISSING');
+  const data = await request('GET', `/v3/refund/domestic/refunds/${encodeURIComponent(no)}`, undefined);
+  return {
+    refundId: String((data && data.refund_id) || ''),
+    status: String((data && data.status) || ''),
+    outRefundNo: String((data && data.out_refund_no) || no),
+    amount: (data && data.amount) || null,
+    raw: data
+  };
+}
+
 module.exports = {
   isPayEnabled,
   createNativeOrder,
@@ -357,5 +409,7 @@ module.exports = {
   queryOrder,
   closeOrder,
   verifyNotify,
-  parseNotify
+  parseNotify,
+  refundPayment,
+  queryRefund
 };

@@ -64,7 +64,10 @@ scroll-view {
 }
 
 .qax-page-enter {
-  animation: qax-fade-up $duration-slow $ease-standard both;
+  // 不能用带 transform 的 qax-fade-up：transform 会创建 containing block，
+  // 使页面内 position:fixed 的弹窗（PrivacyConsent 等）相对整页定位而被推到屏幕外。
+  // 2026-12-09 真机实测：授权弹窗只有遮罩可见、sheet 跑出视口。
+  animation: qax-fade-in $duration-slow $ease-standard both;
 }
 
 .qax-fade-in {

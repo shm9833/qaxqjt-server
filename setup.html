@@ -1,0 +1,284 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="format-detection" content="telephone=no,email=no,address=no">
+  <meta name="description" content="云端预约系统上线自助配置向导：业务域名、版本审核、排期数据、飞书通知四步配置，含操作要求、校验规则与完成状态。">
+  <title>上线自助配置向导 - 秦安县秦剧团文化演出有限公司</title>
+  <link rel="icon" type="image/svg+xml" href="favicon.svg">
+  <style>
+    :root{
+      --p:#8b0000;--pd:#6b0000;--gold:#c9a962;--goldl:#e8c989;--ink:#2b2118;--sub:#7a6a55;
+      --line:#e8ddc8;--bg:#fdf9f1;--card:#fff;--ok:#1a7f4b;--okbg:#e9f7ef;--warn:#b8860b;
+      --warnbg:#fff7e0;--todo:#8a7a62;--todobg:#f4efe6;--err:#c0392b;--errbg:#fdecea;
+      --shadow:0 4px 22px rgba(99,60,20,.09)
+    }
+    *{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
+    body{font-family:"Microsoft YaHei","PingFang SC",sans-serif;background:var(--bg);color:var(--ink);-webkit-font-smoothing:antialiased;line-height:1.6}
+    .wrap{max-width:1000px;margin:0 auto;padding:24px 18px 70px}
+
+    .topbar{display:flex;justify-content:space-between;align-items:center;margin-bottom:20px;flex-wrap:wrap;gap:12px}
+    .brand{display:flex;align-items:center;gap:10px;font-size:.92rem;color:#5a3a1a;font-weight:600}
+    .brand .m{width:34px;height:34px;border-radius:9px;background:linear-gradient(135deg,#8b0000,#5a0010);color:var(--goldl);
+      display:flex;align-items:center;justify-content:center;font-size:1.1rem}
+    .toplinks a{font-size:.82rem;color:#6b5a40;text-decoration:none;margin-left:16px;border-bottom:1px dashed #c9bda8;padding-bottom:2px}
+    .toplinks a:hover{color:var(--p)}
+
+    .hero{position:relative;overflow:hidden;background:linear-gradient(135deg,#8b0000,#5a0010 60%,#3d000c);
+      border-radius:18px;padding:32px;color:#fff;box-shadow:var(--shadow);margin-bottom:20px}
+    .hero::after{content:"";position:absolute;right:-50px;top:-60px;width:240px;height:240px;border-radius:50%;
+      background:radial-gradient(circle,rgba(232,201,137,.3),transparent 68%)}
+    .hero h1{font-size:1.65rem;letter-spacing:1px;position:relative;z-index:1}
+    .hero h1 em{font-style:normal;color:var(--goldl)}
+    .hero p{margin-top:10px;font-size:.92rem;color:rgba(255,248,235,.88);max-width:720px;position:relative;z-index:1}
+    .hero .meta{margin-top:18px;display:flex;flex-wrap:wrap;gap:9px;position:relative;z-index:1}
+    .hero .meta span{background:rgba(255,255,255,.12);border:1px solid rgba(232,201,137,.35);padding:6px 12px;border-radius:20px;font-size:.78rem}
+
+    .notice{background:var(--warnbg);border:1px solid #f0dca0;color:#8a6510;border-radius:12px;
+      padding:14px 18px;font-size:.85rem;margin-bottom:20px;line-height:1.75}
+    .notice b{font-weight:700}
+
+    .prog{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:18px 22px;box-shadow:var(--shadow);margin-bottom:20px}
+    .prog .top{display:flex;justify-content:space-between;align-items:center;margin-bottom:11px;flex-wrap:wrap;gap:8px}
+    .prog .top b{font-size:1rem}
+    .prog .num{color:var(--p);font-size:1.15rem;font-weight:700}
+    .bar{height:10px;background:#efe6d4;border-radius:10px;overflow:hidden}
+    .bar i{display:block;height:100%;width:0;background:linear-gradient(90deg,var(--gold),var(--p));border-radius:10px;transition:width .5s}
+    .prog .hint{font-size:.78rem;color:var(--sub);margin-top:9px}
+
+    .nav{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-bottom:20px}
+    .nav button{appearance:none;border:1.5px solid var(--line);background:var(--card);border-radius:12px;padding:14px 10px;
+      cursor:pointer;text-align:left;transition:.2s;color:var(--ink)}
+    .nav button:hover{border-color:var(--gold);transform:translateY(-2px)}
+    .nav button.active{border-color:var(--p);box-shadow:0 0 0 3px rgba(139,0,0,.1)}
+    .nav button .idx{display:inline-flex;align-items:center;justify-content:center;width:26px;height:26px;border-radius:50%;
+      background:var(--todobg);color:var(--todo);font-size:.82rem;font-weight:700;margin-right:8px}
+    .nav button.active .idx{background:var(--p);color:#fff}
+    .nav button.done .idx{background:var(--ok);color:#fff}
+    .nav button .t{font-size:.86rem;font-weight:600;vertical-align:middle}
+    .nav button .st{display:block;font-size:.72rem;margin-top:8px;color:var(--sub)}
+
+    .panel{display:none;background:var(--card);border:1px solid var(--line);border-radius:16px;box-shadow:var(--shadow);overflow:hidden}
+    .panel.active{display:block;animation:fade .35s}
+    @keyframes fade{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:translateY(0)}}
+    .ph{padding:22px 26px;border-bottom:1px solid var(--line);background:linear-gradient(90deg,#fffdf8,#fff)}
+    .ph h2{font-size:1.2rem;display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+    .badge{font-size:.68rem;padding:4px 10px;border-radius:12px;font-weight:600}
+    .badge.todo{background:var(--todobg);color:var(--todo)}
+    .badge.warn{background:var(--warnbg);color:var(--warn)}
+    .badge.ok{background:var(--okbg);color:var(--ok)}
+    .ph p{font-size:.86rem;color:var(--sub);margin-top:8px}
+    .pb{padding:24px 26px}
+
+    .callout{border-radius:12px;padding:15px 18px;margin-bottom:18px;font-size:.86rem;line-height:1.75;border:1px solid}
+    .callout.info{background:#eef5fb;border-color:#cfe2f3;color:#2c5d84}
+    .callout.warn{background:var(--warnbg);border-color:#f0dca0;color:#8a6510}
+    .callout.ok{background:var(--okbg);border-color:#bfe6cf;color:#17663e}
+
+    .stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px;margin-bottom:18px}
+    .stat{border:1px solid var(--line);border-radius:11px;padding:14px 16px;background:#fdfbf6}
+    .stat .k{font-size:.75rem;color:var(--sub)}
+    .stat .v{font-size:.96rem;font-weight:700;margin-top:6px;display:flex;align-items:center;gap:7px}
+    .dot{width:9px;height:9px;border-radius:50%;display:inline-block;flex:none}
+    .dot.ok{background:var(--ok)}.dot.todo{background:#c9bda8}.dot.warn{background:var(--warn)}
+
+    .checks{list-style:none;display:flex;flex-direction:column;gap:10px;margin:6px 0 18px}
+    .checks li{display:flex;gap:12px;align-items:flex-start;background:#fdfbf6;border:1px solid var(--line);
+      border-radius:10px;padding:13px 15px;cursor:pointer;transition:.15s}
+    .checks li:hover{border-color:var(--gold)}
+    .checks li.checked{background:var(--okbg);border-color:#bfe6cf}
+    .checks li input{margin-top:3px;width:17px;height:17px;accent-color:var(--ok);flex:none;cursor:pointer}
+    .checks li .ct{flex:1}
+    .checks li .t{font-size:.9rem;font-weight:600;line-height:1.5}
+    .checks li .d{font-size:.78rem;color:var(--sub);margin-top:4px;line-height:1.65}
+    .checks li .rule{display:inline-block;margin-top:7px;font-size:.72rem;color:#8a6510;background:var(--warnbg);
+      border:1px solid #f0dca0;padding:3px 9px;border-radius:8px}
+
+    .codebox{display:flex;align-items:center;gap:10px;background:#2b2118;color:#f5e9d0;border-radius:10px;
+      padding:12px 14px;margin:10px 0 16px;flex-wrap:wrap}
+    .codebox code{font-family:Consolas,Monaco,monospace;font-size:.84rem;flex:1;word-break:break-all}
+    .codebox button{appearance:none;border:1px solid rgba(232,201,137,.5);background:rgba(232,201,137,.12);
+      color:var(--goldl);border-radius:7px;padding:6px 12px;cursor:pointer;font-size:.78rem;white-space:nowrap}
+
+    .field{margin-bottom:14px}
+    .field label{display:block;font-size:.85rem;font-weight:600;margin-bottom:7px}
+    .field .inp{width:100%;padding:12px 14px;border:1.5px solid var(--line);border-radius:10px;font-size:.88rem;font-family:inherit;background:#fffdf8}
+    .field .inp:focus{outline:none;border-color:var(--p)}
+    .field .tip{font-size:.75rem;color:var(--sub);margin-top:6px}
+
+    .btn{appearance:none;border:none;border-radius:10px;padding:11px 20px;font-size:.86rem;font-weight:600;cursor:pointer;font-family:inherit;transition:.15s}
+    .btn.primary{background:var(--p);color:#fff}
+    .btn.primary:hover{background:var(--pd)}
+    .btn.ghost{background:#fff;color:var(--p);border:1.5px solid var(--p)}
+    .btn.gray{background:#f4efe6;color:#5a4a35}
+
+    .footnav{display:flex;justify-content:space-between;align-items:center;margin-top:26px;padding-top:20px;border-top:1px solid var(--line);gap:10px;flex-wrap:wrap}
+    .footnav .note{font-size:.8rem;color:var(--sub)}
+    .footnav .note.done{color:var(--ok);font-weight:700}
+
+    .foot{text-align:center;margin-top:34px;padding-top:20px;border-top:1px solid var(--line);font-size:.76rem;color:var(--sub)}
+    .foot a{color:#6b5a40;text-decoration:none;margin:0 8px}
+
+    #toast{position:fixed;right:20px;bottom:20px;z-index:9999;display:flex;flex-direction:column;gap:9px}
+    .tst{background:#2b2118;color:#fff;padding:12px 16px;border-radius:10px;font-size:.85rem;box-shadow:0 8px 28px rgba(0,0,0,.25);animation:tin .3s;max-width:320px}
+    .tst.ok{background:#17663e}.tst.err{background:#a53022}
+    @keyframes tin{from{opacity:0;transform:translateX(28px)}to{opacity:1;transform:translateX(0)}}
+
+    @media(max-width:720px){.nav{grid-template-columns:repeat(2,1fr)}.hero h1{font-size:1.3rem}.ph,.pb{padding:18px}}
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="topbar">
+      <div class="brand"><span class="m">🚀</span> 云端预约系统 · 上线自助配置</div>
+      <div class="toplinks">
+        <a href="index.html">返回首页</a>
+        <a href="admin/login.html">管理员登录（写入真实配置）</a>
+      </div>
+    </div>
+
+    <div class="hero">
+      <h1>上线<em>自助配置向导</em></h1>
+      <p>购买软件后，按 4 个步骤即可完成上线配置。每一步都清楚标注了<strong>操作要求</strong>、<strong>校验规则</strong>和<strong>完成状态</strong>，勾选进度自动保存在本机浏览器，降低配置门槛、避免填错。</p>
+      <div class="meta">
+        <span>👤 适用：购买本软件的用户</span>
+        <span>⏱️ 预计用时：15–25 分钟</span>
+        <span>💾 本页为引导演示，进度存本机</span>
+      </div>
+    </div>
+
+    <div class="notice">
+      <b>📌 关于本页：</b>这是<strong>公开引导版</strong>，帮助你了解完整流程并逐步勾选。勾选进度仅保存在你的浏览器本地，不会写入服务器。要真正保存配置（如飞书 Webhook），请在右上角「管理员登录」后使用后台版向导，配置会实时写入服务器。
+    </div>
+
+    <div class="prog">
+      <div class="top"><b>整体完成进度</b><span class="num" id="num">0 / 4</span></div>
+      <div class="bar"><i id="bar"></i></div>
+      <div class="hint" id="hint">从第 1 步开始，逐项完成勾选即可推进。</div>
+    </div>
+
+    <div class="nav" id="nav">
+      <button data-step="1" class="active"><span class="idx">1</span><span class="t">业务域名</span><span class="st" id="st1">待配置</span></button>
+      <button data-step="2"><span class="idx">2</span><span class="t">版本审核</span><span class="st" id="st2">待提交</span></button>
+      <button data-step="3"><span class="idx">3</span><span class="t">排期数据</span><span class="st" id="st3">待核对</span></button>
+      <button data-step="4"><span class="idx">4</span><span class="t">飞书通知</span><span class="st" id="st4">待对接</span></button>
+    </div>
+
+    <!-- 步骤1 -->
+    <section class="panel active" data-panel="1">
+      <div class="ph"><h2>① 配置小程序业务域名 <span class="badge todo" id="b1">待配置</span></h2>
+        <p>业务域名是<strong>当前唯一阻断项</strong>。配置一次后，5 份协议页、booking 预约模块、lottery 抽奖模块将<strong>一次性全部打通</strong>。</p></div>
+      <div class="pb">
+        <div class="callout warn"><b>⚠️ 前置条件：</b>域名须已完成 ICP 备案并使用 HTTPS。请先在微信公众平台下载平台专属校验文件（每个 AppID 不同），放到网站根目录后再点保存。</div>
+        <div class="stats">
+          <div class="stat"><div class="k">目标业务域名</div><div class="v"><span class="dot ok"></span><span id="domainShow">www.qaxqjt.cn</span></div></div>
+          <div class="stat"><div class="k">一次打通范围</div><div class="v"><span class="dot ok"></span>5 协议 + booking + lottery</div></div>
+          <div class="stat"><div class="k">校验文件</div><div class="v"><span class="dot warn"></span>需平台下发后放置</div></div>
+        </div>
+        <ul class="checks" data-checks="1">
+          <li><input type="checkbox" id="c11"><div class="ct"><div class="t">登录微信公众平台，进入业务域名设置</div><div class="d">mp.weixin.qq.com → 开发管理 → 开发设置 → 业务域名 → 修改</div><span class="rule">校验规则：需管理员微信扫码确认</span></div></li>
+          <li><input type="checkbox" id="c12"><div class="ct"><div class="t">下载平台下发的校验文件</div><div class="d">得到形如 MP_verify_xxxx.txt 的文件，文件名与 AppID 绑定，不可用占位文件</div><span class="rule">校验规则：文件名/内容与平台下发一致</span></div></li>
+          <li><input type="checkbox" id="c13"><div class="ct"><div class="t">将校验文件放到网站根目录</div><div class="d">上传到与 index.html 同级，确保校验 URL 可在浏览器直接打开并返回校验码</div><span class="rule">校验规则：URL 可访问 + 内容一致</span></div></li>
+          <li><input type="checkbox" id="c14"><div class="ct"><div class="t">在平台保存并验证通过</div><div class="d">平台提示「配置成功」，域名列表出现该域名</div><span class="rule">校验规则：平台显示配置成功</span></div></li>
+          <li><input type="checkbox" id="c15"><div class="ct"><div class="t">真机验证协议页可打开</div><div class="d">微信内打开小程序，确认协议页/预约/抽奖页不再报「not in domain list」</div><span class="rule">校验规则：所有 web-view 正常加载</span></div></li>
+        </ul>
+        <div class="codebox"><code id="verifyUrl">https://www.qaxqjt.cn/MP_verify_xxxx.txt</code><button data-copy="verifyUrl">复制校验 URL</button></div>
+        <div class="field"><label>我的业务域名</label><input class="inp" id="fDomain" type="text" value="www.qaxqjt.cn" placeholder="www.qaxqjt.cn"><div class="tip">仅作本机记录，真实生效以微信公众平台为准。</div></div>
+        <div class="footnav"><span class="note">完成 5 项勾选后自动标记完成</span><button class="btn primary" data-goto="2">下一步：版本审核 →</button></div>
+      </div>
+    </section>
+
+    <!-- 步骤2 -->
+    <section class="panel" data-panel="2">
+      <div class="ph"><h2>② 提交版本 v1.1.14 至审核 <span class="badge todo" id="b2">待提交</span></h2>
+        <p>本版本已修复协议页加载失败问题。提交前逐项核对版本信息与功能校验。</p></div>
+      <div class="pb">
+        <div class="callout info"><b>ℹ️ 版本信息：</b>版本号 <strong>v1.1.14</strong> · 已通过 miniprogram-ci 上传 · 审核由微信官方执行，本页引导提交动作与功能自检。</div>
+        <div class="stats">
+          <div class="stat"><div class="k">版本号</div><div class="v"><span class="dot ok"></span>v1.1.14</div></div>
+          <div class="stat"><div class="k">资源文件</div><div class="v"><span class="dot ok"></span>已上传</div></div>
+          <div class="stat"><div class="k">审核状态</div><div class="v"><span class="dot warn"></span>待提交</div></div>
+        </div>
+        <ul class="checks" data-checks="2">
+          <li><input type="checkbox" id="c21"><div class="ct"><div class="t">核对版本号为 v1.1.14</div><div class="d">公众平台 → 版本管理 → 开发版本，确认版本号一致</div><span class="rule">校验规则：版本号 = v1.1.14</span></div></li>
+          <li><input type="checkbox" id="c22"><div class="ct"><div class="t">核对资源文件完整</div><div class="d">确认 5 份协议页、booking、lottery、terms/privacy 原生页均已打包</div><span class="rule">校验规则：构建包内文件齐全</span></div></li>
+          <li><input type="checkbox" id="c23"><div class="ct"><div class="t">功能校验：协议页可打开</div><div class="d">开发版真机确认协议原生页正常打开</div><span class="rule">校验规则：原生页 200 且内容正确</span></div></li>
+          <li><input type="checkbox" id="c24"><div class="ct"><div class="t">提交审核</div><div class="d">开发版本 → 提交审核 → 填写功能页面与标签 → 管理员扫码确认</div><span class="rule">校验规则：平台显示「审核中」</span></div></li>
+          <li><input type="checkbox" id="c25"><div class="ct"><div class="t">记录审核单号</div><div class="d">提交后记录审核单号，便于追踪进度</div><span class="rule">校验规则：已填写审核单号</span></div></li>
+        </ul>
+        <div class="field"><label>审核单号 <span style="color:var(--err)">*</span></label><input class="inp" id="fAudit" type="text" placeholder="提交审核后由平台生成"><div class="tip" id="auditTip">填写后可作为本步骤完成的校验依据。</div></div>
+        <div class="footnav"><button class="btn gray" data-goto="1">← 上一步</button><button class="btn primary" data-goto="3">下一步：排期数据 →</button></div>
+      </div>
+    </section>
+
+    <!-- 步骤3 -->
+    <section class="panel" data-panel="3">
+      <div class="ph"><h2>③ 核对排期配置 playId <span class="badge todo" id="b3">待核对</span></h2>
+        <p>核对排期数据与剧目库的一致性，标记 playId 缺失或异常的记录。</p></div>
+      <div class="pb">
+        <div class="callout warn"><b>📋 判断规则：</b>批量演出订单（如"庙会演出"多场次）本身不对应单一剧目，playId 为空属正常；<strong>单剧目排期缺失 playId 才需要修正</strong>，不应机械填充。</div>
+        <ul class="checks" data-checks="3">
+          <li><input type="checkbox" id="c31"><div class="ct"><div class="t">逐条查看排期数据</div><div class="d">在后台排期管理页查看每条排期的 playId 与业务预期是否一致</div><span class="rule">校验规则：已核对全部排期</span></div></li>
+          <li><input type="checkbox" id="c32"><div class="ct"><div class="t">处理需修正的记录</div><div class="d">单剧目排期若缺失 playId，补选对应剧目；批量演出可忽略</div><span class="rule">校验规则：单剧目排期均有 playId</span></div></li>
+        </ul>
+        <div class="callout info">当前生产库仅 2 条排期：1 条已关联剧目（铡美案），1 条为"庙会演出"批量订单（9 场，playId 为空属正常业务形态）。<strong>无需机械补全</strong>。</div>
+        <div class="footnav"><button class="btn gray" data-goto="2">← 上一步</button><button class="btn primary" data-goto="4">下一步：飞书通知 →</button></div>
+      </div>
+    </section>
+
+    <!-- 步骤4 -->
+    <section class="panel" data-panel="4">
+      <div class="ph"><h2>④ 对接飞书告警通知 <span class="badge todo" id="b4">待对接</span></h2>
+        <p>配置飞书自定义机器人 Webhook，接收财务告警与月报推送。</p></div>
+      <div class="pb">
+        <div class="callout info"><b>ℹ️ 为什么用飞书：</b>自定义机器人免费、免企业认证、URL 即凭证免加签，限流 100 次/分。月报已默认避开整点（<code>01:17</code>），避免超限丢弃。</div>
+        <ul class="checks" data-checks="4">
+          <li><input type="checkbox" id="c41"><div class="ct"><div class="t">在飞书建群并添加自定义机器人</div><div class="d">飞书 → 新建群聊 → 设置 → 群机器人 → 添加自定义机器人 → 复制 Webhook 地址</div><span class="rule">校验规则：地址形如 open.feishu.cn/open-apis/bot/v2/hook/…</span></div></li>
+          <li><input type="checkbox" id="c42"><div class="ct"><div class="t">在后台版填写 Webhook 并保存</div><div class="d">登录管理员后台 → 上线向导第 4 步 → 粘贴地址 → 保存（加密存储，脱敏显示）</div><span class="rule">校验规则：地址格式校验通过 + 保存成功</span></div></li>
+          <li><input type="checkbox" id="c43"><div class="ct"><div class="t">测试推送连通性</div><div class="d">点「测试飞书推送」，在飞书群确认收到测试消息</div><span class="rule">校验规则：接口返回 ok=true 且群内收到消息</span></div></li>
+        </ul>
+        <div class="callout ok"><b>✅ 要真正保存配置：</b>请到右上角「管理员登录」，后台版向导会实时读写服务器配置并提供测试推送按钮。本公开页仅作流程引导。</div>
+        <div class="footnav"><button class="btn gray" data-goto="3">← 上一步</button><span class="note" id="doneNote">全部完成后即可正式上线</span></div>
+      </div>
+    </section>
+
+    <div class="foot">
+      <a href="index.html">首页</a>·<a href="privacy.html">隐私政策</a>·<a href="terms.html">用户服务协议</a>·<a href="admin/login.html">管理员入口</a>
+      <div style="margin-top:8px">上线自助配置向导 · 进度仅存本机浏览器 · 配置写入请在后台完成</div>
+    </div>
+  </div>
+
+  <div id="toast"></div>
+  <script>
+  (function(){
+    'use strict';
+    var KEY='qaxqjt_setup_public_v1';
+    var $=function(s){return document.querySelector(s);},$$=function(s){return Array.prototype.slice.call(document.querySelectorAll(s));};
+    var st=(function(){try{return JSON.parse(localStorage.getItem(KEY)||'{}')}catch(e){return{}}})();
+    st.checks=st.checks||{};st.fields=st.fields||{};
+    function save(){try{localStorage.setItem(KEY,JSON.stringify(st))}catch(e){}}
+    function toast(m,t){var b=$('#toast'),e=document.createElement('div');e.className='tst'+(t?' '+t:'');e.textContent=m;b.appendChild(e);setTimeout(function(){e.style.transition='opacity .3s';e.style.opacity='0';setTimeout(function(){try{b.removeChild(e)}catch(_){}},'320')},3000)}
+    function sync(cb){var li=cb.closest('li');if(li)li.classList.toggle('checked',cb.checked)}
+    function gate(s){if(s===2)return!!($('#fAudit')&&$('#fAudit').value.trim());if(s===4)return!!st.checks.c43;return true}
+    function checksDone(s){var ul=$('.checks[data-checks="'+s+'"]');if(!ul)return false;var b=$$('input',ul);return b.length>0&&b.every(function(c){return c.checked})}
+    function done(s){return checksDone(s)&&gate(s)}
+    function render(){var n=0;for(var s=1;s<=4;s++){var d=done(s);if(d)n++;var b=$('#b'+s);if(b){b.textContent=d?'已完成':(checksDone(s)?'待校验':'进行中');b.className='badge '+(d?'ok':(checksDone(s)?'warn':'todo'))}var nav=$('#nav button[data-step="'+s+'"]');if(nav){nav.classList.toggle('done',d);var x=$('#st'+s);if(x)x.textContent=d?'✓ 已完成':['待配置','待提交','待核对','待对接'][s-1]}}
+      $('#num').textContent=n+' / 4';$('#bar').style.width=(n/4*100)+'%';$('#hint').textContent=n===4?'🎉 全部步骤已完成，系统可以正式上线了！':'已完成 '+n+' 步，还剩 '+(4-n)+' 步。';
+      if(n===4){var dn=$('#doneNote');if(dn){dn.textContent='🎉 全部完成，可正式上线';dn.className='note done'}}}
+    function goto(s){$$('.panel').forEach(function(p){p.classList.toggle('active',p.getAttribute('data-panel')===String(s))});$$('#nav button').forEach(function(b){b.classList.toggle('active',b.getAttribute('data-step')===String(s))});render();window.scrollTo({top:0,behavior:'smooth'})}
+    // checks
+    $$('.checks').forEach(function(ul){var s=ul.getAttribute('data-checks');$$('input',ul).forEach(function(cb){cb.checked=!!st.checks[cb.id];sync(cb);cb.addEventListener('change',function(){st.checks[cb.id]=cb.checked;save();sync(cb);render()})})});
+    // fields
+    var fAudit=$('#fAudit');if(fAudit){fAudit.value=st.fields.audit||'';fAudit.addEventListener('input',function(){st.fields.audit=fAudit.value;save();render()})}
+    var fDomain=$('#fDomain');if(fDomain){fDomain.value=st.fields.domain||'www.qaxqjt.cn';fDomain.addEventListener('input',function(){st.fields.domain=fDomain.value;save();$('#domainShow').textContent=fDomain.value||'www.qaxqjt.cn';$('#verifyUrl').textContent='https://'+(fDomain.value||'www.qaxqjt.cn')+'/MP_verify_xxxx.txt'})}
+    // nav
+    $$('#nav button').forEach(function(b){b.addEventListener('click',function(){goto(b.getAttribute('data-step'))})});
+    $$('[data-goto]').forEach(function(b){b.addEventListener('click',function(){goto(b.getAttribute('data-goto'))})});
+    // copy
+    $$('[data-copy]').forEach(function(b){b.addEventListener('click',function(){var t=$('#'+b.getAttribute('data-copy'));if(!t)return;var x=t.textContent;if(navigator.clipboard)navigator.clipboard.writeText(x).then(function(){toast('已复制','ok')},function(){toast('复制失败，请手动选择','err')});else toast('请手动复制','err')})});
+    render();
+  })();
+  </script>
+</body>
+</html>

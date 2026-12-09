@@ -10,6 +10,9 @@ import { wxLogin } from '../../services/ticket'
  */
 const BOOKING_URL = 'https://www.qaxqjt.cn/booking.html'
 
+/** 站点根域名：web-view 只接受完整 URL，相对路径（如 '/lottery.html'）会直接加载失败 */
+const SITE_BASE = 'https://www.qaxqjt.cn'
+
 export default function Webview() {
   const router = useRouter()
   // 通用 web-view 入口（如预约登记页的协议原文）；缺省时保持原「H5 预约页」流程
@@ -19,10 +22,16 @@ export default function Webview() {
   } catch {
     docUrl = router.params.url || ''
   }
+  // 相对路径补全为绝对地址：抽奖气泡等入口传的是 '/lottery.html'
+  if (docUrl && docUrl.startsWith('/')) {
+    docUrl = `${SITE_BASE.replace(/\/$/, '')}${docUrl}`
+  }
   const [src, setSrc] = useState('')
   const [error, setError] = useState('')
   const [webViewError, setWebViewError] = useState(false)
   const [fullUrl, setFullUrl] = useState('')
+  /** 原始 errMsg：web-view 失败时微信给出的唯一可定位信息，必须原样保留并展示 */
+  const [errMsg, setErrMsg] = useState('')
 
   useEffect(() => {
     let alive = true
@@ -52,10 +61,20 @@ export default function Webview() {
     }
   }, [docUrl])
 
-  const handleWebViewError = () => {
+  /** web-view 加载失败
+   * 关键：保留微信给出的原始 errMsg（域名未配置 / 网络失败 / 页面不存在 各不相同），
+   * 统一文案会让用户与客服都无法判断原因；同时落日志便于事后定位。
+   */
+  const handleWebViewError = (event: any) => {
+    const raw: string = event?.detail?.errMsg || ''
     setWebViewError(true)
+    setErrMsg(raw)
     setError('页面加载失败')
+    console.error('[webview] 页面加载失败', JSON.stringify({ errMsg: raw, url: fullUrl }))
   }
+
+  /** 域名类错误（业务域名白名单未配置）单独给一句可执行提示 */
+  const domainError = /domain|合法域名|业务域名|url not in/i.test(errMsg)
 
   const copyLink = () => {
     const urlToCopy = fullUrl || BOOKING_URL
@@ -73,6 +92,7 @@ export default function Webview() {
   const retry = () => {
     setError('')
     setWebViewError(false)
+    setErrMsg('')
     // 重新加载：重新设置 src 触发 web-view 刷新
     const currentSrc = src
     setSrc('')
@@ -85,11 +105,21 @@ export default function Webview() {
         <Text style={{ display: 'block', textAlign: 'center', color: '#1B4B7F', fontSize: '30rpx', marginBottom: '32rpx', lineHeight: '1.6' }}>
           {error}
         </Text>
-        <Text style={{ display: 'block', textAlign: 'center', color: '#8FA0B2', fontSize: '28rpx', marginBottom: '48rpx', lineHeight: '1.6' }}>
+        <Text style={{ display: 'block', textAlign: 'center', color: '#8FA0B2', fontSize: '28rpx', marginBottom: '24rpx', lineHeight: '1.6' }}>
           {webViewError
             ? '您可以复制链接到浏览器打开，或稍后重试'
             : '请检查网络后重试，或复制链接到浏览器打开'}
         </Text>
+        {domainError && (
+          <Text style={{ display: 'block', textAlign: 'center', color: '#B3541E', fontSize: '26rpx', marginBottom: '16rpx', lineHeight: '1.6' }}>
+            该文档域名未在小程序后台「业务域名」中配置，运营配置后即可正常打开；您也可复制链接到浏览器查看。
+          </Text>
+        )}
+        {!!errMsg && (
+          <Text style={{ display: 'block', textAlign: 'center', color: '#A8B4C0', fontSize: '22rpx', marginBottom: '48rpx', lineHeight: '1.6' }}>
+            错误码：{errMsg}
+          </Text>
+        )}
         <TaroButton
           style={{
             marginBottom: '24rpx',

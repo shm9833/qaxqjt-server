@@ -675,6 +675,11 @@ html.fin-debt-protect .admin-layout, body.fin-debt-protect .admin-layout { max-h
             <span class="menu-icon">💰</span>
             <span>财务收支台账</span>
           </a>
+          <a href="setup-guide.html" data-role-level="500" class="admin-menu-item">
+            <span class="menu-icon">🚀</span>
+            <span>上线自助配置</span>
+            <span class="menu-badge">NEW</span>
+          </a>
           <a href="software-customers.html" data-role-level="500" class="admin-menu-item">
             <span class="menu-icon">💻</span>
             <span>软件购买客户</span>
@@ -925,6 +930,24 @@ html.fin-debt-protect .admin-layout, body.fin-debt-protect .admin-layout { max-h
           <div class="tab-item" data-tab="统计">
             📊 月度年度统计
           </div>
+          <div class="tab-item" data-tab="科目账">
+            📒 科目与试算平衡
+          </div>
+          <div class="tab-item" data-tab="税费">
+            🧾 税费计提
+          </div>
+          <div class="tab-item" data-tab="告警">
+            🚨 账务告警
+          </div>
+          <div class="tab-item" data-tab="对账结算">
+            🏦 对账与结算
+          </div>
+          <div class="tab-item" data-tab="报表">
+            📑 财务报表
+          </div>
+          <div class="tab-item" data-tab="配置">
+            ⚙️ 财务配置
+          </div>
         </div>
 
         <div class="tab-content active" id="tab-流水">
@@ -1124,13 +1147,288 @@ html.fin-debt-protect .admin-layout, body.fin-debt-protect .admin-layout { max-h
           </div>
         </div>
 
+        <!-- ========== 新增：科目与试算平衡 ========== -->
+        <div class="tab-content" id="tab-科目账">
+          <div class="admin-card" style="margin-bottom:20px;">
+            <div class="admin-card-header">
+              <h3>⚖️ 试算平衡</h3>
+              <div style="display:flex;gap:10px;align-items:center;">
+                <input type="month" id="foTbMonth" class="form-control" style="width:auto;padding:6px 10px;">
+                <button class="btn" id="foTbRefresh">刷新</button>
+              </div>
+            </div>
+            <div class="admin-card-body">
+              <div id="foTbHead" style="display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-bottom:14px;"></div>
+              <div id="foTbNote" style="font-size:0.8rem;color:#b45309;margin-bottom:10px;display:none;"></div>
+              <div class="table-wrapper">
+                <table>
+                  <thead><tr><th>科目编码</th><th>科目名称</th><th style="text-align:right;">借方发生额</th><th style="text-align:right;">贷方发生额</th><th style="text-align:right;">余额</th></tr></thead>
+                  <tbody id="foTbTbody"><tr><td colspan="5" style="text-align:center;padding:24px;color:var(--text-light);">正在加载试算平衡…</td></tr></tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+          <div class="admin-card">
+            <div class="admin-card-header"><h3>📚 会计科目表</h3></div>
+            <div class="admin-card-body" style="padding:0;">
+              <div class="table-wrapper" style="border:none;box-shadow:none;border-radius:0;">
+                <table>
+                  <thead><tr><th>编码</th><th>名称</th><th>类型</th><th>收入科目</th><th>费用科目</th><th>业务域</th><th>状态</th></tr></thead>
+                  <tbody id="foAccTbody"><tr><td colspan="7" style="text-align:center;padding:24px;color:var(--text-light);">正在加载科目表…</td></tr></tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- ========== 新增：税费计提 ========== -->
+        <div class="tab-content" id="tab-税费">
+          <div class="admin-card" style="margin-bottom:20px;">
+            <div class="admin-card-header"><h3>🧾 税率配置</h3><button class="btn" id="foTaxSave">保存配置</button></div>
+            <div class="admin-card-body">
+              <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:14px;">
+                <div><label style="font-size:0.82rem;color:#555;">销项税率 VAT_OUTPUT_RATE（%）</label><input type="number" step="0.01" min="0" max="100" id="foTaxVat" class="form-control"></div>
+                <div><label style="font-size:0.82rem;color:#555;">附加税率 SURCHARGE_RATE（%）</label><input type="number" step="0.01" min="0" max="100" id="foTaxSur" class="form-control"></div>
+                <div><label style="font-size:0.82rem;color:#555;">免税分类（逗号分隔）</label><input type="text" id="foTaxExempt" class="form-control"></div>
+              </div>
+              <small style="color:#b45309;display:block;margin-top:10px;">⚠️ 税率默认为 0（计提关闭）。须经财务书面确认后再配置；配置后对收入凭证计提销项税与附加税。</small>
+            </div>
+          </div>
+          <div class="admin-card">
+            <div class="admin-card-header"><h3>🧮 计提操作</h3></div>
+            <div class="admin-card-body">
+              <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;">
+                <input type="text" id="foTaxVoucher" class="form-control" style="width:280px;" placeholder="输入收入凭证号，如 LSR20261209-0001">
+                <button class="btn" id="foTaxAccrue">计提税费</button>
+              </div>
+              <small style="color:#666;display:block;margin-top:8px;">同一张凭证只能计提一次（幂等保护，重复提交会被拒绝）。</small>
+            </div>
+          </div>
+          <div class="admin-card" style="margin-top:20px;">
+            <div class="admin-card-header"><h3>📋 计提流水</h3></div>
+            <div class="admin-card-body" style="padding:0;">
+              <div class="table-wrapper" style="border:none;box-shadow:none;border-radius:0;">
+                <table>
+                  <thead><tr><th>计提单号</th><th>期间</th><th>税种</th><th style="text-align:right;">计税基数</th><th style="text-align:right;">税率</th><th style="text-align:right;">税额</th><th>源凭证</th><th>计提凭证</th><th>状态</th></tr></thead>
+                  <tbody id="foTaxTbody"><tr><td colspan="9" style="text-align:center;padding:24px;color:var(--text-light);">正在加载计提流水…</td></tr></tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- ========== 新增：账务告警 ========== -->
+        <div class="tab-content" id="tab-告警">
+          <div class="admin-card" style="margin-bottom:20px;">
+            <div class="admin-card-header">
+              <h3>🚨 告警概览</h3>
+              <div style="display:flex;gap:10px;">
+                <button class="btn" id="foAuditRun">立即巡检</button>
+                <button class="btn btn-secondary" id="foAlertRefresh">刷新</button>
+              </div>
+            </div>
+            <div class="admin-card-body">
+              <div id="foAlertHead" style="display:grid;grid-template-columns:repeat(4,1fr);gap:10px;"></div>
+            </div>
+          </div>
+          <div class="admin-card">
+            <div class="admin-card-header">
+              <h3>📋 告警列表</h3>
+              <select id="foAlertFilter" class="form-control" style="width:auto;padding:6px 10px;">
+                <option value="">全部状态</option>
+                <option value="open" selected>待处理</option>
+                <option value="ack">已认领</option>
+                <option value="resolved">已处置</option>
+                <option value="ignored">已忽略</option>
+              </select>
+            </div>
+            <div class="admin-card-body" style="padding:0;">
+              <div class="table-wrapper" style="border:none;box-shadow:none;border-radius:0;">
+                <table>
+                  <thead><tr><th>级别</th><th>类型</th><th>问题</th><th style="text-align:right;">金额</th><th>次数</th><th>最近发现</th><th>状态</th><th>操作</th></tr></thead>
+                  <tbody id="foAlertTbody"><tr><td colspan="8" style="text-align:center;padding:24px;color:var(--text-light);">正在加载告警…</td></tr></tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- ========== 新增：对账与结算 ========== -->
+        <div class="tab-content" id="tab-对账结算">
+          <div class="admin-card" style="margin-bottom:20px;">
+            <div class="admin-card-header">
+              <h3>🏦 银行流水与对账</h3>
+              <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;">
+                <input type="month" id="foReconMonth" class="form-control" style="width:auto;padding:6px 10px;">
+                <input type="text" id="foReconAccount" class="form-control" style="width:200px;" placeholder="资金账户（默认平台收款账户）" value="平台收款账户">
+                <button class="btn" id="foReconImport">导入流水</button>
+                <button class="btn" id="foReconMatch">自动核销</button>
+                <button class="btn" id="foReconGen">生成对账单</button>
+              </div>
+            </div>
+            <div class="admin-card-body">
+              <textarea id="foReconInput" class="form-control" rows="4" placeholder="粘贴银行流水，每行一条：日期,方向(in/out),金额,对方户名,摘要&#10;2026-12-01,in,1000,张三,票款"></textarea>
+              <small style="color:#666;display:block;margin-top:8px;">导入按「日期+方向+金额+流水号」生成确定性单号，重复导入不会产生重复记录。</small>
+            </div>
+          </div>
+          <div class="admin-card" style="margin-bottom:20px;">
+            <div class="admin-card-header"><h3>📑 对账单</h3></div>
+            <div class="admin-card-body" style="padding:0;">
+              <div class="table-wrapper" style="border:none;box-shadow:none;border-radius:0;">
+                <table>
+                  <thead><tr><th>对账单号</th><th>月份</th><th>账户</th><th style="text-align:right;">账面余额</th><th style="text-align:right;">银行余额</th><th style="text-align:right;">差异</th><th>已核销</th><th>未核销</th><th>状态</th></tr></thead>
+                  <tbody id="foReconTbody"><tr><td colspan="9" style="text-align:center;padding:24px;color:var(--text-light);">正在加载对账单…</td></tr></tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+          <div class="admin-card">
+            <div class="admin-card-header">
+              <h3>💸 分账结算单</h3>
+              <div style="display:flex;gap:10px;align-items:center;">
+                <input type="month" id="foSettleMonth" class="form-control" style="width:auto;padding:6px 10px;">
+                <input type="text" id="foSettlePayee" class="form-control" style="width:180px;" placeholder="收款方（剧院/平台）">
+                <button class="btn" id="foSettleGen">生成结算单</button>
+              </div>
+            </div>
+            <div class="admin-card-body" style="padding:0;">
+              <div class="table-wrapper" style="border:none;box-shadow:none;border-radius:0;">
+                <table>
+                  <thead><tr><th>结算单号</th><th>期间</th><th style="text-align:right;">票款总额</th><th style="text-align:right;">手续费</th><th style="text-align:right;">剧院分成</th><th style="text-align:right;">平台留存</th><th>收款方</th><th>状态</th><th>操作</th></tr></thead>
+                  <tbody id="foSettleTbody"><tr><td colspan="9" style="text-align:center;padding:24px;color:var(--text-light);">正在加载结算单…</td></tr></tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- ========== 新增：财务报表 ========== -->
+        <div class="tab-content" id="tab-报表">
+          <div class="admin-card" style="margin-bottom:20px;">
+            <div class="admin-card-header">
+              <h3>📑 报表生成与推送</h3>
+              <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;">
+                <select id="foRepKey" class="form-control" style="width:auto;padding:6px 10px;">
+                  <option value="finance_summary">财务收支月度汇总</option>
+                  <option value="trial_balance">试算平衡表</option>
+                  <option value="receivables">应收台账</option>
+                  <option value="settlement">分账结算汇总</option>
+                  <option value="book_diff">账实差异巡检</option>
+                </select>
+                <input type="month" id="foRepMonth" class="form-control" style="width:auto;padding:6px 10px;">
+                <button class="btn" id="foRepGen">生成快照</button>
+                <button class="btn btn-secondary" id="foRepExportCsv">导出 CSV</button>
+                <button class="btn btn-secondary" id="foRepExportHtml">导出 HTML</button>
+                <button class="btn btn-secondary" id="foRepPush">推送订阅者</button>
+              </div>
+            </div>
+            <div class="admin-card-body">
+              <small style="color:#666;">报表快照落库保存（含校验结果与校验和），可追溯可复算；导出 CSV 带 UTF-8 BOM，Excel 可直接打开；HTML 可用浏览器打印为 PDF。</small>
+            </div>
+          </div>
+          <div class="admin-card" style="margin-bottom:20px;">
+            <div class="admin-card-header"><h3>📮 推送订阅</h3></div>
+            <div class="admin-card-body">
+              <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;">
+                <select id="foSubKey" class="form-control" style="width:auto;padding:6px 10px;">
+                  <option value="finance_summary">财务收支月度汇总</option>
+                  <option value="trial_balance">试算平衡表</option>
+                  <option value="receivables">应收台账</option>
+                  <option value="settlement">分账结算汇总</option>
+                  <option value="book_diff">账实差异巡检</option>
+                </select>
+                <select id="foSubChannel" class="form-control" style="width:auto;padding:6px 10px;">
+                  <option value="email">邮件</option>
+                  <option value="wecom">企业微信</option>
+                  <option value="feishu">飞书</option>
+                </select>
+                <input type="text" id="foSubTarget" class="form-control" style="width:260px;" placeholder="接收邮箱 / 企微 Webhook / 飞书 Webhook">
+                <button class="btn" id="foSubSave">添加订阅</button>
+              </div>
+              <div class="table-wrapper" style="margin-top:14px;">
+                <table>
+                  <thead><tr><th>报表</th><th>渠道</th><th>收件人</th><th>状态</th><th>操作</th></tr></thead>
+                  <tbody id="foSubTbody"><tr><td colspan="5" style="text-align:center;padding:24px;color:var(--text-light);">正在加载订阅…</td></tr></tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+          <div class="admin-card">
+            <div class="admin-card-header"><h3>🗂 报表快照</h3></div>
+            <div class="admin-card-body" style="padding:0;">
+              <div class="table-wrapper" style="border:none;box-shadow:none;border-radius:0;">
+                <table>
+                  <thead><tr><th>报表</th><th>期间</th><th style="text-align:right;">记录数</th><th>校验和</th><th>生成时间</th><th>推送</th><th>操作</th></tr></thead>
+                  <tbody id="foRepTbody"><tr><td colspan="7" style="text-align:center;padding:24px;color:var(--text-light);">正在加载报表快照…</td></tr></tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- ========== 新增：财务配置与推送日志（补建 G2/G3） ========== -->
+        <div class="tab-content" id="tab-配置">
+          <div class="admin-card" style="margin-bottom:20px;">
+            <div class="admin-card-header">
+              <h3>⚙️ 财务配置</h3>
+              <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;">
+                <button class="btn btn-secondary" id="foCfgTestEmail">测试邮件推送</button>
+                <button class="btn btn-secondary" id="foCfgTestWecom">测试企微推送</button>
+                <button class="btn btn-secondary" id="foCfgTestFeishu">测试飞书推送</button>
+                <button class="btn btn-primary" id="foCfgSave">保存配置</button>
+              </div>
+            </div>
+            <div style="background:#fff8e6;border-left:4px solid #f59e0b;padding:12px 14px;margin-bottom:16px;border-radius:4px;font-size:0.86rem;color:#78350f;">
+              ⚠️ <strong>销项税率须由财务书面确认后填写</strong>，系统不做自动推断。留 0 表示计提功能关闭。
+              告警收件人建议至少配置 2 人，避免休假期间告警无人处理。
+            </div>
+            <div id="foCfgItems" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(320px,1fr));gap:14px;">
+              <div style="color:#999;padding:16px;">加载中…</div>
+            </div>
+            <div style="margin-top:16px;padding-top:12px;border-top:1px solid #eee;font-size:0.82rem;color:#666;">
+              可用推送通道：<span id="foCfgChannels">-</span>
+            </div>
+          </div>
+
+          <div class="admin-card" style="margin-bottom:20px;">
+            <div class="admin-card-header">
+              <h3>📨 推送投递日志</h3>
+              <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+                <select id="foPushKind" class="form-control" style="width:auto;padding:6px 10px;">
+                  <option value="">全部类型</option>
+                  <option value="alert">告警</option>
+                  <option value="report">报表</option>
+                </select>
+                <select id="foPushStatus" class="form-control" style="width:auto;padding:6px 10px;">
+                  <option value="">全部状态</option>
+                  <option value="failed">失败</option>
+                  <option value="pending">待发送</option>
+                  <option value="success">成功</option>
+                </select>
+                <button class="btn btn-secondary" id="foPushRefresh">刷新</button>
+              </div>
+            </div>
+            <div style="overflow-x:auto;">
+              <table class="data-table" style="width:100%;">
+                <thead>
+                  <tr>
+                    <th>时间</th><th>类型</th><th>渠道</th><th>目标</th><th>主题</th>
+                    <th>状态</th><th>尝试</th><th>错误</th><th>操作</th>
+                  </tr>
+                </thead>
+                <tbody id="foPushTbody"></tbody>
+              </table>
+            </div>
+            <div id="foPushPager" style="margin-top:12px;"></div>
+          </div>
+        </div>
+
         <div style="text-align:center;padding:30px 0 10px;color:#999;font-size:0.82rem;">
           © {year} 秦安县秦剧团文化演出有限公司云端预约管理系统 · 财务数据加密存储 · 戏曲文化传承者
         </div>
       </section>
     </main>
   </div>
-
   <script src="../js/year-lite.js?v=20261126a"></script>
     <script src="../js/api-config.js?v=20261126a"></script>
     <script src="../js/admin-pages/finance.pre-2.js?v=20261126a"></script>
@@ -1142,6 +1440,7 @@ html.fin-debt-protect .admin-layout, body.fin-debt-protect .admin-layout { max-h
   <script src="../js/pagination.js?v=20261126a"></script>
   <script src="/js/xlsx-js-style.min.js?v=20261126a"></script>
   <script src="../js/admin-pages/finance.js?v=20261209a"></script>
+  <script src="../js/admin-pages/finance-ops.js?v=20261209g"></script>
   
 <!-- 🔧 E块死按钮兜底：document级委托 — 无onclick无data-action按钮 → 触发toast+基础行为（含PERF监控：__ENABLE_PERF_LOG__='true'） -->
 
