@@ -16,6 +16,10 @@ export default function PrivacyEntry({ text, className = '', compact = false }: 
     Taro.navigateTo({ url: '/pages/privacy/index' }).catch(() => undefined)
   }
 
+  const openTerms = () => {
+    Taro.navigateTo({ url: '/pages/terms/index' }).catch(() => undefined)
+  }
+
   return (
     <View
       className={[styles.entry, compact ? styles.compact : '', className].filter(Boolean).join(' ')}
@@ -25,6 +29,15 @@ export default function PrivacyEntry({ text, className = '', compact = false }: 
       <Text className={styles.text}>
         {text || '我们仅收集预约必需信息，全程加密传输，展示默认脱敏。'}
         <Text className={styles.link}>查看《隐私政策》</Text>
+        <Text
+          className={styles.link}
+          onClick={(e) => {
+            e.stopPropagation()
+            openTerms()
+          }}
+        >
+          《用户服务协议》
+        </Text>
       </Text>
       <Text className={styles.arrow}>›</Text>
     </View>

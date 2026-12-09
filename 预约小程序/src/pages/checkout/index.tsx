@@ -1,7 +1,9 @@
 import { Input, Text, Textarea, View } from '@tarojs/components'
 import Taro from '@tarojs/taro'
 import { useEffect, useMemo, useRef, useState } from 'react'
+import PrivacyConsent from '../../components/PrivacyConsent'
 import PrivacyEntry from '../../components/PrivacyEntry'
+import { usePrivacyConsent } from '../../hooks/usePrivacyConsent'
 import {
   createTicketOrder,
   ensureWxLogin,
@@ -57,6 +59,8 @@ export default function Checkout() {
   const [policyAccepted, setPolicyAccepted] = useState(false)
   const privacyAgreed = usePrivacyStore((state) => state.agreed)
   const markPrivacyAgreed = usePrivacyStore((state) => state.markAgreed)
+  /** 隐私授权守卫：采集手机号/证件号前确保用户已明示同意两份协议 */
+  const privacy = usePrivacyConsent()
   /** 订阅消息授权结果（点击事件内产生，后续异步流程回传后端留痕） */
   const subscribeRef = useRef<SubscribeResult | null>(null)
 
@@ -199,13 +203,17 @@ export default function Checkout() {
     Taro.navigateTo({ url: '/pages/privacy/index' }).catch(() => undefined)
   }
 
+  const openServiceTerms = () => {
+    Taro.navigateTo({ url: '/pages/terms/index' }).catch(() => undefined)
+  }
+
   const submit = async () => {
     if (expired) {
       Taro.showToast({ title: '座位锁定已过期，请重新选座', icon: 'none' })
       return
     }
     if (!policyAccepted) {
-      Taro.showToast({ title: '请先阅读并同意《隐私政策》', icon: 'none' })
+      Taro.showToast({ title: '请先阅读并同意《用户服务协议》与《隐私政策》', icon: 'none' })
       return
     }
     if (createdOrder) {
@@ -248,6 +256,14 @@ export default function Checkout() {
     sub.then(result => {
       subscribeRef.current = result
     })
+    // 采集手机号/证件号前的显式同意校验（置于订阅请求之后，避免打断用户点击手势链）
+    if (!privacyAgreed) {
+      const consentOk = await privacy.ensure()
+      if (!consentOk) {
+        Taro.showToast({ title: '需先同意《用户服务协议》与《隐私政策》', icon: 'none' })
+        return
+      }
+    }
     setSubmitting(true)
     try {
       // 先确保微信登录态，使订单归属绑定到当前 openid；登录不可用时仍允许下单（详情页可用手机号兜底查看）
@@ -428,6 +444,16 @@ export default function Checkout() {
             className={styles.policyLink}
             onClick={(e) => {
               e.stopPropagation()
+              openServiceTerms()
+            }}
+          >
+            《用户服务协议》
+          </Text>
+          与
+          <Text
+            className={styles.policyLink}
+            onClick={(e) => {
+              e.stopPropagation()
               openPrivacyPolicy()
             }}
           >
@@ -448,6 +474,8 @@ export default function Checkout() {
           </Text>
         </View>
       </View>
+
+      <PrivacyConsent visible={privacy.visible} onAgree={privacy.confirm} onReject={privacy.reject} />
     </View>
   )
 }

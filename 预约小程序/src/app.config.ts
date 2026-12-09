@@ -19,7 +19,8 @@ export default defineAppConfig({
     'pages/message/index',
     'pages/message/detail',
     'pages/webview/index',
-    'pages/privacy/index'
+    'pages/privacy/index',
+    'pages/terms/index'
   ],
   // 冒烟测试子包：仅测试工具代码，按需进入，不参与主包体积
   subPackages: [
@@ -29,6 +30,8 @@ export default defineAppConfig({
     }
   ],
   // 启用微信隐私协议校验：涉及隐私的接口调用前统一走自建授权弹窗
+  // 手机号（open-type="getPhoneNumber"）不在 requiredPrivateInfos 声明范围内，
+  // 需在公众平台「用户隐私保护指引」中声明手机号、身份证号等处理目的后生效
   __usePrivacyCheck__: true,
   // 定位权限说明：仅在用户主动点击「导航前往」时打开场馆位置（openLocation 不采集定位）
   permission: {

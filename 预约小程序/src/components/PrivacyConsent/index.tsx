@@ -31,6 +31,10 @@ export default function PrivacyConsent({ visible, onAgree, onReject }: Props) {
     Taro.navigateTo({ url: '/pages/privacy/index' }).catch(() => undefined)
   }
 
+  const openTerms = () => {
+    Taro.navigateTo({ url: '/pages/terms/index' }).catch(() => undefined)
+  }
+
   return (
     <View className={styles.mask} catchMove onClick={onReject}>
       <View className={styles.sheet} onClick={(e) => e.stopPropagation()}>
@@ -50,11 +54,20 @@ export default function PrivacyConsent({ visible, onAgree, onReject }: Props) {
         </View>
 
         <Text className={styles.policyLine}>
-          完整条款见
+          我们仅在预约与取票所必需的范围内收集您的手机号、姓名，以及实名制场次的身份证号，用于订单通知与入场核验；
+          采集方式为您主动填写与微信授权（手机号经微信加密回传）。
+        </Text>
+
+        <View className={styles.linkRow}>
           <Text className={styles.link} onClick={openPolicy}>
             《隐私政策》
           </Text>
-        </Text>
+          <Text className={styles.linkSplit}>|</Text>
+          <Text className={styles.link} onClick={openTerms}>
+            《用户服务协议》
+          </Text>
+        </View>
+        <Text className={styles.tip}>点击「同意并继续」即表示您已阅读并同意上述协议</Text>
 
         <Button className={styles.agree} {...privacyProps} onClick={onAgree}>
           同意并继续

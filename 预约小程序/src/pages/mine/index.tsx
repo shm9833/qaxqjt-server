@@ -194,6 +194,11 @@ export default function Mine() {
   }
 
   const onManualPhone = async () => {
+    // 手动填写手机号同样属于收集个人信息：未取得同意前先弹出隐私授权说明
+    const ok = await privacy.ensure()
+    if (!ok) {
+      return Taro.showToast({ title: '需先同意《用户服务协议》与《隐私政策》', icon: 'none' })
+    }
     // Taro 类型未同步微信 showModal 的 editable 能力（运行时已支持），此处按参数类型转换
     const res = await Taro.showModal({
       title: '绑定手机号',
@@ -231,6 +236,10 @@ export default function Mine() {
 
   const openPrivacy = () => {
     Taro.navigateTo({ url: '/pages/privacy/index' }).catch(() => undefined)
+  }
+
+  const openTerms = () => {
+    Taro.navigateTo({ url: '/pages/terms/index' }).catch(() => undefined)
   }
 
   const openMessages = () => {
@@ -350,6 +359,13 @@ export default function Mine() {
               <Text className={styles.menuDesc}>信息收集清单 · 保存期限 · 撤回授权</Text>
             </View>
             <Tag tone={privacyAgreed ? 'water' : 'warning'}>{privacyAgreed ? '已授权' : '未授权'}</Tag>
+            <Text className={styles.arrow}>〉</Text>
+          </View>
+          <View className={styles.menuItem} onClick={openTerms}>
+            <View className={styles.menuBody}>
+              <Text className={styles.menuLabel}>用户服务协议</Text>
+              <Text className={styles.menuDesc}>预约购票规则 · 支付退款 · 服务条款</Text>
+            </View>
             <Text className={styles.arrow}>〉</Text>
           </View>
           {MENU.map((item) => (
