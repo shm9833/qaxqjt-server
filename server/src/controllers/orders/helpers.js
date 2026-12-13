@@ -19,12 +19,23 @@ const { BusinessError } = require('../../middleware/error-handler');
 const { audit } = require('../../services/audit-service');
 const { _syncOrderPayments } = require('../../services/order-payment-sync');
 
+// 20261214fix：历史脏数据存在 pending / processing / canceled 等不在状态机内的状态，
+// 此前 _checkFlow 直接拿到 'pending' → STATUS_FLOW['pending'] 不存在 → 允许「无」，
+// 表现为列表里按钮都在、点了必然 422「非法状态流转」。此处按别名归一后再校验。
+const LEGACY_STATUS_ALIAS = { pending: 'draft', processing: 'performance', canceled: 'cancelled' };
+const _normStatus = s => {
+  const v = String(s == null ? '' : s).trim();
+  return LEGACY_STATUS_ALIAS[v] || v;
+};
+
 const _checkFlow = (from, to) => {
-  if (from === to) {
+  const fromN = _normStatus(from);
+  const toN = _normStatus(to);
+  if (fromN === toN) {
     return;
   }
-  const allows = STATUS_FLOW[from] || [];
-  if (!allows.includes(to)) {
+  const allows = STATUS_FLOW[fromN] || [];
+  if (!allows.includes(toN)) {
     throw new BusinessError('UNPROCESSABLE', `非法状态流转：${from} → ${to}，允许：${allows.join('/') || '无'}`);
   }
 };
@@ -440,6 +451,7 @@ const autoCompleteExpiredOrders = async () => {
 
 module.exports = {
   _checkFlow,
+  _normStatus,
   MONEY_FIELDS,
   MAX_AMOUNT,
   round2,

@@ -531,7 +531,7 @@
    * 五、构建
    * ------------------------------------------------------------------ */
   var root, panel, body, input, sendBtn, fab, tipEl;
-  var opened = false, reported = 0;
+  var opened = false, reported = 0, followupShown = false;
 
   function build() {
     var style = document.createElement('style');
@@ -716,9 +716,11 @@
           question: q, matched: true, answerId: hit.item.id,
           page: location.pathname, ua: navigator.userAgent
         });
-        // 命中后给两个延伸入口，避免对话死掉
-        if (hit.item.id !== 'contact' && hit.item.id !== 'human') {
-          pushBot('还有别的问题？可以直接问我，或拨 ' + PHONE_SHOW + ' 由专人解答。', { acts: ['phone'] });
+        // 20261214fix：延伸提示每会话只出现一次（原来每答一句都刷一遍，把主答案顶出视野），
+        // 且文案不再重复电话号码——号码已由下方 phone 操作按钮呈现
+        if (!followupShown && hit.item.id !== 'contact' && hit.item.id !== 'human') {
+          followupShown = true;
+          pushBot('还有别的问题？可以直接问我，着急也可直接拨打专人电话。', { acts: ['phone'] });
         }
       } else {
         pushBot(

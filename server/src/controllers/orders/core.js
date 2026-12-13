@@ -31,6 +31,7 @@ const {
   _genOrderNo,
   _syncOrderSchedules,
   _checkFlow,
+  _normStatus,
   MONEY_FIELDS,
   _syncDispatchToCastSheet,
   round2,
@@ -455,12 +456,14 @@ const registerPayment = async ctx => {
   }
 
   // 状态机推进路径（仅业务前段状态自动推进；draft 须先经 confirmed）
+  // 20261214fix：按别名归一再判断，避免历史 pending 订单收款后状态卡死
+  const __st = _normStatus(old.status);
   let targetStatus = null;
-  if (['draft', 'confirmed', 'partial_paid'].includes(old.status)) {
+  if (['draft', 'confirmed', 'partial_paid'].includes(__st)) {
     targetStatus = finalAmt > 0 && newPaid + 0.001 >= finalAmt ? 'paid' : 'partial_paid';
   }
   const path = [];
-  if (old.status === 'draft') {
+  if (__st === 'draft') {
     path.push('confirmed');
   }
   if (targetStatus && targetStatus !== old.status) {

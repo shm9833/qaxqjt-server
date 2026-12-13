@@ -41,6 +41,25 @@ const list = async ctx => {
     }),
     prisma.customersV1.count({ where })
   ]);
+  // 20261214fix：客户卡片「累计消费」原用存量字段 totalOrdersAmount，长期未回写导致显示 ¥0
+  // 改为按真实订单聚合（排除已取消/已退款），与订单列表口径一致
+  const ids = rows.map(r => r.id);
+  const aggRows = ids.length
+    ? await prisma.order.groupBy({
+        by: ['customerId'],
+        where: { customerId: { in: ids }, status: { notIn: ['cancelled', 'refunded'] } },
+        _sum: { finalAmount: true, totalAmount: true },
+        _count: { _all: true }
+      })
+    : [];
+  const statsMap = {};
+  aggRows.forEach(g => {
+    const amt = Number(g._sum.finalAmount || 0) || Number(g._sum.totalAmount || 0);
+    statsMap[g.customerId] = { count: (g._count && g._count._all) || 0, amount: amt };
+  });
+  rows.forEach(r => {
+    r._orderStats = statsMap[r.id] || { count: 0, amount: 0 };
+  });
   return pagedSuccess(ctx, rows, total, page, pageSize);
 };
 
@@ -112,6 +131,16 @@ const detail = async ctx => {
   if (!row) {
     throw new BusinessError('NOT_FOUND', '客户不存在');
   }
+  // 20261214fix：详情同样返回真实订单聚合，供详情弹窗「合作次数/累计消费」显示
+  const agg = await prisma.order.aggregate({
+    where: { customerId: row.id, status: { notIn: ['cancelled', 'refunded'] } },
+    _sum: { finalAmount: true, totalAmount: true },
+    _count: { _all: true }
+  });
+  row._orderStats = {
+    count: (agg._count && agg._count._all) || 0,
+    amount: Number(agg._sum.finalAmount || 0) || Number(agg._sum.totalAmount || 0)
+  };
   return success(ctx, row);
 };
 

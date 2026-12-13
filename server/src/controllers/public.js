@@ -99,32 +99,36 @@ const performers = async ctx => {
   return success(ctx, list, { total: list.length });
 };
 
-// ========== 公开演出排期（仅未来已排期/已确认，不含内部财务字段）==========
+// ========== 公开演出排期（默认仅未来已排期/已确认；pastDays 可回看已演场次）==========
 // 短 TTL 缓存（5s）+ 写时失效：管理端 create/update/remove 后主动清缓存，
 // 确保公开页数据同步延迟 ≤5s（满足实时同步要求）
-let _pubSchedulesCache = null;
-let _pubSchedulesCacheTs = 0;
+// 缓存按 pastDays 分桶，避免「含历史」与「仅未来」两种口径互相污染
+const _pubSchedulesCache = new Map();
 const PUB_SCHEDULES_TTL = 5 * 1000;
+const PUB_SCHEDULES_MAX_PAST = 90;
 
 /** 失效公开排期缓存（供 schedules 控制器在写操作后调用） */
 function invalidateSchedulesCache() {
-  _pubSchedulesCache = null;
-  _pubSchedulesCacheTs = 0;
+  _pubSchedulesCache.clear();
 }
 
 const schedules = async ctx => {
+  const pastDays = Math.min(Math.max(Math.floor(Number(ctx.query.pastDays) || 0), 0), PUB_SCHEDULES_MAX_PAST);
   const now = Date.now();
-  if (_pubSchedulesCache && now - _pubSchedulesCacheTs < PUB_SCHEDULES_TTL) {
+  const hit = _pubSchedulesCache.get(pastDays);
+  if (hit && now - hit.ts < PUB_SCHEDULES_TTL) {
     ctx.set('X-Cache', 'HIT');
-    return success(ctx, _pubSchedulesCache, { total: _pubSchedulesCache.length });
+    return success(ctx, hit.list, { total: hit.list.length, pastDays: pastDays });
   }
 
   const today = new Date();
   today.setHours(0, 0, 0, 0);
+  const from = new Date(today.getTime() - pastDays * 86400000);
   const rows = await prisma.scheduleV2.findMany({
     where: {
-      status: { in: ['scheduled', 'confirmed'] },
-      scheduleDateStart: { gte: today }
+      // 有历史口径时把「已完成」也一并纳入；无历史口径维持原行为不变
+      status: { in: pastDays > 0 ? ['scheduled', 'confirmed', 'completed'] : ['scheduled', 'confirmed'] },
+      scheduleDateStart: { gte: pastDays > 0 ? from : today }
     },
     orderBy: { scheduleDateStart: 'asc' },
     take: 100,
@@ -146,7 +150,7 @@ const schedules = async ctx => {
     }
   });
   const weeks = ['星期日', '星期一', '星期二', '星期三', '星期四', '星期五', '星期六'];
-  const statusText = { scheduled: '已排期', confirmed: '已确认' };
+  const statusText = { scheduled: '已排期', confirmed: '已确认', completed: '已演' };
   const list = rows.map(r => {
     const d = new Date(r.scheduleDateStart);
     const pad = n => String(n).padStart(2, '0');
@@ -177,10 +181,9 @@ const schedules = async ctx => {
     };
   });
 
-  _pubSchedulesCache = list;
-  _pubSchedulesCacheTs = now;
+  _pubSchedulesCache.set(pastDays, { ts: now, list: list });
   ctx.set('X-Cache', 'MISS');
-  return success(ctx, list, { total: list.length });
+  return success(ctx, list, { total: list.length, pastDays: pastDays });
 };
 
 // ========== 公开汇总计数（首页真实统计）==========

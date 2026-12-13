@@ -183,6 +183,9 @@ const todos = async ctx => {
     where.status = { in: ['new', 'assigned'] };
     where.dueAt = { lt: now };
   } else if (scope === 'closed') where.status = { in: ['handled', 'ignored'] };
+  // 20261214fix：'all' 只列真正的待办（new/assigned/handled/ignored）；
+  // 命中日志（status='auto'）是访客问答留痕，混进待办看板会让人误判为未处理工单
+  else if (scope === 'all') where.status = { in: ['new', 'assigned', 'handled', 'ignored'] };
   else if (ctx.query.status) where.status = clean(ctx.query.status, 20);
   if (ctx.query.assigneeId) where.assigneeId = String(ctx.query.assigneeId);
   if (ctx.query.mine === 'true') where.assigneeId = ctx.state.user?.sub || 'none';

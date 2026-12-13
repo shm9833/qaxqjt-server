@@ -373,18 +373,17 @@
   h1, h2, h3, h4 { color: #0f4c81 !important; }
   .section { padding: 10px 0 !important; page-break-inside: avoid; }
 }
-/* ====== 空卡片修复20260825：隐藏多余分页栏 + 约束表格高度 ====== */
-.pagination-bar, .pagination-toolbar, [class*="pagination-bar"], [class*="pg-toolbar"] {
+/* ====== 20261214fix：原「空卡片修复20260825」把表格锁死在 400px 高、并全局隐藏分页栏，
+   导致订单/客户列表只能看到前几行、误判为「列表不显示」。改用页面级滚动 + 只隐藏空分页栏。 ====== */
+.pagination-bar:empty, .pagination-toolbar:empty, [class*="pg-toolbar"]:empty {
   display: none !important;
-  max-height: 0 !important;
-  overflow: hidden !important;
   margin: 0 !important;
   padding: 0 !important;
 }
 .table-wrapper, .table-wrap, .table-container, .data-table-container {
-  max-height: 400px !important;
-  overflow-y: auto !important;
+  max-height: none !important;
   overflow-x: auto !important;
+  overflow-y: visible !important;
 }
 
 
@@ -772,19 +771,17 @@
                   <label>演出类型</label>
                   <select class="form-control" id="ordFilterType">
                     <option value="">全部类型</option>
-                    <option value="乡村庙会演出">乡村庙会演出</option>
-                    <option value="惠民下乡演出">惠民下乡演出</option>
-                    <option value="节庆专场演出">节庆专场演出</option>
-                    <option value="企业商演">企业商演</option>
+                    <option value="performance">演出</option>
+                    <option value="extra">加场</option>
                   </select>
                 </div>
                 <div class="form-group">
                   <label>开始日期</label>
-                  <input type="date" class="form-control" id="ordFilterFrom" value="2026-01-01">
+                  <input type="date" class="form-control" id="ordFilterFrom" value="">
                 </div>
                 <div class="form-group">
                   <label>结束日期</label>
-                  <input type="date" class="form-control" id="ordFilterTo" value="2026-12-31">
+                  <input type="date" class="form-control" id="ordFilterTo" value="">
                 </div>
                 <div class="form-group" style="flex-direction:row;align-items:center;gap:6px;">
                   <input type="checkbox" id="ordFilterIncludeArchived" style="width:16px;height:16px;margin:0;">
@@ -1267,7 +1264,11 @@
       </div>
       <div>
         <label style="font-size:0.82rem;color:var(--text-light);display:block;margin-bottom:4px;">演出类型 <span style="color:#dc2626;">*</span></label>
-        <input type="text" id="editOrderType" required aria-required="true" placeholder="如：庙会演出" style="width:100%;padding:8px 12px;border:1px solid var(--border-light);border-radius:6px;font-size:0.9rem;">
+        <select id="editOrderType" required aria-required="true" style="width:100%;padding:8px 12px;border:1px solid var(--border-light);border-radius:6px;font-size:0.9rem;">
+          <option value="performance">演出</option>
+          <option value="extra">加场</option>
+          <option value="other">其他</option>
+        </select>
       </div>
       <div>
         <label style="font-size:0.82rem;color:var(--text-light);display:block;margin-bottom:4px;">场次</label>

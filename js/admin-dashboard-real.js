@@ -58,8 +58,29 @@
     performance: ['badge-warning', '演出中'],
     completed: ['badge-success', '已完成'],
     cancelled: ['badge-danger', '已取消'],
-    refunded: ['badge-danger', '已退款']
+    refunded: ['badge-danger', '已退款'],
+    // 20261214fix：历史脏数据存在 pending/processing 等非法枚举，首页此前直接显示英文
+    pending: ['badge-secondary', '待确认'],
+    processing: ['badge-warning', '演出中']
   };
+
+  // 20261214fix：状态归一 + 订单类型中文化（与订单列表页同一口径）
+  function normStatus(s) {
+    var v = String(s == null ? '' : s).trim();
+    if (v === 'pending') return 'draft';
+    if (v === 'processing') return 'performance';
+    return v || 'draft';
+  }
+  var ORDER_TYPE_TEXT = {
+    performance: '演出', extra: '加场', booking: '预约类', appointment: '预约类',
+    temple_fair: '庙会演出', commercial: '企业商演', public_welfare: '惠民演出',
+    festival: '节庆专场', tour: '巡演', other: '其他'
+  };
+  function orderTypeText(t) {
+    var v = String(t == null ? '' : t).trim();
+    if (!v) return '演出';
+    return ORDER_TYPE_TEXT[v] || ORDER_TYPE_TEXT[v.toLowerCase()] || v;
+  }
 
   function renderRecentOrders(rows) {
     var heads = document.querySelectorAll('.admin-card-header h3');
@@ -79,13 +100,13 @@
     }
     tbody.innerHTML = rows.slice(0, 10).map(function (o) {
       var oid = esc(o.orderNo || o.id || '');
-      var st = STATUS_BADGE[o.status] || ['badge-secondary', esc(o.status || '草稿')];
+      var st = STATUS_BADGE[normStatus(o.status)] || ['badge-secondary', '草稿'];
       var date = o.performanceStartDate ? ymd(o.performanceStartDate) : '—';
-      var play = esc(o.playTitles || o.orderType || '演出');
+      var play = esc(o.playTitles || orderTypeText(o.orderType));
       var name = esc(o.customerName || o.organization || '—');
       var phone = esc(o.phone || '—');
       var cnt = o.performanceCount || 1;
-      var playText = (o.playTitles || o.orderType || '演出') + ' ' + cnt + '场';
+      var playText = (o.playTitles || orderTypeText(o.orderType)) + ' ' + cnt + '场';
       return '<tr>'
         + '<td class="dash-cell-oid" title="' + escAttr(o.orderNo || o.id || '') + '" style="font-weight:600;color:var(--primary-dark);font-family:monospace;">' + oid + '</td>'
         + '<td class="dash-cell-name" title="' + escAttr(o.customerName || o.organization || '—') + '">' + name + '</td>'
@@ -141,9 +162,14 @@
         var d = o.createdAt ? String(o.createdAt).slice(0, 7) : '';
         return d === thisMonth;
       });
-      var pendingOrders = orders.filter(function (o) { return ['draft'].indexOf(o.status) >= 0; }).length;
-      var monthRevenue = monthOrders.reduce(function (s, o) {
+      // 20261214fix：待处理口径与订单页「待确认」一致（draft，含历史 pending 脏数据）
+      var pendingOrders = orders.filter(function (o) { return normStatus(o.status) === 'draft'; }).length;
+      // 20261214fix：区分「合同额」与「实际回款」，避免把合同额当营收展示
+      var monthContract = monthOrders.reduce(function (s, o) {
         return s + Number(o.finalAmount != null ? o.finalAmount : (o.totalAmount || 0));
+      }, 0);
+      var monthRevenue = monthOrders.reduce(function (s, o) {
+        return s + Number(o.paidAmount || 0);
       }, 0);
 
       // 排期
@@ -168,7 +194,7 @@
       setCard('年度演出场次', yearShows, '<span>本年已公布排期</span>');
       setCard('本月预约订单', monthOrders.length, '<span>本月新增 ' + monthOrders.length + ' 单</span>');
       setCard('待确认档期', pendingSchedules, '<span>待确认排期总数</span>');
-      setCard('当月营收', money(monthRevenue), '<span>本月订单金额合计</span>');
+      setCard('当月营收', money(monthRevenue), '<span>本月实际回款 · 合同额 ' + money(monthContract) + '</span>');
       setCard('在演职人员', performers.length,
         '<span>演员 ' + actors + ' 人</span><span class="divider"></span><span>乐队/后勤 ' + (bands + logistics) + ' 人</span>');
       setCard('库存预警', lowStock.length,

@@ -1784,6 +1784,26 @@ try{
     _toast: function(msg, type){ try { if (typeof __T === 'function') return __T(msg, type||'info'); } catch(_){} try { console.log('[ordersApi]', type, msg); } catch(_){} },
     _escape: function(s){ if (s === null || s === undefined) return ''; return String(s).replace(/[&<>"']/g, function(c){ return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]; }); },
 
+    // 20261214fix：订单类型枚举 → 中文（后端默认存 performance/extra 等，此前列表直接显示英文）
+    _orderTypeText: function(t){
+      var s = String(t == null ? '' : t).trim();
+      if (!s) return '—';
+      var map = {
+        performance: '演出', extra: '加场', booking: '预约类', appointment: '预约类',
+        temple_fair: '庙会演出', commercial: '企业商演', public_welfare: '惠民演出',
+        festival: '节庆专场', tour: '巡演', other: '其他'
+      };
+      return map[s] || map[s.toLowerCase()] || s;
+    },
+
+    // 20261214fix：状态兜底（历史脏数据存在 pending 等非法状态，此前直接显示英文且无操作按钮）
+    _normalizeStatus: function(st){
+      var s = String(st == null ? '' : st).trim();
+      if (s === 'pending') return 'draft';   // 旧数据「待确认」并入草稿
+      if (s === 'processing') return 'performance';
+      return s || 'draft';
+    },
+
     // v20261004 P2-4：query 对象 → querystring（与 api-request._qs 同规则）
     _qs: function(obj){
       if (!obj) return '';
@@ -1950,8 +1970,8 @@ try{
           if (el('ordFilterKeyword')) el('ordFilterKeyword').value = '';
           if (el('ordFilterStatus')) el('ordFilterStatus').value = '';
           if (el('ordFilterType')) el('ordFilterType').value = '';
-          if (el('ordFilterFrom')) el('ordFilterFrom').value = '2026-01-01';
-          if (el('ordFilterTo')) el('ordFilterTo').value = '2026-12-31';
+          if (el('ordFilterFrom')) el('ordFilterFrom').value = '';
+          if (el('ordFilterTo')) el('ordFilterTo').value = '';
           if (el('ordFilterIncludeArchived')) el('ordFilterIncludeArchived').checked = false;
           self.state.filter = { keyword: '', status: '', orderType: '', fromDate: '', toDate: '', includeArchived: false };
           self.load();
@@ -2129,7 +2149,10 @@ try{
         var c = await QAXQJT_API.get((QAXQJT_PATHS.CUSTOMERS_BY_ID || function (i) { return '/v1/customers/' + i; })(encodeURIComponent(id)));
         if (!c) throw new Error('客户不存在');
         var body = document.getElementById('custDetailBody');
-        var ordersCount = (c._count && c._count.orders) || c.totalOrdersCount || (Array.isArray(c.orders) ? c.orders.length : 0);
+        // 20261214fix：优先用后端真实订单聚合 _orderStats（存量字段 totalOrdersCount/totalOrdersAmount 长期未回写）
+        var os1 = c._orderStats || null;
+        var ordersCount = os1 ? os1.count : ((c._count && c._count.orders) || c.totalOrdersCount || (Array.isArray(c.orders) ? c.orders.length : 0));
+        var totalAmount = os1 ? os1.amount : (c.totalOrdersAmount || 0);
         var apptsCount = (c._count && c._count.appointments) || (Array.isArray(c.appointments) ? c.appointments.length : 0);
         var fmt = this._fmtMoney, esc = this._escape;
         var recentRows = function(arr, isOrder){
@@ -2162,7 +2185,7 @@ try{
             '<div><strong>类型：</strong>' + this._custTypeText(c.customerType) + '</div>' +
             '<div><strong>等级：</strong>' + this._custLevelBadge(c.level) + '</div>' +
             '<div><strong>合作次数：</strong>' + ordersCount + '</div>' +
-            '<div><strong>累计消费：</strong>¥' + fmt(c.totalOrdersAmount || 0) + '</div>' +
+            '<div><strong>累计消费：</strong>¥' + fmt(totalAmount) + '</div>' +
             '<div><strong>首次合作：</strong>' + (c.firstContactDate ? this._fmtDateTime(c.firstContactDate) : '—') + '</div>' +
             '<div><strong>备注：</strong>' + esc(c.remark || '—') + '</div>' +
           '</div>' +
@@ -2175,6 +2198,7 @@ try{
       }
     },
     _orderStatusText: function(s){
+      s = this._normalizeStatus(s);
       var m = { draft:'草稿/待确认', confirmed:'已确认', partial_paid:'部分付款', paid:'已付款', performance:'演出中', completed:'已完成', cancelled:'已取消', refunded:'已退款' };
       return m[s] || (s || '—');
     },
@@ -2191,8 +2215,10 @@ try{
         var card = document.createElement('div');
         card.className = 'customer-card';
         card.style.cssText = 'background:var(--bg-card);border:1px solid var(--border-light);border-radius:10px;padding:18px;display:flex;flex-direction:column;gap:8px;';
-        var ordersCount = (c._count && c._count.orders) || c.totalOrdersCount || 0;
-        var totalAmount = c.totalOrdersAmount || 0;
+        // 20261214fix：优先用后端真实订单聚合 _orderStats（存量字段长期未回写，曾导致有订单客户显示 ¥0）
+        var os2 = c._orderStats || null;
+        var ordersCount = os2 ? os2.count : ((c._count && c._count.orders) || c.totalOrdersCount || 0);
+        var totalAmount = os2 ? os2.amount : (c.totalOrdersAmount || 0);
         var fmt = function(n){ try { return Number(n||0).toLocaleString('zh-CN'); } catch(_) { return '0'; } };
         var fmtDate = function(d){ if (!d) return '—'; try { return new Date(d).toLocaleDateString('zh-CN'); } catch(_) { return '—'; } };
         card.innerHTML =
@@ -2240,8 +2266,10 @@ try{
       var fmtDate = function(d){ if (!d) return '—'; try { return new Date(d).toLocaleDateString('zh-CN'); } catch(_) { return '—'; } };
       rows.forEach(function(c){
         var tr = document.createElement('tr');
-        var ordersCount = (c._count && c._count.orders) || c.totalOrdersCount || 0;
-        var totalAmount = c.totalOrdersAmount || 0;
+        // 20261214fix：优先用后端真实订单聚合 _orderStats（存量字段长期未回写，曾导致有订单客户显示 ¥0）
+        var os2 = c._orderStats || null;
+        var ordersCount = os2 ? os2.count : ((c._count && c._count.orders) || c.totalOrdersCount || 0);
+        var totalAmount = os2 ? os2.amount : (c.totalOrdersAmount || 0);
         tr.innerHTML =
           '<td><strong>' + self._escape(c.id || '') + '</strong></td>' +
           '<td>' + self._escape(c.customerName || c.organization || '—') + '</td>' +
@@ -2329,7 +2357,7 @@ try{
         idx++;
         var oid = String(o.orderNo || o.id || '');
         var iid = String(o.id || oid);
-        var status = o.status || 'draft';
+        var status = self._normalizeStatus(o.status || 'draft');
         var statusBadge = self._statusBadge(status);
         var tr = document.createElement('tr');
         tr.setAttribute('data-order-id', iid);
@@ -2339,12 +2367,17 @@ try{
         var orderDate = o.orderDate ? String(o.orderDate).slice(0,10) : (o.createdAt ? String(o.createdAt).slice(0,10) : '—');
         var performanceStart = o.performanceStartDate ? String(o.performanceStartDate).slice(0,10) : '—';
         // 演出日期倒计时提醒（提前10天）
+        // 20261214fix：改为按「本地日期」相减，避免时区把当天演出算成 1 天
         var countdownHtml = '';
         if (o.performanceStartDate) {
           var perfDate = new Date(o.performanceStartDate);
+          var pd = isNaN(perfDate.getTime()) ? null
+            : new Date(perfDate.getFullYear(), perfDate.getMonth(), perfDate.getDate());
           var today = new Date(); today.setHours(0,0,0,0);
-          var diffDays = Math.ceil((perfDate - today) / (1000*60*60*24));
-          if (diffDays < 0) {
+          var diffDays = pd ? Math.round((pd - today) / (1000*60*60*24)) : NaN;
+          if (isNaN(diffDays)) {
+            countdownHtml = '';
+          } else if (diffDays < 0) {
             countdownHtml = '<span style="color:#94a3b8;font-size:.78rem;">已过期</span>';
           } else if (diffDays === 0) {
             countdownHtml = '<span style="color:#dc2626;font-weight:700;font-size:.78rem;">⏰ 今天演出</span>';
@@ -2358,7 +2391,7 @@ try{
           '<td><strong style="color:var(--primary);">' + self._escape(oid) + '</strong></td>' +
           '<td>' + self._escape(o.customerName || o.organization || '—') + '</td>' +
           '<td>' + self._escape(o.phone || '—') + '</td>' +
-          '<td>' + self._escape(o.orderType || '—') + '</td>' +
+          '<td>' + self._escape(self._orderTypeText(o.orderType)) + '</td>' +
           '<td>' + (o.performanceCount || 1) + ' 场</td>' +
           '<td>' + self._escape(performanceStart) + (countdownHtml ? '<br>' + countdownHtml : '') + '</td>' +
           '<td>' + self._escape(o.venueFullAddress || '—') + '</td>' +
@@ -2384,7 +2417,8 @@ try{
     _rowActionBtns: function(o){
       var role = '';
       try { role = (JSON.parse(localStorage.getItem('qaxqjt_admin_session')) || {}).role || ''; } catch(_){}
-      var st = o.status, btns = [];
+      // 20261214fix：历史 pending 等非法状态先归一再生成操作按钮，避免「只有详情」的死行
+      var st = this._normalizeStatus(o.status), btns = [];
       function add(act, label, style, title){ btns.push('<button class="' + style + '" data-act="' + act + '" title="' + (title||label) + '">' + label + '</button>'); }
       add('view', '👁 详情', 'btn btn-secondary btn-sm');
       if (st === 'draft' || st === 'confirmed' || st === 'partial_paid') {
@@ -2411,6 +2445,7 @@ try{
     _statusBadge: function(status){
       var map = {
         'draft':        { cls: 'badge badge-secondary', text: '草稿' },
+        'pending':      { cls: 'badge badge-secondary', text: '待确认' },
         'confirmed':    { cls: 'badge badge-info', text: '已确认' },
         'partial_paid': { cls: 'badge badge-warning', text: '部分付款' },
         'paid':         { cls: 'badge badge-success', text: '已付款' },
@@ -2476,7 +2511,7 @@ try{
         document.getElementById('editCustomerName').value = '';
         document.getElementById('editPhone').value = '';
         document.getElementById('editOrganization').value = '';
-        document.getElementById('editOrderType').value = '';
+        document.getElementById('editOrderType').value = 'performance';
         document.getElementById('editPerformanceCount').value = 1;
         document.getElementById('editTotalAmount').value = '';
         document.getElementById('editDiscountAmount').value = 0;
@@ -2651,7 +2686,20 @@ try{
         document.getElementById('editCustomerName').value = o.customerName || '';
         document.getElementById('editPhone').value = o.phone || '';
         document.getElementById('editOrganization').value = o.organization || '';
-        document.getElementById('editOrderType').value = o.orderType || '';
+        // 20261214fix：演出类型改为枚举下拉；历史中文/未知值动态补一个选项，保证回写不丢数据
+        (function(){
+          var sel = document.getElementById('editOrderType');
+          if (!sel) return;
+          var v = String(o.orderType || 'performance').trim();
+          var exists = false;
+          for (var i = 0; i < sel.options.length; i++) { if (sel.options[i].value === v) { exists = true; break; } }
+          if (!exists) {
+            var opt = document.createElement('option');
+            opt.value = v; opt.textContent = v + '（历史值）';
+            sel.appendChild(opt);
+          }
+          sel.value = v;
+        })();
         document.getElementById('editPerformanceCount').value = o.performanceCount || 1;
         document.getElementById('editTotalAmount').value = o.totalAmount || 0;
         document.getElementById('editDiscountAmount').value = o.discountAmount || 0;
@@ -2711,7 +2759,7 @@ try{
       body.finalAmount = body.totalAmount - body.discountAmount;
       // 演出类型后端必填：前端先拦截并定位到字段，避免只提示「参数校验失败」
       if (!body.orderType) {
-        this._toast('⚠️ 请填写「演出类型」（必填，如：庙会演出）', 'warning');
+        this._toast('⚠️ 请选择「演出类型」（必填）', 'warning');
         try { document.getElementById('editOrderType').focus(); } catch(_){}
         return;
       }
