@@ -25,6 +25,8 @@ const PLANS = {
   SME: { key: 'SME', name: '小微企业版', yearPrice: '¥398/年', permPrice: '¥898', deviceLimit: 5 }
 };
 const DEVICE_STATUS_TEXT = { trial: '试用中', active: '已激活', blocked: '已拦截' };
+const ORDER_STATUS_TEXT = { pending: '待确认付款', paid: '已付款待发码', issued: '已发码', canceled: '已取消' };
+const ORDER_CONTACT_TEXT = { wechat: '微信', qq: 'QQ', email: '邮箱', phone: '电话' };
 
 function newId(prefix) {
   return `${prefix}_${Date.now().toString(36)}${crypto.randomBytes(4).toString('hex')}`;
@@ -150,6 +152,38 @@ function buildSendMessage(r) {
 async function mustGet(id) {
   const row = await prisma.mbzLicenseV1.findUnique({ where: { id }, include: { devices: true } });
   if (!row) throw new BusinessError('NOT_FOUND', '授权记录不存在');
+  return row;
+}
+
+function orderView(o) {
+  return {
+    id: o.id,
+    orderNo: o.orderNo,
+    plan: o.plan,
+    planName: o.planName,
+    validity: o.validity,
+    validityText: o.validity === 'PERM' ? '永久' : '年度',
+    amountText: o.amountText,
+    customerName: o.customerName || '',
+    contactType: o.contactType,
+    contactTypeText: ORDER_CONTACT_TEXT[o.contactType] || o.contactType,
+    contact: o.contact,
+    note: o.note || '',
+    status: o.status,
+    statusText: ORDER_STATUS_TEXT[o.status] || o.status,
+    licenseId: o.licenseId || '',
+    licenseCode: o.licenseCode || '',
+    paidAt: o.paidAt || null,
+    issuedAt: o.issuedAt || null,
+    paidBy: o.paidBy || '',
+    source: o.source || '',
+    createdAt: o.createdAt
+  };
+}
+
+async function mustGetOrder(id) {
+  const row = await prisma.mbzOrderV1.findUnique({ where: { id }, include: { license: true } });
+  if (!row) throw new BusinessError('NOT_FOUND', '购买申请不存在');
   return row;
 }
 
@@ -358,6 +392,121 @@ const mbzLicensesController = {
       detail: { deviceId }
     });
     success(ctx, deviceView(updated));
+  },
+
+  // ============ 购买申请（官网提交 → 确认收款一键自动发码）============
+
+  orders: async ctx => {
+    const { page, pageSize, skip, take } = parsePage(ctx.query);
+    const q = ctx.query || {};
+    const where = {};
+    if (q.status) where.status = String(q.status);
+    if (q.plan) where.plan = String(q.plan).toUpperCase();
+    if (q.keyword) {
+      where.OR = [
+        { orderNo: { contains: String(q.keyword) } },
+        { contact: { contains: String(q.keyword) } },
+        { customerName: { contains: String(q.keyword) } },
+        { licenseCode: { contains: String(q.keyword) } }
+      ];
+    }
+    const [rows, total] = await Promise.all([
+      prisma.mbzOrderV1.findMany({ where, include: { license: true }, orderBy: { createdAt: 'desc' }, skip, take }),
+      prisma.mbzOrderV1.count({ where })
+    ]);
+    pagedSuccess(ctx, rows.map(orderView), total, page, pageSize);
+  },
+
+  // 确认已付款：一键自动生成授权码并绑定订单
+  orderPaid: async ctx => {
+    const user = ctx.state.user || {};
+    const order = await mustGetOrder(ctx.params.id);
+    if (order.status !== 'pending')
+      throw new BusinessError(
+        'BAD_REQUEST',
+        `当前状态为「${ORDER_STATUS_TEXT[order.status]}」，只有待确认付款的申请可执行此操作`
+      );
+
+    const validity = order.validity === 'YEAR' ? 'YEAR' : 'PERM';
+    let expiryDate = null;
+    let expiryAt = null;
+    if (validity === 'YEAR') {
+      const d = new Date();
+      d.setFullYear(d.getFullYear() + 1);
+      expiryDate = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+      expiryAt = new Date(d.getFullYear(), d.getMonth(), d.getDate(), 23, 59, 59, 999);
+    }
+    const code = await generateCode(order.plan, validity);
+    const codeNo = await uniqueCodeNo();
+
+    const result = await prisma.$transaction(async tx => {
+      const lic = await tx.mbzLicenseV1.create({
+        data: {
+          id: newId('mbzl'),
+          codeNo,
+          code,
+          plan: order.plan,
+          planName: order.planName,
+          validity,
+          days: validity === 'YEAR' ? Math.ceil((expiryAt.getTime() - Date.now()) / 86400000) : 0,
+          expiryDate,
+          expiryAt,
+          customerName: order.customerName || order.contact,
+          contactEmail: order.contactType === 'email' ? order.contact : null,
+          remark: `官网购买申请自动发码 · ${order.orderNo}`,
+          status: 'issued',
+          createdBy: user.username || user.sub || 'order-auto',
+          ts: BigInt(nowMs())
+        }
+      });
+      const upd = await tx.mbzOrderV1.update({
+        where: { id: order.id },
+        data: {
+          status: 'issued',
+          licenseId: lic.id,
+          licenseCode: lic.code,
+          paidAt: new Date(),
+          issuedAt: new Date(),
+          paidBy: user.username || user.sub || '',
+          ts: BigInt(nowMs())
+        },
+        include: { license: true }
+      });
+      return { lic, upd };
+    });
+
+    await audit({
+      ctx,
+      module: 'mbz',
+      action: 'order_paid_issue',
+      targetType: 'MbzOrderV1',
+      targetId: order.id,
+      detail: { orderNo: order.orderNo, code: result.lic.code, plan: order.plan }
+    });
+    success(ctx, {
+      order: orderView(result.upd),
+      license: rowView({ ...result.lic, devices: [] }),
+      sendMessage: buildSendMessage({ ...result.lic, customerName: order.customerName || order.contact })
+    });
+  },
+
+  orderCancel: async ctx => {
+    const order = await mustGetOrder(ctx.params.id);
+    if (order.status !== 'pending') throw new BusinessError('BAD_REQUEST', '只有待确认付款的申请可取消');
+    const updated = await prisma.mbzOrderV1.update({
+      where: { id: order.id },
+      data: { status: 'canceled', ts: BigInt(nowMs()) },
+      include: { license: true }
+    });
+    await audit({
+      ctx,
+      module: 'mbz',
+      action: 'order_cancel',
+      targetType: 'MbzOrderV1',
+      targetId: order.id,
+      detail: { orderNo: order.orderNo }
+    });
+    success(ctx, orderView(updated));
   }
 };
 

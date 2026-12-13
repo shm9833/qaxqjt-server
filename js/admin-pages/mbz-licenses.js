@@ -109,8 +109,7 @@
     });
   }
 
-  var devState = { page: 1, pageSize: 10, total: 0 };
-  function loadDevices() {
+  var devState = { page: 1, pageSize: 10, total: 0 };  function loadDevices() {
     var q = '?page=' + devState.page + '&pageSize=' + devState.pageSize;
     var kw = $('mbzDevKeyword').value.trim(); if (kw) q += '&keyword=' + encodeURIComponent(kw);
     var st = $('mbzDevStatus').value; if (st) q += '&status=' + st;
@@ -130,6 +129,74 @@
       }
       $('mbzDevPageInfo').textContent = '共 ' + devState.total + ' 条 · 第 ' + devState.page + ' / ' + Math.max(1, Math.ceil(devState.total / devState.pageSize)) + ' 页';
     }).catch(function (e) { $('mbzDevTbody').innerHTML = '<tr><td colspan="6" class="lc-empty">加载失败：' + esc(e.message) + '</td></tr>'; });
+  }
+
+  // ============ 购买申请（官网提交 → 确认收款一键自动发码）============
+  var ordState = { page: 1, pageSize: 10, total: 0 };
+
+  function loadOrderBadge() {
+    api('GET', '/v1/mbz-orders?status=pending&page=1&pageSize=1').then(function (j) {
+      var n = (j.meta && j.meta.total) || 0;
+      var b = $('mbzOrdBadge');
+      if (b) { b.style.display = n > 0 ? 'inline-block' : 'none'; b.textContent = n > 99 ? '99+' : n; }
+    }).catch(function () {});
+  }
+
+  function loadOrders() {
+    var q = '?page=' + ordState.page + '&pageSize=' + ordState.pageSize;
+    var kw = $('mbzOrdKeyword').value.trim(); if (kw) q += '&keyword=' + encodeURIComponent(kw);
+    var st = $('mbzOrdStatus').value; if (st) q += '&status=' + st;
+    var pl = $('mbzOrdPlan').value; if (pl) q += '&plan=' + pl;
+    $('mbzOrdTbody').innerHTML = '<tr><td colspan="7" class="lc-empty">加载中…</td></tr>';
+    api('GET', '/v1/mbz-orders' + q).then(function (j) {
+      var list = j.data || [], meta = j.meta || {};
+      ordState.total = meta.total || list.length;
+      if (!list.length) { $('mbzOrdTbody').innerHTML = '<tr><td colspan="7" class="lc-empty">暂无购买申请</td></tr>'; }
+      else {
+        $('mbzOrdTbody').innerHTML = list.map(function (o) {
+          var badge = '<span class="badge ' + ({ pending: 'badge-warning', issued: 'badge-success', canceled: 'badge-secondary' }[o.status] || 'badge-secondary') + '">' + esc(o.statusText) + '</span>';
+          var code = o.licenseCode ? '<code>' + esc(o.licenseCode) + '</code><br><button class="btn btn-sm btn-outline" data-ord-copy-code="' + esc(o.licenseCode) + '">复制</button>' : '—';
+          var acts = '';
+          if (o.status === 'pending') {
+            acts += '<button class="btn btn-sm btn-primary" data-ord-paid="' + esc(o.id) + '">已付费·发码</button>';
+            acts += '<button class="btn btn-sm btn-danger" data-ord-cancel="' + esc(o.id) + '">取消</button>';
+          }
+          return '<tr>' +
+            '<td><code>' + esc(o.orderNo) + '</code><br><small style="color:#94a3b8">' + fmt(o.createdAt) + '</small></td>' +
+            '<td>' + esc(o.planName) + ' · ' + esc(o.validityText) + '</td>' +
+            '<td><b>' + esc(o.amountText) + '</b></td>' +
+            '<td>' + esc(o.customerName || '—') + '<br><small style="color:#94a3b8">[' + esc(o.contactTypeText) + '] ' + esc(o.contact) + '</small>' + (o.note ? '<br><small style="color:#94a3b8">' + esc(o.note) + '</small>' : '') + '</td>' +
+            '<td>' + badge + '</td><td>' + code + '</td>' +
+            '<td class="lc-actions-cell">' + (acts || '—') + '</td></tr>';
+        }).join('');
+      }
+      $('mbzOrdPageInfo').textContent = '共 ' + ordState.total + ' 条 · 第 ' + ordState.page + ' / ' + Math.max(1, Math.ceil(ordState.total / ordState.pageSize)) + ' 页';
+      loadOrderBadge();
+    }).catch(function (e) { $('mbzOrdTbody').innerHTML = '<tr><td colspan="7" class="lc-empty">加载失败：' + esc(e.message) + '</td></tr>'; });
+  }
+
+  function markPaid(id) {
+    api('POST', '/v1/mbz-orders/' + id + '/paid', {}).then(function (j) {
+      var lic = j.data.license || {}, ord = j.data.order || {};
+      var msg = j.data.sendMessage || '';
+      showIssued(ord, lic, msg);
+      loadOrders();
+    }).catch(function (e) { toast(e.message, 'error'); });
+  }
+
+  function showIssued(ord, lic, msg) {
+    var modal = $('mbzIssuedModal');
+    if (!modal) {
+      modal = document.createElement('div'); modal.className = 'lc-modal-backdrop'; modal.id = 'mbzIssuedModal';
+      modal.innerHTML = '<div class="lc-modal"><div class="lc-modal-head"><h3>已自动发码</h3><button class="lc-modal-close" data-close="mbzIssuedModal">✕</button></div><div class="lc-modal-body"><div class="lc-form-grid"><div class="full"><label>授权码</label><input id="mbzIssuedCode" readonly /></div><div class="full"><label>发放文案（已复制到剪贴板）</label><textarea id="mbzIssuedMsg" rows="8" readonly></textarea></div></div></div><div class="lc-modal-foot"><button class="btn btn-secondary btn-sm" data-close="mbzIssuedModal">关闭</button><button class="btn btn-primary btn-sm" id="mbzIssuedCopy">复制授权码</button></div></div>';
+      document.body.appendChild(modal);
+      modal.addEventListener('click', function (e) { if (e.target === modal || e.target.hasAttribute('data-close')) closeModal('mbzIssuedModal'); });
+      modal.addEventListener('click', function (e) { if (e.target.id === 'mbzIssuedCopy' || e.target.closest('#mbzIssuedCopy')) copy($('mbzIssuedCode').value, '授权码已复制'); });
+    }
+    $('mbzIssuedCode').value = lic.code || '';
+    $('mbzIssuedMsg').value = msg || '';
+    openModal('mbzIssuedModal');
+    copy(lic.code || '', '授权码已复制，可直接发送给客户');
   }
 
   function showDetail(id) {
@@ -205,8 +272,27 @@
         copy(j.data.sendMessage, '发放文案已复制，可直接发送'); closeModal('mbzSendModal'); loadList();
       }).catch(function (e) { toast(e.message, 'error'); });
     };
-    $('mbzBtnDevices').onclick = function () { $('mbzPaneLicenses').style.display = 'none'; $('mbzPaneDevices').style.display = 'block'; loadDevices(); };
-    $('mbzBtnDevBack').onclick = function () { $('mbzPaneDevices').style.display = 'none'; $('mbzPaneLicenses').style.display = 'block'; loadList(); };
+    $('mbzBtnDevices').onclick = function () { $('mbzPaneLicenses').style.display = 'none'; $('mbzPaneOrders').style.display = 'none'; $('mbzPaneDevices').style.display = 'block'; loadDevices(); };
+    $('mbzBtnDevBack').onclick = function () { $('mbzPaneDevices').style.display = 'none'; $('mbzPaneOrders').style.display = 'none'; $('mbzPaneLicenses').style.display = 'block'; loadList(); };
+    $('mbzBtnOrders').onclick = function () { $('mbzPaneLicenses').style.display = 'none'; $('mbzPaneDevices').style.display = 'none'; $('mbzPaneOrders').style.display = 'block'; ordState.page = 1; loadOrders(); };
+    $('mbzBtnOrdBack').onclick = function () { $('mbzPaneOrders').style.display = 'none'; $('mbzPaneLicenses').style.display = 'block'; loadList(); };
+    $('mbzBtnOrdQuery').onclick = function () { ordState.page = 1; loadOrders(); };
+    $('mbzOrdPrev').onclick = function () { if (ordState.page > 1) { ordState.page--; loadOrders(); } };
+    $('mbzOrdNext').onclick = function () { if (ordState.page * ordState.pageSize < ordState.total) { ordState.page++; loadOrders(); } };
+    $('mbzOrdTbody').addEventListener('click', function (e) {
+      var paid = e.target.closest('button[data-ord-paid]');
+      var cancel = e.target.closest('button[data-ord-cancel]');
+      var copyc = e.target.closest('button[data-ord-copy-code]');
+      if (paid) {
+        if (!confirm('确认已收到该订单的付款？点击后将自动生成授权码并绑定本订单。')) return;
+        markPaid(paid.getAttribute('data-ord-paid'));
+      }
+      if (cancel) {
+        if (!confirm('确定取消该购买申请？')) return;
+        api('POST', '/v1/mbz-orders/' + cancel.getAttribute('data-ord-cancel') + '/cancel', {}).then(function () { toast('已取消'); loadOrders(); }).catch(function (er) { toast(er.message, 'error'); });
+      }
+      if (copyc) copy(copyc.getAttribute('data-ord-copy-code'), '授权码已复制');
+    });
     $('mbzBtnDevQuery').onclick = function () { devState.page = 1; loadDevices(); };
     $('mbzDevPrev').onclick = function () { if (devState.page > 1) { devState.page--; loadDevices(); } };
     $('mbzDevNext').onclick = function () { if (devState.page * devState.pageSize < devState.total) { devState.page++; loadDevices(); } };
@@ -225,6 +311,6 @@
   }
 
   document.addEventListener('DOMContentLoaded', function () {
-    bind(); loadConfig(); loadList(); guardButtons();
+    bind(); loadConfig(); loadList(); loadOrderBadge(); guardButtons();
   });
 })();

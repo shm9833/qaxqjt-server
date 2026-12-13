@@ -6,6 +6,7 @@
  * 设备首次启动登记 → 72 小时试用由服务端计时；授权码激活走服务端库校验；
  * 软件每次启动 / 定时轮询都会取 status，后台停用授权后即时生效。
  */
+const crypto = require('crypto');
 const prisma = require('../utils/prisma');
 const { nowMs } = require('../config');
 const { success } = require('../utils/response');
@@ -14,6 +15,14 @@ const { BusinessError } = require('../middleware/error-handler');
 const TRIAL_MS = 72 * 60 * 60 * 1000;
 const DEVICE_LIMIT = { STD: 1, SME: 5 };
 const STATUS_TEXT = { trial: '试用中', active: '已激活', blocked: '已拦截' };
+
+// 官网购买申请的价格档位（与后台 PLANS / 官网收费口径保持一致）
+const ORDER_PLANS = {
+  STD: { name: '标准版', PERM: '¥198', YEAR: '¥98/年' },
+  SME: { name: '小微企业版', PERM: '¥898', YEAR: '¥398/年' }
+};
+const CONTACT_TYPES = ['wechat', 'qq', 'email', 'phone'];
+const CONTACT_TYPE_TEXT = { wechat: '微信', qq: 'QQ', email: '邮箱', phone: '电话' };
 
 function normalizeDeviceId(raw) {
   const id = String(raw || '').trim();
@@ -169,6 +178,79 @@ const mbzPublicController = {
     }
 
     success(ctx, await statusView(updatedDevice));
+  },
+
+  // 官网提交购买申请：后台收到后，确认收款点「已付费」即自动生成授权码
+  submitOrder: async ctx => {
+    const body = ctx.request.body || {};
+    const plan = String(body.plan || '').toUpperCase();
+    const validity = String(body.validity || 'PERM').toUpperCase();
+    const contactType = String(body.contactType || '').toLowerCase();
+    const contact = String(body.contact || '').trim();
+    if (!ORDER_PLANS[plan])
+      throw new BusinessError('VALIDATION_ERROR', '授权版本必须是 STD（标准版）或 SME（小微企业版）');
+    if (validity !== 'PERM' && validity !== 'YEAR')
+      throw new BusinessError('VALIDATION_ERROR', '期限类型只能是 PERM（永久）或 YEAR（年度）');
+    if (!CONTACT_TYPES.includes(contactType))
+      throw new BusinessError('VALIDATION_ERROR', '联系方式类型必须是 wechat / qq / email / phone');
+    if (contact.length < 4 || contact.length > 120)
+      throw new BusinessError('VALIDATION_ERROR', '请填写有效的联系方式（4~120 字）');
+    // 同一联系方式 10 分钟内最多 3 条申请，防刷
+    const recent = await prisma.mbzOrderV1.count({
+      where: { contact, createdAt: { gte: new Date(Date.now() - 10 * 60 * 1000) } }
+    });
+    if (recent >= 3) throw new BusinessError('TOO_MANY_REQUESTS', '申请提交过于频繁，请 10 分钟后再试');
+
+    const p = ORDER_PLANS[plan];
+    const d = new Date();
+    const ymd = `${d.getFullYear()}${String(d.getMonth() + 1).padStart(2, '0')}${String(d.getDate()).padStart(2, '0')}`;
+    let orderNo = '';
+    for (let i = 0; i < 20; i += 1) {
+      const cand = `MBZORD-${ymd}-${crypto.randomBytes(2).toString('hex').toUpperCase()}`;
+      const hit = await prisma.mbzOrderV1.findUnique({ where: { orderNo: cand } });
+      if (!hit) {
+        orderNo = cand;
+        break;
+      }
+    }
+    if (!orderNo) throw new BusinessError('INTERNAL_ERROR', '订单号生成冲突，请重试');
+
+    const row = await prisma.mbzOrderV1.create({
+      data: {
+        id: `mbzo_${Date.now().toString(36)}${Math.floor(Math.random() * 1e6).toString(36)}`,
+        orderNo,
+        plan,
+        planName: p.name,
+        validity,
+        amountText: p[validity],
+        customerName:
+          String(body.customerName || '')
+            .trim()
+            .slice(0, 100) || null,
+        contactType,
+        contact,
+        note:
+          String(body.note || '')
+            .trim()
+            .slice(0, 500) || null,
+        status: 'pending',
+        source: String(body.source || 'download').slice(0, 40),
+        ts: BigInt(nowMs())
+      }
+    });
+    success(ctx, {
+      orderNo: row.orderNo,
+      plan: row.plan,
+      planName: row.planName,
+      validity: row.validity,
+      amountText: row.amountText,
+      contactTypeText: CONTACT_TYPE_TEXT[contactType],
+      status: row.status,
+      statusText: '待确认付款',
+      hint:
+        `申请已提交（订单号 ${row.orderNo}）。请按官网「收费口径」的金额 ${row.amountText} 完成付款，` +
+        `运营方确认收款后会自动生成授权码并通过${CONTACT_TYPE_TEXT[contactType]}发送给您。`
+    });
   }
 };
 

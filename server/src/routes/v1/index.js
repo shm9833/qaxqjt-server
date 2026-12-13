@@ -195,6 +195,21 @@ v1.post(
   }),
   mbzPublicCtrl.activate
 );
+v1.post(
+  '/public/mbz/order',
+  validate({
+    body: Joi.object({
+      plan: Joi.string().valid('STD', 'SME').required(),
+      validity: Joi.string().valid('PERM', 'YEAR').default('PERM'),
+      customerName: Joi.string().allow('').max(100).optional(),
+      contactType: Joi.string().valid('wechat', 'qq', 'email', 'phone').required(),
+      contact: Joi.string().trim().min(4).max(120).required(),
+      note: Joi.string().allow('').max(500).optional(),
+      source: Joi.string().allow('').max(40).optional()
+    })
+  }),
+  mbzPublicCtrl.submitOrder
+);
 
 // ========== 演出票务（庙会 / 商业 / 公益性演出）==========
 // 公开段：/v1/ticket/public/**（小程序无需登录）；管理段：/v1/ticket/**（登录 + 角色）
@@ -2745,6 +2760,28 @@ v1.post(
   mbzLicensesCtrl.void
 );
 v1.post('/mbz-devices/:deviceId/reset-trial', mbzWrite, mbzLicensesCtrl.resetTrial);
+
+// ========== mbz-orders（明白账官网购买申请：确认收款 → 自动发码）==========
+v1.get(
+  '/mbz-orders',
+  validate({
+    paginate: true,
+    query: Joi.object({
+      keyword: Joi.string().allow('').max(120).optional(),
+      status: Joi.string().valid('pending', 'paid', 'issued', 'canceled').optional(),
+      plan: Joi.string().valid('STD', 'SME').optional()
+    })
+  }),
+  mbzRead,
+  mbzLicensesCtrl.orders
+);
+v1.post('/mbz-orders/:id/paid', mbzWrite, mbzLicensesCtrl.orderPaid);
+v1.post(
+  '/mbz-orders/:id/cancel',
+  validate({ body: Joi.object({ reason: Joi.string().allow('').max(200).optional() }) }),
+  mbzWrite,
+  mbzLicensesCtrl.orderCancel
+);
 
 // ========== self-orders（客户自助下单后台运维）==========
 // 权限：读 = 超管/运营/团长/财务查看/财务管理员/财务出纳；写 = 超管/运营；确认收款 = 财务/管理员

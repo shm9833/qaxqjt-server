@@ -1831,6 +1831,7 @@ model MbzLicenseV1 {
   updatedAt    DateTime      @updatedAt @map("updated_at")
   ts           BigInt        @map("_ts")
   devices      MbzDeviceV1[]
+  orders       MbzOrderV1[]
 
   @@index([status], map: "idx_mbz_lic_status")
   @@index([plan], map: "idx_mbz_lic_plan")
@@ -1855,6 +1856,34 @@ model MbzDeviceV1 {
   @@index([status], map: "idx_mbz_dev_status")
   @@index([lastSeenAt], map: "idx_mbz_dev_seen")
   @@map("mbz_devices_v1")
+}
+
+model MbzOrderV1 {
+  id           String        @id
+  orderNo      String        @unique(map: "uk_mbz_order_no") // MBZORD-YYYYMMDD-XXXX
+  plan         String        @map("plan") // STD/SME
+  planName     String        @map("plan_name")
+  validity     String        @default("PERM") // PERM/YEAR
+  amountText   String        @map("amount_text") // 展示用金额，如 ¥198
+  customerName String?       @map("customer_name")
+  contactType  String        @map("contact_type") // wechat/qq/email/phone
+  contact      String        @map("contact")
+  note         String?
+  status       String        @default("pending") // pending/paid/issued/canceled
+  licenseId    String?       @map("license_id")
+  licenseCode  String?       @map("license_code")
+  paidAt       DateTime?     @map("paid_at")
+  issuedAt     DateTime?     @map("issued_at")
+  paidBy       String?       @map("paid_by") // 确认付款的后台账号
+  source       String?       // 来源页标识，如 download
+  createdAt    DateTime      @default(now()) @map("created_at")
+  updatedAt    DateTime      @updatedAt @map("updated_at")
+  ts           BigInt        @map("_ts")
+  license      MbzLicenseV1? @relation(fields: [licenseId], references: [id])
+
+  @@index([status], map: "idx_mbz_ord_status")
+  @@index([createdAt], map: "idx_mbz_ord_created")
+  @@map("mbz_orders_v1")
 }
 
 // ============================================================
