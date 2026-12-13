@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-<title>智能客服 · 待处理问题 - 秦安县秦剧团云端预约管理系统</title>
+<title>智能客服 · 待办闭环 - 秦安县秦剧团云端预约管理系统</title>
 <link rel="icon" type="image/svg+xml" href="../favicon.svg" />
 <script>
   // 前置鉴权：无 token 直接回登录页，避免白屏越权
@@ -31,7 +31,11 @@
   .topbar .sp{margin-left:auto;display:flex;gap:10px;align-items:center;}
   .topbar a{color:#fff;text-decoration:none;font-size:13px;opacity:.9;}
   .topbar a:hover{opacity:1;text-decoration:underline;}
-  .wrap{padding:18px 22px 40px;max-width:1180px;margin:0 auto;}
+  .wrap{padding:18px 22px 40px;max-width:1320px;margin:0 auto;}
+  .stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;margin-bottom:14px;}
+  .stat{background:#fff;border:1px solid var(--line);border-radius:12px;padding:13px 15px;}
+  .stat .k{font-size:12.5px;color:#8a7a62;}
+  .stat .v{font-size:1.5rem;font-weight:700;margin-top:4px;}
   .toolbar{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:14px;}
   .tab{padding:8px 16px;border-radius:999px;border:1px solid var(--line);background:#fff;
     cursor:pointer;font-size:13px;color:#6b5f4c;font-family:inherit;}
@@ -40,47 +44,66 @@
     cursor:pointer;font-family:inherit;font-size:13px;color:#4a4235;}
   .btn:hover{border-color:var(--gold);color:var(--red);}
   .btn.pri{background:linear-gradient(135deg,var(--red),var(--red-2));color:#fff;border-color:transparent;}
+  .btn.sm{padding:4px 9px;font-size:12px;}
   .card{background:#fff;border-radius:12px;border:1px solid var(--line);overflow:hidden;
     box-shadow:0 2px 10px rgba(139,0,0,.05);}
   table{width:100%;border-collapse:collapse;}
-  th,td{padding:11px 14px;text-align:left;font-size:13px;vertical-align:top;border-bottom:1px solid #f4efe4;}
+  th,td{padding:10px 12px;text-align:left;font-size:13px;vertical-align:top;border-bottom:1px solid #f4efe4;}
   th{background:#fdfaf4;color:#7a6a52;font-weight:600;font-size:12.5px;white-space:nowrap;}
   tr:hover td{background:#fffdf8;}
-  td.q{font-size:14px;line-height:1.6;color:#333;}
-  td.t{white-space:nowrap;color:#8a7a62;font-size:12.5px;}
+  td.t{white-space:nowrap;color:#8a7a62;font-size:12.2px;}
   .tag{display:inline-block;padding:2px 8px;border-radius:6px;font-size:11.5px;white-space:nowrap;}
-  .tag.new{background:#fdecec;color:#8B0000;}
-  .tag.handled{background:#eaf6ee;color:#1f7a44;}
-  .tag.ignored{background:#f0f0f0;color:#777;}
-  .tag.auto{background:#fff7e6;color:#9a6a00;}
-  .empty{padding:56px 20px;text-align:center;color:#a99a80;}
+  .p-urgent{background:#fdecec;color:#8B0000;font-weight:700;}
+  .p-high{background:#fff1e6;color:#b45309;font-weight:600;}
+  .p-normal{background:#eff6ff;color:#0f4c81;}
+  .p-low{background:#f4f4f5;color:#52525b;}
+  .s-open{background:#fff7e6;color:#9a6a00;}
+  .s-closed{background:#eaf6ee;color:#1f7a44;}
+  .s-ignored{background:#f0f0f0;color:#777;}
+  .empty{padding:48px 20px;text-align:center;color:#a99a80;}
   .pager{display:flex;gap:10px;justify-content:flex-end;align-items:center;margin-top:14px;font-size:12.5px;color:#8a7a62;}
   .toast{position:fixed;left:50%;top:18px;transform:translateX(-50%);background:#333;color:#fff;
-    padding:9px 16px;border-radius:8px;font-size:13px;opacity:0;transition:opacity .25s;pointer-events:none;z-index:99;}
+    padding:9px 16px;border-radius:8px;font-size:13px;opacity:0;transition:opacity .25s;pointer-events:none;z-index:99;max-width:80vw;}
   .toast.on{opacity:.94;}
-  .note-in{width:100%;min-width:120px;border:1px solid var(--line);border-radius:6px;padding:5px 7px;
-    font-family:inherit;font-size:12.5px;}
+  .ops{display:flex;flex-direction:column;gap:5px;}
+  .ops select,.ops input{width:100%;padding:4px 6px;border:1px solid var(--line);border-radius:6px;font-family:inherit;font-size:12px;}
+  .sla-ok{color:#166534;}
+  .sla-warn{color:#b45309;}
+  .sla-bad{color:#b91c1c;font-weight:700;}
+  .modal{position:fixed;inset:0;background:rgba(0,0,0,.45);display:none;align-items:center;justify-content:center;z-index:1200;}
+  .modal.on{display:flex;}
+  .modal .box{background:#fff;border-radius:14px;max-width:560px;width:92%;padding:20px 22px;}
+  .modal h4{margin:0 0 10px;font-size:15px;color:var(--red);}
+  .modal .sug{background:#fdfaf4;border:1px solid var(--line);border-radius:10px;padding:12px;font-size:13px;line-height:1.7;}
+  .modal textarea{width:100%;padding:8px 10px;border:1px solid var(--line);border-radius:8px;font-family:inherit;font-size:13px;resize:vertical;}
 </style>
 </head>
 <body>
 
 <div class="topbar">
-  <h1>智能客服 · 待处理问题</h1>
-  <span class="badge" id="pendingBadge">待处理 0</span>
+  <h1>💬 智能客服 · 待办闭环</h1>
+  <span class="badge" id="pendingBadge">待办 0</span>
   <div class="sp">
     <a href="index.html">← 返回后台首页</a>
-    <a href="/kefu.html" target="_blank" rel="noopener">打开客服窗口</a>
+    <a href="/admin/kefu.html" target="_blank" rel="noopener">打开客服窗口</a>
   </div>
 </div>
 
 <div class="wrap">
+
+  <div class="stats" id="statsBox"></div>
+
   <div class="toolbar">
-    <button class="tab on" data-status="new">待处理</button>
-    <button class="tab" data-status="handled">已处理</button>
-    <button class="tab" data-status="ignored">已忽略</button>
-    <button class="tab" data-status="">全部</button>
-    <input id="kw" class="btn" style="min-width:200px;cursor:text" placeholder="搜索问题内容…" />
+    <button class="tab on" data-scope="open">进行中</button>
+    <button class="tab" data-scope="overdue">已超时</button>
+    <button class="tab" data-scope="closed">已闭环</button>
+    <button class="tab" data-scope="all">全部</button>
+    <select id="catFilter" class="btn" style="min-width:150px;cursor:pointer;">
+      <option value="">全部分类</option>
+    </select>
+    <input id="kw" class="btn" style="min-width:200px;cursor:text" placeholder="搜索访客问题…" />
     <button class="btn" id="searchBtn">搜索</button>
+    <button class="btn" id="sweepBtn">超时扫描</button>
     <button class="btn pri" id="reloadBtn">刷新</button>
   </div>
 
@@ -88,15 +111,18 @@
     <table>
       <thead>
         <tr>
-          <th style="width:130px">时间</th>
-          <th>访客问题</th>
-          <th style="width:130px">来源页面</th>
-          <th style="width:88px">状态</th>
-          <th style="width:210px">处理</th>
+          <th style="width:126px">时间</th>
+          <th>访客问题 / 自动分类依据</th>
+          <th style="width:110px">分类</th>
+          <th style="width:76px">优先级</th>
+          <th style="width:110px">受理人</th>
+          <th style="width:110px">时限</th>
+          <th style="width:74px">状态</th>
+          <th style="width:230px">处置</th>
         </tr>
       </thead>
       <tbody id="rows">
-        <tr><td colspan="5" class="empty">加载中…</td></tr>
+        <tr><td colspan="8" class="empty">加载中…</td></tr>
       </tbody>
     </table>
   </div>
@@ -108,6 +134,19 @@
   </div>
 </div>
 
+<div class="modal" id="dlg">
+  <div class="box">
+    <h4 id="dlgTitle">处置待办</h4>
+    <div id="dlgSug" class="sug" style="margin-bottom:12px;display:none;"></div>
+    <label style="font-size:12.5px;color:#7a6a52;display:block;margin-bottom:5px;">处置说明（闭环必填，写入台账留痕）</label>
+    <textarea id="dlgNote" rows="3" placeholder="例：已电话回复客户，确认改为 12-18 场次并重发确认单"></textarea>
+    <div style="display:flex;gap:10px;justify-content:flex-end;margin-top:14px;">
+      <button class="btn" id="dlgCancel">取消</button>
+      <button class="btn pri" id="dlgOk">确认闭环</button>
+    </div>
+  </div>
+</div>
+
 <div class="toast" id="toast"></div>
 
 <script src="../js/admin-pages/message-guard.js?v=20261208b"></script>
@@ -116,13 +155,19 @@
   'use strict';
 
   var API = '/api';
-  var page = 1, pageSize = 20, status = 'new', keyword = '';
+  var page = 1, pageSize = 20, scope = 'open', keyword = '', category = '';
+  var AGENTS = [], CUR = null;
+  var CAT_LABEL = {
+    payment: '支付/扣款', complaint: '投诉/服务', refund: '退款/退票', reschedule: '改期/档期',
+    invoice: '发票/凭证', booking: '预约/名额', contract: '签约/合同', account: '账号/登录', other: '其他咨询'
+  };
 
   function token() { try { return localStorage.getItem('qaxqjt_access_token') || ''; } catch (e) { return ''; } }
+  function $(s) { return document.querySelector(s); }
   function toast(msg) {
     var t = document.getElementById('toast');
     t.textContent = msg; t.classList.add('on');
-    clearTimeout(t._tm); t._tm = setTimeout(function () { t.classList.remove('on'); }, 1800);
+    clearTimeout(t._tm); t._tm = setTimeout(function () { t.classList.remove('on'); }, 2000);
   }
   function esc(s) {
     return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;')
@@ -157,48 +202,99 @@
     return j;
   }
 
+  function renderStats(st) {
+    var items = [
+      { k: '今日新增', v: st.todayNew, c: '#0F4C81' },
+      { k: '待认领', v: st.unassigned, c: st.unassigned ? '#b45309' : '#166534' },
+      { k: '处理中', v: st.inProgress, c: '#0F4C81' },
+      { k: '已超时', v: st.overdue, c: st.overdue ? '#b91c1c' : '#166534' },
+      { k: '闭环率', v: st.closeRate == null ? '—' : st.closeRate + '%', c: '#166534' },
+      { k: '平均处置', v: st.avgMinutes == null ? '—' : st.avgMinutes + ' 分', c: '#7a6a52' }
+    ];
+    $('#statsBox').innerHTML = items.map(function (i) {
+      return '<div class="stat"><div class="k">' + esc(i.k) + '</div><div class="v" style="color:' + i.c + '">' + esc(i.v) + '</div></div>';
+    }).join('');
+  }
+
+  function slaCell(r) {
+    if (r.status !== 'new' && r.status !== 'assigned') return '<span style="color:#a99a80">—</span>';
+    if (r.overdueMinutes > 0) return '<span class="sla-bad">超时 ' + r.overdueMinutes + ' 分</span>';
+    if (!r.dueAt) return '<span style="color:#a99a80">未定时限</span>';
+    var left = Math.round((new Date(r.dueAt).getTime() - Date.now()) / 60000);
+    var cls = left <= 60 ? 'sla-warn' : 'sla-ok';
+    return '<span class="' + cls + '">剩余 ' + left + ' 分</span><div class="t">' + esc(fmtTime(r.dueAt)) + '</div>';
+  }
+
+  function agentOptions(sel) {
+    return '<option value="">待认领</option>' + AGENTS.map(function (a) {
+      return '<option value="' + esc(a.id) + '"' + (a.id === sel ? ' selected' : '') + '>' + esc(a.name) + '</option>';
+    }).join('');
+  }
+
+  async function loadSummary() {
+    try {
+      var j = await api('/v1/kefu/summary');
+      var d = j.data || {};
+      renderStats(d.stats || {});
+      AGENTS = d.agents || [];
+      var cats = d.byCategory || [];
+      var cur = $('#catFilter').value;
+      $('#catFilter').innerHTML = '<option value="">全部分类</option>' + cats.map(function (c) {
+        return '<option value="' + esc(c.category) + '"' + (c.category === cur ? ' selected' : '') + '>' + esc(c.label) + '（' + c.count + '）</option>';
+      }).join('');
+      var st = d.stats || {};
+      $('#pendingBadge').textContent = '待办 ' + ((st.unassigned || 0) + (st.inProgress || 0)) + ' · 超时 ' + (st.overdue || 0);
+    } catch (e) { /* 统计失败不阻断列表 */ }
+  }
+
   async function load() {
     var tbody = document.getElementById('rows');
-    tbody.innerHTML = '<tr><td colspan="5" class="empty">加载中…</td></tr>';
+    tbody.innerHTML = '<tr><td colspan="8" class="empty">加载中…</td></tr>';
     try {
-      var q = '/v1/kefu/unanswered?page=' + page + '&pageSize=' + pageSize;
-      if (status) q += '&status=' + encodeURIComponent(status);
+      var q = '/v1/kefu/todos?page=' + page + '&pageSize=' + pageSize + (scope !== 'all' ? '&scope=' + scope : '');
+      if (category) q += '&category=' + encodeURIComponent(category);
       if (keyword) q += '&keyword=' + encodeURIComponent(keyword);
       var j = await api(q);
       render(j.data || [], j.meta || {});
     } catch (e) {
-      tbody.innerHTML = '<tr><td colspan="5" class="empty">加载失败：' + esc(e.message) + '</td></tr>';
+      tbody.innerHTML = '<tr><td colspan="8" class="empty">加载失败：' + esc(e.message) + '</td></tr>';
     }
-    refreshPending();
+    loadSummary();
   }
 
   function render(rows, meta) {
     var tbody = document.getElementById('rows');
     if (!rows.length) {
-      tbody.innerHTML = '<tr><td colspan="5" class="empty">暂无记录</td></tr>';
+      tbody.innerHTML = '<tr><td colspan="8" class="empty">暂无待办</td></tr>';
     } else {
       tbody.innerHTML = rows.map(function (r) {
-        // 自动回复状态统一走枚举归一：未知值不再冒充「自动答复」
-        var rep = (window.MsgGuard && window.MsgGuard.normalizeReplyStatus)
-          ? window.MsgGuard.normalizeReplyStatus(r.status)
-          : { code: 'unknown', label: '状态未知', raw: r.status };
-        var repCls = rep.code === 'replied' ? 'handled' : rep.code === 'pending' ? 'new'
-          : rep.code === 'auto' ? 'auto' : 'ignored';
-        var st = rep.label;
+        var pcls = 'p-' + (r.priority || 'normal');
+        var stCls = r.status === 'handled' ? 's-closed' : r.status === 'ignored' ? 's-ignored' : 's-open';
+        var stText = r.status === 'handled' ? '已闭环' : r.status === 'ignored' ? '已忽略'
+          : (r.status === 'assigned' ? '处理中' : '待认领');
         var ops = '';
-        if (r.status === 'new') {
-          ops = '<input class="note-in" data-note="' + esc(r.id) + '" placeholder="备注（可选）" />' +
-            '<div style="margin-top:6px;display:flex;gap:6px">' +
-            '<button class="btn" data-act="handled" data-id="' + esc(r.id) + '">标记已处理</button>' +
-            '<button class="btn" data-act="ignored" data-id="' + esc(r.id) + '">忽略</button></div>';
+        if (r.status === 'new' || r.status === 'assigned') {
+          ops = '<div class="ops">' +
+            '<select data-assign="' + esc(r.id) + '">' + agentOptions(r.assigneeId) + '</select>' +
+            '<input data-note="' + esc(r.id) + '" placeholder="处置说明（闭环必填）" />' +
+            '<div style="display:flex;gap:6px;flex-wrap:wrap;">' +
+            '<button class="btn sm pri" data-close="' + esc(r.id) + '">闭环</button>' +
+            '<button class="btn sm" data-sug="' + esc(r.id) + '">话术</button>' +
+            '<button class="btn sm" data-ignore="' + esc(r.id) + '">忽略</button>' +
+            '</div></div>';
         } else {
-          ops = '<span style="color:#8a7a62;font-size:12.5px">' + esc(r.note || '—') + '</span>';
+          ops = '<span class="t">' + esc(r.note || '—') + '</span>';
         }
         return '<tr>' +
           '<td class="t">' + esc(fmtTime(r.createdAt)) + '</td>' +
-          '<td class="q">' + esc(r.question) + '</td>' +
-          '<td class="t">' + esc(r.page || '-') + '</td>' +
-          '<td><span class="tag ' + repCls + '">' + st + '</span>' + (rep.raw && rep.valid === false ? '<div style="font-size:11px;color:#a33a2c">原值：' + esc(rep.raw) + '</div>' : '') + '</td>' +
+          '<td><div style="line-height:1.6;color:#333;">' + esc(r.question) + '</div>' +
+            (r.autoNote ? '<div class="t" style="margin-top:3px;">' + esc(r.autoNote) + '</div>' : '') +
+            (r.page ? '<div class="t">来源：' + esc(r.page) + '</div>' : '') + '</td>' +
+          '<td>' + esc(CAT_LABEL[r.category] || r.categoryLabel || '未分类') + '</td>' +
+          '<td><span class="tag ' + pcls + '">' + esc(r.priorityLabel || r.priority) + '</span></td>' +
+          '<td>' + esc(r.assigneeName || '待认领') + (r.escalatedAt ? '<div class="t" style="color:#b91c1c;">已升级</div>' : '') + '</td>' +
+          '<td>' + slaCell(r) + '</td>' +
+          '<td><span class="tag ' + stCls + '">' + stText + '</span></td>' +
           '<td>' + ops + '</td>' +
           '</tr>';
       }).join('');
@@ -210,47 +306,86 @@
     document.getElementById('nextBtn').disabled = page >= pageCount;
   }
 
-  async function refreshPending() {
-    try {
-      var j = await api('/v1/kefu/pending');
-      document.getElementById('pendingBadge').textContent = '待处理 ' + ((j.data && j.data.pending) || 0);
-    } catch (e) { /* 忽略 */ }
+  function openDlg(id) {
+    CUR = id;
+    $('#dlgTitle').textContent = '处置待办 · 闭环';
+    var noteEl = document.querySelector('[data-note="' + id + '"]');
+    $('#dlgNote').value = noteEl ? noteEl.value : '';
+    $('#dlgSug').style.display = 'none';
+    $('#dlg').classList.add('on');
   }
 
-  async function act(id, next, note) {
+  document.getElementById('dlgCancel').addEventListener('click', function () { $('#dlg').classList.remove('on'); });
+  document.getElementById('dlgOk').addEventListener('click', async function () {
+    var note = ($('#dlgNote').value || '').trim();
+    if (!note) { toast('请填写处置说明后再闭环'); return; }
     try {
-      await api('/v1/kefu/unanswered/' + encodeURIComponent(id), {
-        method: 'PATCH',
-        body: { status: next, note: note || '' }
-      });
-      toast(next === 'handled' ? '已标记处理' : '已忽略');
+      await api('/v1/kefu/todos/' + encodeURIComponent(CUR) + '/close', { method: 'POST', body: { note: note } });
+      $('#dlg').classList.remove('on');
+      toast('已闭环');
       load();
-    } catch (e) {
-      toast('操作失败：' + e.message);
-    }
-  }
+    } catch (e) { toast('闭环失败：' + e.message); }
+  });
 
-  document.addEventListener('click', function (e) {
+  document.addEventListener('change', async function (e) {
+    var s = e.target;
+    if (!s.dataset || s.dataset.assign == null) return;
+    try {
+      await api('/v1/kefu/todos/' + encodeURIComponent(s.dataset.assign) + '/assign', { method: 'POST', body: { assigneeId: s.value || null } });
+      toast(s.value ? '已分配' : '已退回待认领');
+      load();
+    } catch (err) { toast('分配失败：' + err.message); }
+  });
+
+  document.addEventListener('click', async function (e) {
     var b = e.target.closest('button');
     if (!b) return;
-    if (b.dataset.act && b.dataset.id) {
-      var noteEl = document.querySelector('[data-note="' + b.dataset.id + '"]');
-      act(b.dataset.id, b.dataset.act, noteEl ? noteEl.value : '');
+    if (b.dataset.close) { openDlg(b.dataset.close); return; }
+    if (b.dataset.ignore) {
+      var noteEl = document.querySelector('[data-note="' + b.dataset.ignore + '"]');
+      try {
+        await api('/v1/kefu/todos/' + encodeURIComponent(b.dataset.ignore) + '/ignore', { method: 'POST', body: { note: noteEl ? noteEl.value : '' } });
+        toast('已忽略'); load();
+      } catch (err) { toast('操作失败：' + err.message); }
+      return;
+    }
+    if (b.dataset.sug) {
+      try {
+        var j = await api('/v1/kefu/todos/' + encodeURIComponent(b.dataset.sug) + '/suggestion');
+        var d = j.data || {};
+        CUR = b.dataset.sug;
+        $('#dlgTitle').textContent = '处置建议 · ' + (d.categoryLabel || '');
+        $('#dlgSug').style.display = 'block';
+        $('#dlgSug').innerHTML = '<div><b>建议话术：</b>' + esc(d.reply) + '</div>' +
+          '<div style="margin-top:8px;"><b>下一步：</b>' + esc(d.nextAction) + '</div>' +
+          '<div class="t" style="margin-top:6px;">优先级 ' + esc(d.priorityLabel) + ' · 时限 ' + esc(d.slaMinutes) + ' 分钟</div>';
+        $('#dlgNote').value = d.reply || '';
+        $('#dlg').classList.add('on');
+      } catch (err) { toast('获取建议失败：' + err.message); }
       return;
     }
     if (b.classList.contains('tab')) {
-      document.querySelectorAll('.tab').forEach(function (x) { x.classList.remove('on'); });
+      document.querySelectorAll('.toolbar .tab').forEach(function (x) { x.classList.remove('on'); });
       b.classList.add('on');
-      status = b.dataset.status; page = 1; load();
+      scope = b.dataset.scope || 'open'; page = 1; load();
     }
   });
 
+  document.getElementById('catFilter').addEventListener('change', function () { category = this.value; page = 1; load(); });
   document.getElementById('reloadBtn').addEventListener('click', function () { load(); });
   document.getElementById('searchBtn').addEventListener('click', function () {
     keyword = document.getElementById('kw').value.trim(); page = 1; load();
   });
   document.getElementById('kw').addEventListener('keydown', function (e) {
     if (e.key === 'Enter') { keyword = this.value.trim(); page = 1; load(); }
+  });
+  document.getElementById('sweepBtn').addEventListener('click', async function () {
+    try {
+      var j = await api('/v1/kefu/todos/sweep', { method: 'POST', body: { limit: 200 } });
+      var d = j.data || {};
+      toast('扫描 ' + d.scanned + ' 条，升级 ' + d.escalated + ' 条');
+      load();
+    } catch (e) { toast('扫描失败：' + e.message); }
   });
   document.getElementById('prevBtn').addEventListener('click', function () { if (page > 1) { page--; load(); } });
   document.getElementById('nextBtn').addEventListener('click', function () { page++; load(); });

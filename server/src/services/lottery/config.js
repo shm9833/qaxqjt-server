@@ -122,6 +122,13 @@ function validate(next) {
     throw new BusinessError('VALIDATION_ERROR', '发放渠道不合法');
   }
 
+  if (next.maxAmountCap != null) {
+    const cap = toNum(next.maxAmountCap);
+    if (!Number.isFinite(cap) || cap <= 0) {
+      throw new BusinessError('VALIDATION_ERROR', '奖金池封顶额须为正数（留空表示不封顶）');
+    }
+  }
+
   if (next.drawMode === 'tiered') {
     if (!Array.isArray(next.tiers) || !next.tiers.length) {
       throw new BusinessError('VALIDATION_ERROR', '抽奖档位不能为空');

@@ -690,6 +690,11 @@ html.fin-debt-protect .admin-layout, body.fin-debt-protect .admin-layout { max-h
             <span>注册码管理</span>
             <span class="menu-badge">NEW</span>
           </a>
+          <a href="mbz-licenses.html" data-role-level="500" class="admin-menu-item">
+            <span class="menu-icon">📒</span>
+            <span>明白账授权管理</span>
+            <span class="menu-badge">NEW</span>
+          </a>
           <a href="auto-issue.html" data-role-level="500" class="admin-menu-item">
             <span class="menu-icon">📮</span>
             <span>自动发码</span>
@@ -1173,8 +1178,8 @@ html.fin-debt-protect .admin-layout, body.fin-debt-protect .admin-layout { max-h
             <div class="admin-card-body" style="padding:0;">
               <div class="table-wrapper" style="border:none;box-shadow:none;border-radius:0;">
                 <table>
-                  <thead><tr><th>编码</th><th>名称</th><th>类型</th><th>收入科目</th><th>费用科目</th><th>业务域</th><th>状态</th></tr></thead>
-                  <tbody id="foAccTbody"><tr><td colspan="7" style="text-align:center;padding:24px;color:var(--text-light);">正在加载科目表…</td></tr></tbody>
+                  <thead><tr><th>科目编码</th><th>科目名称</th><th>科目类别</th><th>余额方向</th><th>上级科目</th><th>状态</th></tr></thead>
+                  <tbody id="foAccTbody"><tr><td colspan="6" style="text-align:center;padding:24px;color:var(--text-light);">正在加载科目表…</td></tr></tbody>
                 </table>
               </div>
             </div>
@@ -1184,26 +1189,62 @@ html.fin-debt-protect .admin-layout, body.fin-debt-protect .admin-layout { max-h
         <!-- ========== 新增：税费计提 ========== -->
         <div class="tab-content" id="tab-税费">
           <div class="admin-card" style="margin-bottom:20px;">
-            <div class="admin-card-header"><h3>🧾 税率配置</h3><button class="btn" id="foTaxSave">保存配置</button></div>
+            <div class="admin-card-header"><h3>🧾 税率配置（计提配置位置）</h3><button class="btn" id="foTaxSave">保存配置</button></div>
             <div class="admin-card-body">
               <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:14px;">
-                <div><label style="font-size:0.82rem;color:#555;">销项税率 VAT_OUTPUT_RATE（%）</label><input type="number" step="0.01" min="0" max="100" id="foTaxVat" class="form-control"></div>
-                <div><label style="font-size:0.82rem;color:#555;">附加税率 SURCHARGE_RATE（%）</label><input type="number" step="0.01" min="0" max="100" id="foTaxSur" class="form-control"></div>
-                <div><label style="font-size:0.82rem;color:#555;">免税分类（逗号分隔）</label><input type="text" id="foTaxExempt" class="form-control"></div>
+                <div><label style="font-size:0.82rem;color:#555;">销项税率（%）</label><input type="number" step="0.01" min="0" max="100" id="foTaxVat" class="form-control" placeholder="小规模减按 1；一般纳税人 6"></div>
+                <div><label style="font-size:0.82rem;color:#555;">附加税率（%）</label><input type="number" step="0.01" min="0" max="100" id="foTaxSur" class="form-control" placeholder="市区 12；六税两费减半后 6"></div>
+                <div><label style="font-size:0.82rem;color:#555;">免税业务分类（逗号分隔）</label><input type="text" id="foTaxExempt" class="form-control" placeholder="公益性演出"></div>
               </div>
-              <small style="color:#b45309;display:block;margin-top:10px;">⚠️ 税率默认为 0（计提关闭）。须经财务书面确认后再配置；配置后对收入凭证计提销项税与附加税。</small>
+              <small style="color:#b45309;display:block;margin-top:10px;">⚠️ 税率默认为 0（即计提关闭）。须经财务书面确认后再配置；配置后仅对「收入类凭证」计提销项税与附加税，历史凭证不受影响。</small>
             </div>
           </div>
+
+          <div class="admin-card" style="margin-bottom:20px;">
+            <div class="admin-card-header"><h3>🏷 小微企业税率口径（一键套用）</h3><span id="foTaxProfileNow" style="font-size:0.82rem;color:#666;">当前口径判定中…</span></div>
+            <div class="admin-card-body">
+              <div id="foTaxProfiles" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:12px;"></div>
+              <small style="color:#666;display:block;margin-top:10px;">口径依据：小规模纳税人征收率 3%，2023–2027 年减按 1%（财政部 税务总局公告 2023 年第 19 号）；附加税费「六税两费」减半；小型微利企业所得税实际税负 5%（年应纳税所得额 ≤300 万元）。企业所得税按季预缴、年度汇算，不在凭证级计提。</small>
+            </div>
+          </div>
+
+          <div class="admin-card" style="margin-bottom:20px;">
+            <div class="admin-card-header">
+              <h3>✅ 计提确认（待计提收入凭证清单）</h3>
+              <div style="display:flex;gap:10px;align-items:center;">
+                <input type="month" id="foAccMonth" class="form-control" style="width:auto;padding:6px 10px;">
+                <button class="btn btn-secondary" id="foAccRefresh">刷新清单</button>
+                <button class="btn" id="foAccBatch">批量计提（选中）</button>
+              </div>
+            </div>
+            <div class="admin-card-body" style="padding:0;">
+              <div style="padding:12px 16px;border-bottom:1px solid var(--border-light);display:flex;gap:14px;flex-wrap:wrap;font-size:0.85rem;color:#555;">
+                <span>待计提：<b id="foAccPending">-</b> 张</span>
+                <span>预估税额合计：<b id="foAccTax">-</b></span>
+                <span style="color:#b45309;">确认入口：本清单一行的「确认计提」按钮（幂等，重复点击不会多计）</span>
+              </div>
+              <div class="table-wrapper" style="border:none;box-shadow:none;border-radius:0;">
+                <table>
+                  <thead><tr><th style="width:36px;"><input type="checkbox" id="foAccAll" /></th><th>凭证号</th><th>日期</th><th>摘要</th><th style="text-align:right;">收入金额</th><th style="text-align:right;">预估销项税</th><th style="text-align:right;">预估附加税</th><th>状态</th><th>操作</th></tr></thead>
+                  <tbody id="foAccTbody"><tr><td colspan="9" style="text-align:center;padding:24px;color:var(--text-light);">正在加载待计提清单…</td></tr></tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+
           <div class="admin-card">
-            <div class="admin-card-header"><h3>🧮 计提操作</h3></div>
+            <div class="admin-card-header">
+              <h3>🧮 手工计提（按凭证号）</h3>
+            </div>
             <div class="admin-card-body">
               <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;">
-                <input type="text" id="foTaxVoucher" class="form-control" style="width:280px;" placeholder="输入收入凭证号，如 LSR20261209-0001">
+                <input type="text" id="foTaxVoucher" class="form-control" style="width:300px;" placeholder="输入收入凭证号，如 LSR20261209-0001">
                 <button class="btn" id="foTaxAccrue">计提税费</button>
               </div>
-              <small style="color:#666;display:block;margin-top:8px;">同一张凭证只能计提一次（幂等保护，重复提交会被拒绝）。</small>
+              <small style="color:#666;display:block;margin-top:8px;">同一张凭证只能计提一次（幂等保护，重复提交直接返回既有计提单，不会重复入账）。</small>
             </div>
           </div>
+
           <div class="admin-card" style="margin-top:20px;">
             <div class="admin-card-header"><h3>📋 计提流水</h3></div>
             <div class="admin-card-body" style="padding:0;">
@@ -1247,6 +1288,31 @@ html.fin-debt-protect .admin-layout, body.fin-debt-protect .admin-layout { max-h
                 <table>
                   <thead><tr><th>级别</th><th>类型</th><th>问题</th><th style="text-align:right;">金额</th><th>次数</th><th>最近发现</th><th>状态</th><th>操作</th></tr></thead>
                   <tbody id="foAlertTbody"><tr><td colspan="8" style="text-align:center;padding:24px;color:var(--text-light);">正在加载告警…</td></tr></tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+
+          <!-- 草稿凭证长期未复核：warning 告警的处置入口（此前后台无复核位置） -->
+          <div class="admin-card" style="margin-top:20px;">
+            <div class="admin-card-header">
+              <h3>📝 草稿凭证待复核（「草稿未复核」告警的处置入口）</h3>
+              <div style="display:flex;gap:10px;align-items:center;">
+                <span style="font-size:0.82rem;color:#666;">超期天数</span>
+                <input type="number" min="1" max="365" id="foStaleDays" class="form-control" style="width:90px;padding:6px 10px;" value="3">
+                <button class="btn btn-secondary" id="foStaleRefresh">刷新</button>
+                <button class="btn" id="foStaleCheck">批量复核选中</button>
+              </div>
+            </div>
+            <div class="admin-card-body" style="padding:0;">
+              <div style="padding:12px 16px;border-bottom:1px solid var(--border-light);font-size:0.85rem;color:#555;">
+                待复核 <b id="foStaleCount">-</b> 张 · 涉及金额 <b id="foStaleAmount">-</b>
+                <span style="color:#b45309;margin-left:10px;">复核动作：draft → checked（复核后不可撤回，需由制单人以外的账号执行）</span>
+              </div>
+              <div class="table-wrapper" style="border:none;box-shadow:none;border-radius:0;">
+                <table>
+                  <thead><tr><th style="width:36px;"><input type="checkbox" id="foStaleAll" /></th><th>凭证号</th><th>日期</th><th>分类</th><th>摘要</th><th style="text-align:right;">金额</th><th style="text-align:right;">超期</th><th style="width:90px;">操作</th></tr></thead>
+                  <tbody id="foStaleTbody"><tr><td colspan="8" style="text-align:center;padding:24px;color:var(--text-light);">正在加载草稿凭证…</td></tr></tbody>
                 </table>
               </div>
             </div>
@@ -1300,9 +1366,37 @@ html.fin-debt-protect .admin-layout, body.fin-debt-protect .admin-layout { max-h
               </div>
             </div>
           </div>
+
+          <!-- 业务单据 ↔ 财务凭证 关联（预约单 / 订单 / 结算单 / 派息 / 退款） -->
+          <div class="admin-card" style="margin-top:20px;">
+            <div class="admin-card-header">
+              <h3>🔗 业务单据 ↔ 凭证关联</h3>
+              <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;">
+                <select id="foLinkType" class="form-control" style="width:auto;padding:6px 10px;">
+                  <option value="order">演出订单</option>
+                  <option value="appointment">预约单</option>
+                  <option value="settlement">分账结算单</option>
+                  <option value="payout">抽奖派息</option>
+                  <option value="refund">退款单</option>
+                </select>
+                <input type="text" id="foLinkNo" class="form-control" style="width:240px;" placeholder="输入业务单号，如 QX202612…">
+                <button class="btn" id="foLinkQuery">查询关联凭证</button>
+                <button class="btn btn-secondary" id="foLinkBackfill">补建历史关联</button>
+              </div>
+            </div>
+            <div class="admin-card-body" style="padding:0;">
+              <div style="padding:12px 16px;border-bottom:1px solid var(--border-light);font-size:0.85rem;color:#555;" id="foLinkCoverage">关联覆盖率加载中…</div>
+              <div class="table-wrapper" style="border:none;box-shadow:none;border-radius:0;">
+                <table>
+                  <thead><tr><th>凭证号</th><th>日期</th><th>类型</th><th>分类</th><th>摘要</th><th style="text-align:right;">借方</th><th style="text-align:right;">贷方</th><th>状态</th></tr></thead>
+                  <tbody id="foLinkTbody"><tr><td colspan="8" style="text-align:center;padding:24px;color:var(--text-light);">输入业务单号后查询，即可看到该单据对应的全部凭证</td></tr></tbody>
+                </table>
+              </div>
+            </div>
+          </div>
         </div>
 
-        <!-- ========== 新增：财务报表 ========== -->
+        <!-- ========== 财务报表 ========== -->
         <div class="tab-content" id="tab-报表">
           <div class="admin-card" style="margin-bottom:20px;">
             <div class="admin-card-header">
@@ -1390,6 +1484,20 @@ html.fin-debt-protect .admin-layout, body.fin-debt-protect .admin-layout { max-h
             </div>
           </div>
 
+          <!-- 邮件通道诊断：AUTH_FAILED 535（163 授权码失效）的定位与处置入口 -->
+          <div class="admin-card" style="margin-bottom:20px;">
+            <div class="admin-card-header">
+              <h3>📬 邮件通道诊断（账务告警收不到邮件时先看这里）</h3>
+              <div style="display:flex;gap:10px;align-items:center;">
+                <button class="btn btn-secondary" id="foMailDiag">运行诊断</button>
+                <a class="btn" href="system-config.html" target="_blank" rel="noopener">去改 SMTP 授权码</a>
+              </div>
+            </div>
+            <div class="admin-card-body">
+              <div id="foMailDiagBox" style="font-size:0.86rem;line-height:1.8;color:#555;">点击「运行诊断」检查 SMTP 账号、授权码与最近一次投递失败原因。</div>
+            </div>
+          </div>
+
           <div class="admin-card" style="margin-bottom:20px;">
             <div class="admin-card-header">
               <h3>📨 推送投递日志</h3>
@@ -1434,13 +1542,13 @@ html.fin-debt-protect .admin-layout, body.fin-debt-protect .admin-layout { max-h
     <script src="../js/admin-pages/finance.pre-2.js?v=20261126a"></script>
   <script src="../js/api-request.js?v=20261126a"></script>
   <script src="../js/admin-global-search.js?v=20261126a"></script>
-<script src="../js/app-20261206.js?v=20261206a"></script>
+<script src="../js/app-20261206.js?v=20261211a"></script>
   <script src="../js/tooltip.js?v=20261126a"></script>
 <script src="../js/admin-notifications.js?v=20261126a"></script>
   <script src="../js/pagination.js?v=20261126a"></script>
   <script src="/js/xlsx-js-style.min.js?v=20261126a"></script>
   <script src="../js/admin-pages/finance.js?v=20261209a"></script>
-  <script src="../js/admin-pages/finance-ops.js?v=20261209g"></script>
+  <script src="../js/admin-pages/finance-ops.js?v=20261211b"></script>
   
 <!-- 🔧 E块死按钮兜底：document级委托 — 无onclick无data-action按钮 → 触发toast+基础行为（含PERF监控：__ENABLE_PERF_LOG__='true'） -->
 

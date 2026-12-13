@@ -42,9 +42,9 @@
        defer 保证不阻塞解析、执行时机(DOMContentLoaded 前)与执行顺序(bundle→app→inline)均不变 -->
   <script src="../js/schedule-bundle.js?v=20261126a" defer></script>
   <script src="../js/admin-global-search.js?v=20261126a"></script>
-  <script src="../js/app-20261206.js?v=20261206a" defer></script>
+  <script src="../js/app-20261206.js?v=20261211a" defer></script>
   <script src="../js/tooltip.js?v=20261126a"></script>
-  <script src="../js/schedule-inline-extract.js?v=20261204c" defer></script>
+  <script src="../js/schedule-inline-extract.js?v=20261211a" defer></script>
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>演出档期排班管理 - 秦安县秦剧团文化演出有限公司云端预约系统后台管理 | {year}</title>
   <link rel="stylesheet" href="../css/style.css?v=20261126a">
@@ -177,6 +177,11 @@
           <a href="license-codes.html" data-role-level="500" class="admin-menu-item">
             <span class="menu-icon">🔑</span>
             <span>注册码管理</span>
+            <span class="menu-badge">NEW</span>
+          </a>
+          <a href="mbz-licenses.html" data-role-level="500" class="admin-menu-item">
+            <span class="menu-icon">📒</span>
+            <span>明白账授权管理</span>
             <span class="menu-badge">NEW</span>
           </a>
           <a href="auto-issue.html" data-role-level="500" class="admin-menu-item">
@@ -617,12 +622,34 @@
           <input id="schedTitle" type="text" class="form-control" placeholder="如：千户乡庙会连台本戏《火焰驹》《三滴血》" style="width:100%;box-sizing:border-box;">
         </div>
         <div>
-          <label style="display:block;font-size:0.85rem;color:var(--text-secondary);margin-bottom:6px;font-weight:500;">演出日期</label>
+          <label style="display:block;font-size:0.85rem;color:var(--text-secondary);margin-bottom:6px;font-weight:500;">开始日期 *</label>
           <input id="schedDate" type="date" class="form-control" style="width:100%;box-sizing:border-box;">
+        </div>
+        <div>
+          <label style="display:block;font-size:0.85rem;color:var(--text-secondary);margin-bottom:6px;font-weight:500;">结束日期（留空＝单日）</label>
+          <input id="schedDateEnd" type="date" class="form-control" style="width:100%;box-sizing:border-box;">
+        </div>
+        <div>
+          <label style="display:block;font-size:0.85rem;color:var(--text-secondary);margin-bottom:6px;font-weight:500;">每日场次</label>
+          <select id="schedPerDay" class="form-control" style="width:100%;box-sizing:border-box;">
+            <option value="1">1 场 / 天</option>
+            <option value="2">2 场 / 天（日场 + 夜场）</option>
+            <option value="3">3 场 / 天（加场）</option>
+          </select>
         </div>
         <div>
           <label style="display:block;font-size:0.85rem;color:var(--text-secondary);margin-bottom:6px;font-weight:500;">演出时间</label>
           <input id="schedTime" type="time" class="form-control" value="19:30" style="width:100%;box-sizing:border-box;">
+        </div>
+
+        <!-- 档期自动判定：开始/结束日期 + 场次规则 → 空闲状态 + 冲突时推荐可约日期 -->
+        <div style="grid-column:1 / span 2;border:1.5px solid #0f4c81;border-radius:12px;background:linear-gradient(135deg,#eff6ff,#f8fafc);padding:14px 16px;">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;">
+            <div style="font-weight:700;color:#0f4c81;font-size:0.95rem;">📅 档期自动判定</div>
+            <div id="schedAvailBadge" style="font-size:0.82rem;color:#666;">选择开始/结束日期后自动校验</div>
+          </div>
+          <div id="schedAvailRule" style="font-size:0.8rem;color:#475569;margin-top:6px;line-height:1.6;">天数含首尾两天；总场次 = 天数 × 每日场次；与已有档期（草稿/已取消除外）重叠即视为冲突。</div>
+          <div id="schedAvailSug" style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px;"></div>
         </div>
         <div>
           <label style="display:block;font-size:0.85rem;color:var(--text-secondary);margin-bottom:6px;font-weight:500;">演出地点</label>
@@ -696,5 +723,94 @@
     window.FormAutofill.autoInit({ page: 'schedule-add', configUrl: '../js/form-autofill.config.json?v=20261203c' });
   })();
 </script>
+
+<!-- 档期自动判定：开始/结束日期 + 每日场次 → 空闲状态；冲突时给出可约参考区间 -->
+<script>
+  (function () {
+    'use strict';
+    var startEl = document.getElementById('schedDate');
+    var endEl = document.getElementById('schedDateEnd');
+    var perEl = document.getElementById('schedPerDay');
+    var badge = document.getElementById('schedAvailBadge');
+    var sugBox = document.getElementById('schedAvailSug');
+    if (!startEl || !endEl || !badge) return;
+    var timer = null, lastKey = '';
+
+    function api() { return window.QAXQJT_API || window.API; }
+    function esc(v) { return String(v == null ? '' : v).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
+
+    function setBadge(text, color, bg) {
+      badge.textContent = text;
+      badge.style.color = color;
+      badge.style.background = bg;
+      badge.style.padding = '3px 10px';
+      badge.style.borderRadius = '999px';
+      badge.style.fontWeight = '600';
+    }
+
+    async function check() {
+      var s = (startEl.value || '').trim();
+      var e = (endEl.value || '').trim() || s;
+      var per = Number((perEl && perEl.value) || 1);
+      if (!s) { setBadge('选择开始/结束日期后自动校验', '#666', 'transparent'); sugBox.innerHTML = ''; return; }
+      if (e < s) { setBadge('结束日期不能早于开始日期', '#b91c1c', '#fee2e2'); sugBox.innerHTML = ''; return; }
+      var key = s + '|' + e + '|' + per;
+      if (key === lastKey) return;
+      lastKey = key;
+      setBadge('校验中…', '#0f4c81', '#e0f2fe');
+      sugBox.innerHTML = '';
+      try {
+        var a = api();
+        if (!a || !a.get) { setBadge('接口未就绪，跳过预校验', '#b45309', '#fef3c7'); return; }
+        var r = await a.get('/v1/schedules/availability', { query: { start: s, end: e, perDayShows: per } });
+        var d = (r && r.data) ? r.data : r;
+        if (d.occupied) {
+          setBadge('⛔ 冲突：所选档期已被占用', '#b91c1c', '#fee2e2');
+          var sug = d.suggestions || [];
+          if (sug.length) {
+            sugBox.innerHTML = '<span style="font-size:0.8rem;color:#475569;align-self:center;">可约参考：</span>' +
+              sug.map(function (x) {
+                var st = x.startDate || x.start || '';
+                var en = x.endDate || x.end || st;
+                return '<button type="button" class="btn btn-sm" data-fill-start="' + esc(st) + '" data-fill-end="' + esc(en) + '" ' +
+                  'style="padding:5px 10px;background:#fff;border:1.5px solid #0f4c81;color:#0f4c81;font-size:0.8rem;">' +
+                  esc(st) + (en && en !== st ? ' ~ ' + esc(en) : '') + (x.days ? '（' + x.days + ' 天）' : '') + '</button>';
+              }).join('');
+          } else {
+            sugBox.innerHTML = '<span style="font-size:0.8rem;color:#b45309;">附近 ' + ((d.suggestWindow && d.suggestWindow.afterDays) || 120) + ' 天内暂无可约区间，请调整天数或手工指定日期。</span>';
+          }
+        } else {
+          var days = (d.range && d.range.days) || 0;
+          setBadge('✅ 空闲：' + days + ' 天 · 共 ' + (d.totalShows || days * per) + ' 场可排', '#166534', '#dcfce7');
+          sugBox.innerHTML = '<span style="font-size:0.8rem;color:#166534;">该区间与现有档期无重叠，可直接创建。</span>';
+        }
+      } catch (err) {
+        setBadge('校验失败：' + (err && err.message ? err.message : '网络异常'), '#b45309', '#fef3c7');
+      }
+    }
+
+    function schedule() {
+      lastKey = '';
+      clearTimeout(timer);
+      timer = setTimeout(check, 260);
+    }
+
+    startEl.addEventListener('change', schedule);
+    endEl.addEventListener('change', schedule);
+    if (perEl) perEl.addEventListener('change', schedule);
+    startEl.addEventListener('input', schedule);
+    endEl.addEventListener('input', schedule);
+
+    // 推荐区间一键回填
+    document.addEventListener('click', function (e) {
+      var b = e.target && e.target.closest ? e.target.closest('[data-fill-start]') : null;
+      if (!b) return;
+      startEl.value = b.getAttribute('data-fill-start') || '';
+      endEl.value = b.getAttribute('data-fill-end') || '';
+      schedule();
+    });
+  })();
+</script>
+
 </body>
 </html>

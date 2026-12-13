@@ -113,6 +113,16 @@ const CATEGORIES = [
     sortOrder: 65
   },
   {
+    code: 'lottery_bonus',
+    name: '签约抽奖奖金支出',
+    type: 'expense',
+    incomeAccount: '6001',
+    expenseAccount: '6602', // 借 管理费用（奖金支出）；计提时贷 2202 应付账款
+    keywords: ['抽奖奖金', '签约抽奖', '奖金支出'],
+    bizDomain: 'booking_service',
+    sortOrder: 68
+  },
+  {
     code: 'other_income',
     name: '其他收入',
     type: 'income',

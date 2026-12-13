@@ -1,6 +1,6 @@
 import { useDidShow } from '@tarojs/taro'
 import { useCallback, useState } from 'react'
-import { logUpdateEvent } from '../services/updater'
+import { logUpdateEvent, getMiniProgramEnv } from '../services/updater'
 import {
   CURRENT_VERSION,
   fetchVersionInfo,
@@ -31,6 +31,14 @@ export function useVersionUpdate(currentVersion: string = CURRENT_VERSION) {
   const [info, setInfo] = useState<VersionInfo | null>(null)
 
   const check = useCallback(async () => {
+    // 非正式版（开发版/预览版/体验版）跳过自动检测：
+    // 这些环境 miniProgram.version 为空，CURRENT_VERSION 回退为兜底值，
+    // 与服务端 latestVersion 比较必然产生假升级提示（2026-12-10 真机误报 1.0.25）
+    const env = getMiniProgramEnv()
+    if (env.envVersion !== 'release') {
+      logUpdateEvent('server_check_skipped_dev', { envVersion: env.envVersion })
+      return
+    }
     const now = Date.now()
     if (now - lastCheckAt < CHECK_INTERVAL) return
     lastCheckAt = now

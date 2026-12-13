@@ -434,6 +434,72 @@ const configSave = async ctx => {
 };
 
 /** 测试推送（返回真实投递结果） */
+/**
+ * GET /v1/fin/config/mail-diagnose —— 邮件通道诊断
+ * ---------------------------------------------------------------------------
+ * 2026-11 出现过 critical 告警「平台收款账户银行对账认证失败 AUTH_FAILED 535」，
+ * 实际根因与银行无关：163 SMTP 授权码失效导致账务邮件发不出去，告警邮件本身也发不出，
+ * 于是同一条 AUTH_FAILED 反复累积成 critical。
+ *
+ * 这里把「账号是否配置 / 最近一次失败原因 / 可执行处置」一次说清，避免再去翻日志。
+ */
+const mailDiagnose = async ctx => {
+  const smtp = require('../services/smtp-sender');
+  const info = smtp.mailerInfo();
+  const lastFail = await prisma.finPushLogV1.findFirst({
+    where: { channel: 'email', status: 'failed' },
+    orderBy: { updatedAt: 'desc' }
+  });
+  const lastOk = await prisma.finPushLogV1.findFirst({
+    where: { channel: 'email', status: 'success' },
+    orderBy: { updatedAt: 'desc' }
+  });
+  const recentFailCount = await prisma.finPushLogV1.count({
+    where: { channel: 'email', status: 'failed', updatedAt: { gte: new Date(Date.now() - 30 * 86400000) } }
+  });
+  const errText = String((lastFail && lastFail.error) || '');
+  let code = null,
+    hint = null;
+  if (/535|AUTH_FAILED|authentication/i.test(errText)) {
+    code = 'SMTP_AUTH_FAILED';
+    hint =
+      'SMTP 认证失败（535）：163 邮箱必须使用「客户端授权码」而非登录密码；请到 系统配置 → 邮件通知 → SMTP 授权码 重新填写，并在 163 邮箱设置中确认已开启 SMTP 服务、授权码未过期。';
+  } else if (/timeout|ETIMEDOUT/i.test(errText)) {
+    code = 'SMTP_TIMEOUT';
+    hint = '连接超时：检查服务器出网 465 端口是否被安全组拦截。';
+  } else if (/ENOTFOUND|ECONNREFUSED|ECONNRESET/i.test(errText)) {
+    code = 'SMTP_CONNECT_FAILED';
+    hint = '连接失败：核对 SMTP 主机与端口（163 为 smtp.163.com:465，SSL 直连）。';
+  } else if (errText) {
+    hint = '最近一次失败原因见下方原文；如无法判断，可先在 系统配置 中重填授权码再测。';
+  }
+  const channels = await notifierSvc.channelsOf('alert');
+  // ready 语义修正：配置项齐全 ≠ 通道可用。认证类失败（535）时配置虽全，实际发不出去，
+  // 因此单独给出 authSuspect 与 readyText，避免运维把「配置齐全」误读成「通道正常」。
+  const authSuspect = code === 'SMTP_AUTH_FAILED';
+  const readyReal = Boolean(info.ready) && !authSuspect;
+  const readyText = !info.ready
+    ? '配置不完整：请先补齐 SMTP 主机/端口/账号/授权码'
+    : authSuspect
+      ? '配置齐全，但最近一次发送因授权码失效被拒（535），请重填授权码后重测'
+      : '配置齐全且最近无认证类失败';
+  return success(ctx, {
+    ready: readyReal,
+    configured: Boolean(info.ready),
+    authSuspect,
+    readyText,
+    account: { host: info.host, port: info.port, secure: info.secure, user: info.user, from: info.from },
+    recipientsConfigured: channels.indexOf('email') >= 0,
+    lastFailure: lastFail ? { at: lastFail.updatedAt, subject: lastFail.subject, error: errText.slice(0, 300) } : null,
+    lastSuccess: lastOk ? { at: lastOk.updatedAt, subject: lastOk.subject } : null,
+    recentFailCount,
+    code,
+    hint,
+    configLocation: '系统配置 → 邮件通知（SMTP 授权码 / SMTP 账号）；财务 → 配置 → 告警收件人',
+    testEntry: '本卡片「运行诊断」；发送验证用「测试邮件推送」'
+  });
+};
+
 const configTestPush = async ctx => {
   const body = ctx.request.body || {};
   const channel = ['email', 'wecom', 'feishu'].includes(body.channel) ? body.channel : 'email';
@@ -511,6 +577,44 @@ const pushLogRetry = async ctx => {
   return success(ctx, res);
 };
 
+/**
+ * GET /v1/fin/reports/export-file/:fileName —— 下载刚导出的报表文件
+ * 安全约束：仅允许 exports/finance/ 下符合命名规则的文件（reportKey_period.ext），
+ * 解析后必须仍在根目录内（防目录穿越）。CSV 带 UTF-8 BOM，Excel 双击直开。
+ */
+const EXPORT_NAME_RE = /^[a-z][a-z0-9_]{0,40}_\d{4}-\d{2}\.(csv|json|html)$/;
+const reportExportFile = async ctx => {
+  const fs = require('fs');
+  const path = require('path');
+  const fileName = String(ctx.params.fileName || '');
+  if (!EXPORT_NAME_RE.test(fileName)) {
+    throw new BusinessError('VALIDATION_ERROR', '文件名不合法');
+  }
+  const root = path.resolve(process.cwd(), 'exports', 'finance');
+  const abs = path.resolve(root, fileName);
+  if (!abs.startsWith(root + path.sep) || !fs.existsSync(abs) || !fs.statSync(abs).isFile()) {
+    throw new BusinessError('NOT_FOUND', '文件不存在或已清理，请重新导出');
+  }
+  const stat = fs.statSync(abs);
+  const ext = fileName.split('.').pop();
+  const mime =
+    ext === 'csv'
+      ? 'text/csv; charset=utf-8'
+      : ext === 'json'
+        ? 'application/json; charset=utf-8'
+        : 'text/html; charset=utf-8';
+  ctx.set('Content-Type', mime);
+  ctx.set('Content-Length', String(stat.size));
+  ctx.set(
+    'Content-Disposition',
+    `attachment; filename="${encodeURIComponent(fileName)}"; filename*=UTF-8''${encodeURIComponent(fileName)}`
+  );
+  ctx.set('Cache-Control', 'no-store');
+  ctx.set('X-Content-Type-Options', 'nosniff');
+  ctx.status = 200;
+  ctx.body = fs.createReadStream(abs);
+};
+
 module.exports = {
   alertList,
   alertStats,
@@ -532,6 +636,7 @@ module.exports = {
   reportList,
   reportGenerate,
   reportExport,
+  reportExportFile,
   reportPush,
   subscriptionList,
   subscriptionUpsert,
@@ -543,6 +648,7 @@ module.exports = {
   configGet,
   configSave,
   configTestPush,
+  mailDiagnose,
   pushLogList,
   pushLogRetry,
   buildConfigSaveList

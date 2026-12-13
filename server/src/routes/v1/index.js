@@ -160,6 +160,42 @@ v1.post(
   selfOrderCtrl.claim
 );
 
+// ========== 明白账软件端公开接口（设备试用登记 / 状态校验 / 授权码激活）==========
+// 全部在 /v1/public/ 下，auth.js 的 publicUrls 已放行，无需后台登录。
+const mbzPublicCtrl = require('../../controllers/mbz-public');
+const mbzDeviceBody = Joi.object({
+  deviceId: Joi.string()
+    .pattern(/^[A-Za-z0-9_-]{16,64}$/)
+    .required(),
+  appVersion: Joi.string().allow('').max(80).optional()
+});
+v1.post('/public/mbz/device', validate({ body: mbzDeviceBody }), mbzPublicCtrl.register);
+v1.get(
+  '/public/mbz/status',
+  validate({
+    query: Joi.object({
+      deviceId: Joi.string()
+        .pattern(/^[A-Za-z0-9_-]{16,64}$/)
+        .required(),
+      appVersion: Joi.string().allow('').max(80).optional()
+    })
+  }),
+  mbzPublicCtrl.status
+);
+v1.post(
+  '/public/mbz/activate',
+  validate({
+    body: Joi.object({
+      deviceId: Joi.string()
+        .pattern(/^[A-Za-z0-9_-]{16,64}$/)
+        .required(),
+      code: Joi.string().trim().max(64).required(),
+      appVersion: Joi.string().allow('').max(80).optional()
+    })
+  }),
+  mbzPublicCtrl.activate
+);
+
 // ========== 演出票务（庙会 / 商业 / 公益性演出）==========
 // 公开段：/v1/ticket/public/**（小程序无需登录）；管理段：/v1/ticket/**（登录 + 角色）
 require('./ticket')(v1);
@@ -745,6 +781,55 @@ v1.post(
   }),
   appointmentsCtrl.create
 );
+// 档期实时校验与智能推荐（公开，无需登录；必须注册在 /appointments/public/:no 之前）
+v1.get(
+  '/appointments/public/slot-check',
+  validate({
+    query: Joi.object({
+      start: Joi.string()
+        .pattern(/^\d{4}-\d{2}-\d{2}$/)
+        .required(),
+      end: Joi.string()
+        .pattern(/^\d{4}-\d{2}-\d{2}$/)
+        .allow('')
+        .optional(),
+      days: Joi.number().integer().min(1).max(180).optional()
+    })
+  }),
+  appointmentsCtrl.slotCheck
+);
+v1.get(
+  '/appointments/public/slot-suggest',
+  validate({
+    query: Joi.object({
+      start: Joi.string()
+        .pattern(/^\d{4}-\d{2}-\d{2}$/)
+        .required(),
+      end: Joi.string()
+        .pattern(/^\d{4}-\d{2}-\d{2}$/)
+        .allow('')
+        .optional(),
+      days: Joi.number().integer().min(1).max(180).optional()
+    })
+  }),
+  appointmentsCtrl.slotSuggest
+);
+// 农历 → 公历转换（跨年档期按公历参与冲突检测）
+v1.get(
+  '/appointments/public/lunar-convert',
+  validate({
+    query: Joi.object({
+      text: Joi.string().max(30).allow('').optional(),
+      y: Joi.number().integer().min(1900).max(2100).optional(),
+      m: Joi.number().integer().min(1).max(12).optional(),
+      d: Joi.number().integer().min(1).max(30).optional(),
+      leap: Joi.number().valid(0, 1).optional()
+    })
+      .or('text', 'y')
+      .unknown(false)
+  }),
+  appointmentsCtrl.lunarConvert
+);
 // 小程序匿名自助：按手机号查询本人预约状态 / 取消预约（释放票池）
 v1.get(
   '/appointments/public/mine',
@@ -1317,6 +1402,9 @@ v1.get(
 );
 v1.get('/fin/summary', requireRole(FIN_READ_ROLES), financeCtrl.summary);
 v1.get('/fin/receivables', requireRole(FIN_READ_ROLES), financeCtrl.receivables);
+/* 草稿凭证超期未复核：告警 stale_draft 的处置入口（必须在 /fin/ledger/:id 之前注册） */
+v1.get('/fin/ledger/stale-drafts', requireRole(FIN_READ_ROLES), financeCtrl.staleDrafts);
+v1.post('/fin/ledger/check-batch', requireRole(['super_admin', 'finance_admin']), financeCtrl.checkBatch);
 v1.post(
   '/fin/ledger',
   validate({
@@ -1387,8 +1475,18 @@ v1.get('/fin/journals/trial-balance', requireRole(FIN_READ_ROLES), finAccCtrl.tr
 v1.get('/fin/journals/balances', requireRole(FIN_READ_ROLES), finAccCtrl.balances);
 v1.get('/fin/tax/config', requireRole(FIN_READ_ROLES), finAccCtrl.taxConfig);
 v1.patch('/fin/tax/config', requireRole(['super_admin', 'finance_admin']), finAccCtrl.updateTaxConfig);
+v1.get('/fin/tax/profiles', requireRole(FIN_READ_ROLES), finAccCtrl.taxProfiles);
+v1.post('/fin/tax/profile', requireRole(['super_admin', 'finance_admin']), finAccCtrl.applyTaxProfile);
 v1.post('/fin/tax/accrue', requireRole(['super_admin', 'finance_admin']), finAccCtrl.accrue);
 v1.get('/fin/tax/accruals', requireRole(FIN_READ_ROLES), finAccCtrl.accruals);
+v1.get('/fin/tax/accrue-candidates', requireRole(FIN_READ_ROLES), finAccCtrl.accrueCandidates);
+
+/* ====== 业务单据 ↔ 财务凭证关联（0024） ====== */
+v1.get('/fin/doc-links', requireRole(FIN_READ_ROLES), finAccCtrl.docLinks);
+v1.post('/fin/doc-links', requireRole(['super_admin', 'finance_admin']), finAccCtrl.docLinkCreate);
+v1.delete('/fin/doc-links/:id', requireRole(['super_admin', 'finance_admin']), finAccCtrl.docLinkRemove);
+v1.post('/fin/doc-links/backfill', requireRole(['super_admin', 'finance_admin']), finAccCtrl.docLinkBackfill);
+v1.get('/fin/doc-links/coverage', requireRole(FIN_READ_ROLES), finAccCtrl.docLinkCoverage);
 
 /* ====== I-03 银行对账 / I-04 告警闭环 / I-06 分账结算 / I-07 报表 / I-10 分类字典 ====== */
 const finOpsCtrl = require('../../controllers/finance-ops');
@@ -1423,6 +1521,8 @@ v1.post('/fin/reports/subscriptions', requireRole(FIN_ADMIN_ROLES), finOpsCtrl.s
 v1.post('/fin/reports/snapshot/:id/push', requireRole(FIN_ADMIN_ROLES), finOpsCtrl.reportPush);
 v1.post('/fin/reports/:key/generate', requireRole(FIN_ADMIN_ROLES), finOpsCtrl.reportGenerate);
 v1.get('/fin/reports/:key/export', requireRole(FIN_READ_ROLES), finOpsCtrl.reportExport);
+// 报表导出文件下载（仅 exports/finance 下受控文件名；必须早于 :key 通配的确定性注册）
+v1.get('/fin/reports/export-file/:fileName', requireRole(FIN_READ_ROLES), finOpsCtrl.reportExportFile);
 // —— 定时任务状态 ——
 v1.get('/fin/worker/status', requireRole(FIN_READ_ROLES), finOpsCtrl.workerStatus);
 
@@ -1431,6 +1531,7 @@ v1.get('/fin/config', requireRole(FIN_READ_ROLES), finOpsCtrl.configGet);
 v1.put('/fin/config', requireRole(FIN_ADMIN_ROLES), finOpsCtrl.configSave);
 v1.post('/fin/config/test-push', requireRole(FIN_ADMIN_ROLES), finOpsCtrl.configTestPush);
 v1.get('/fin/push-logs', requireRole(FIN_READ_ROLES), finOpsCtrl.pushLogList);
+v1.get('/fin/config/mail-diagnose', requireRole(FIN_READ_ROLES), finOpsCtrl.mailDiagnose);
 v1.post('/fin/push-logs/:id/retry', requireRole(FIN_ADMIN_ROLES), finOpsCtrl.pushLogRetry);
 // —— 退款审批工作流（I-09）——
 v1.get('/fin/refunds/pending', requireRole(FIN_READ_ROLES), finOpsCtrl.refundPending);
@@ -1686,6 +1787,7 @@ v1.get(
 v1.post('/schedules', requireRole(['super_admin', 'ops', 'director']), schedCtrl.create);
 v1.get('/schedules/stats', requireRole(['super_admin', 'ops', 'director', 'finance_view']), schedCtrl.stats);
 // 日历视图（月历/周视图专用，轻量返回）—— 必须在 /schedules/:id 之前注册
+v1.get('/schedules/availability', requireRole(['super_admin', 'ops', 'director']), schedCtrl.availability);
 v1.get(
   '/schedules/calendar',
   validate({
@@ -2581,6 +2683,69 @@ v1.post(
   licenseCodesCtrl.void
 );
 
+// ========== mbz-licenses（明白账授权后台：生成 / 发放 / 停用 / 设备台账）==========
+const mbzLicensesCtrl = require('../../controllers/mbz-licenses');
+const mbzRead = requireRole(mbzLicensesCtrl.READ_ROLES);
+const mbzWrite = requireRole(mbzLicensesCtrl.WRITE_ROLES);
+
+const mbzListQuery = Joi.object({
+  keyword: Joi.string().allow('').max(120).optional(),
+  status: Joi.string().valid('issued', 'sent', 'activated', 'revoked', 'void').optional(),
+  plan: Joi.string().valid('STD', 'SME').optional(),
+  dateFrom: Joi.string().allow('').max(10).optional(),
+  dateTo: Joi.string().allow('').max(10).optional()
+});
+const mbzCreateBody = Joi.object({
+  plan: Joi.string().valid('STD', 'SME').required(),
+  validity: Joi.string().valid('PERM', 'YEAR').optional(),
+  days: Joi.number().integer().min(0).max(36500).optional(),
+  expiryDate: Joi.string().allow('').max(10).optional(),
+  customerName: Joi.string().allow('').max(100).optional(),
+  contactEmail: Joi.string().allow('').max(120).optional(),
+  remark: Joi.string().allow('').max(500).optional()
+});
+
+v1.get('/mbz-licenses/config', mbzRead, mbzLicensesCtrl.config);
+v1.get('/mbz-licenses', validate({ paginate: true, query: mbzListQuery }), mbzRead, mbzLicensesCtrl.list);
+v1.post('/mbz-licenses', validate({ body: mbzCreateBody }), mbzWrite, mbzLicensesCtrl.create);
+v1.get('/mbz-licenses/:id', mbzRead, mbzLicensesCtrl.detail);
+v1.get(
+  '/mbz-devices',
+  validate({
+    paginate: true,
+    query: Joi.object({
+      keyword: Joi.string().allow('').max(80).optional(),
+      status: Joi.string().valid('trial', 'active', 'blocked').optional()
+    })
+  }),
+  mbzRead,
+  mbzLicensesCtrl.devices
+);
+v1.post(
+  '/mbz-licenses/:id/send',
+  validate({
+    body: Joi.object({
+      channel: Joi.string().valid('email', 'wechat', 'qq', 'copy').required(),
+      target: Joi.string().allow('').max(120).optional()
+    })
+  }),
+  mbzWrite,
+  mbzLicensesCtrl.send
+);
+v1.post(
+  '/mbz-licenses/:id/revoke',
+  validate({ body: Joi.object({ reason: Joi.string().allow('').max(200).optional() }) }),
+  mbzWrite,
+  mbzLicensesCtrl.revoke
+);
+v1.post(
+  '/mbz-licenses/:id/void',
+  validate({ body: Joi.object({ reason: Joi.string().allow('').max(200).optional() }) }),
+  mbzWrite,
+  mbzLicensesCtrl.void
+);
+v1.post('/mbz-devices/:deviceId/reset-trial', mbzWrite, mbzLicensesCtrl.resetTrial);
+
 // ========== self-orders（客户自助下单后台运维）==========
 // 权限：读 = 超管/运营/团长/财务查看/财务管理员/财务出纳；写 = 超管/运营；确认收款 = 财务/管理员
 const selfOrdersCtrl = selfOrderCtrl;
@@ -2634,6 +2799,29 @@ v1.post('/kefu/unanswered', kefuCtrl.unanswered);
 v1.get('/kefu/unanswered', requireRole(['super_admin', 'ops', 'director']), kefuCtrl.list);
 v1.get('/kefu/pending', requireRole(['super_admin', 'ops', 'director']), kefuCtrl.pending);
 v1.patch('/kefu/unanswered/:id', requireRole(['super_admin', 'ops']), kefuCtrl.mark);
+
+/* ====== 智能客服待办闭环（0024）====== */
+v1.get('/kefu/todos', requireRole(['super_admin', 'ops', 'director']), kefuCtrl.todos);
+v1.get('/kefu/summary', requireRole(['super_admin', 'ops', 'director']), kefuCtrl.summary);
+v1.get('/kefu/todos/:id/suggestion', requireRole(['super_admin', 'ops', 'director']), kefuCtrl.suggestTodo);
+v1.post('/kefu/todos/sweep', requireRole(['super_admin', 'ops']), kefuCtrl.sweepTodos);
+v1.post('/kefu/todos/:id/assign', requireRole(['super_admin', 'ops', 'director']), kefuCtrl.assignTodo);
+v1.post('/kefu/todos/:id/close', requireRole(['super_admin', 'ops', 'director']), kefuCtrl.closeTodo);
+v1.post('/kefu/todos/:id/ignore', requireRole(['super_admin', 'ops']), kefuCtrl.ignoreTodo);
+
+/* ====== 飞书消息中心（0024）====== */
+const feishuCtrl = require('../../controllers/feishu');
+const FEISHU_READ = ['super_admin', 'ops', 'director', 'finance_view', 'finance_admin'];
+const FEISHU_ADMIN = ['super_admin', 'ops', 'finance_admin'];
+v1.get('/feishu/config', requireRole(FEISHU_READ), feishuCtrl.configGet);
+v1.put('/feishu/config', requireRole(FEISHU_ADMIN), feishuCtrl.configSave);
+v1.put('/feishu/targets', requireRole(FEISHU_ADMIN), feishuCtrl.targetsSave);
+v1.post('/feishu/test', requireRole(FEISHU_ADMIN), feishuCtrl.testSend);
+v1.get('/feishu/templates', requireRole(FEISHU_READ), feishuCtrl.templates);
+v1.post('/feishu/messages', requireRole(FEISHU_ADMIN), feishuCtrl.sendMessage);
+v1.get('/feishu/messages', requireRole(FEISHU_READ), feishuCtrl.listMessages);
+v1.get('/feishu/messages/stats', requireRole(FEISHU_READ), feishuCtrl.stats);
+v1.post('/feishu/messages/:id/retry', requireRole(FEISHU_ADMIN), feishuCtrl.retryMessage);
 
 /* ====== 签约抽奖激励 lottery（庙会演出预约·奖金池/抽奖/分阶段发放）====== */
 require('./lottery')(v1);

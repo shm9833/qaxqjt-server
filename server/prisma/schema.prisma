@@ -1801,6 +1801,62 @@ model SoftwareSelfOrderLogV1 {
   @@map("software_self_order_logs_v1")
 }
 
+// ==============================================================================
+// 明白账授权（后台全权签发 / 设备试用 / 激活 / 实时停用）
+//   授权码由后台生成入库，软件端不持有算法；每次启动与定时轮询都向 /v1/public/mbz/*
+//   校验状态，后台停用后设备立即进入未授权态。
+// ==============================================================================
+
+model MbzLicenseV1 {
+  id           String        @id
+  codeNo       String        @unique(map: "uk_mbz_code_no") @map("code_no") // MBZ-YYYYMMDD-XXXX
+  code         String        @unique(map: "uk_mbz_code") // MBZ-STD-PERM-XXXXXX
+  plan         String        @map("plan") // STD/SME
+  planName     String        @map("plan_name")
+  validity     String        @default("PERM") // PERM/YEAR
+  days         Int           @default(0) // 0=永久
+  expiryDate   String?       @map("expiry_date") // YYYY-MM-DD，永久为空
+  expiryAt     DateTime?     @map("expiry_at") // 年度授权到期时刻（23:59:59）
+  customerName String?       @map("customer_name")
+  contactEmail String?       @map("contact_email")
+  remark       String?
+  status       String        @default("issued") // issued/sent/activated/revoked/void
+  sentChannel  String?       @map("sent_channel")
+  sentAt       DateTime?     @map("sent_at")
+  activatedAt  DateTime?     @map("activated_at")
+  revokedAt    DateTime?     @map("revoked_at")
+  revokeReason String?       @map("revoke_reason")
+  createdBy    String?       @map("created_by")
+  createdAt    DateTime      @default(now()) @map("created_at")
+  updatedAt    DateTime      @updatedAt @map("updated_at")
+  ts           BigInt        @map("_ts")
+  devices      MbzDeviceV1[]
+
+  @@index([status], map: "idx_mbz_lic_status")
+  @@index([plan], map: "idx_mbz_lic_plan")
+  @@index([createdAt], map: "idx_mbz_lic_created")
+  @@map("mbz_licenses_v1")
+}
+
+model MbzDeviceV1 {
+  id            String        @id
+  deviceId      String        @unique(map: "uk_mbz_device_id") @map("device_id")
+  appVersion    String?       @map("app_version")
+  trialStartedAt DateTime     @map("trial_started_at")
+  licenseId     String?       @map("license_id")
+  status        String        @default("trial") // trial/active/blocked
+  lastSeenAt    DateTime      @map("last_seen_at")
+  createdAt     DateTime      @default(now()) @map("created_at")
+  updatedAt     DateTime      @updatedAt @map("updated_at")
+  ts            BigInt        @map("_ts")
+  license       MbzLicenseV1? @relation(fields: [licenseId], references: [id])
+
+  @@index([licenseId], map: "idx_mbz_dev_license")
+  @@index([status], map: "idx_mbz_dev_status")
+  @@index([lastSeenAt], map: "idx_mbz_dev_seen")
+  @@map("mbz_devices_v1")
+}
+
 // ============================================================
 // 演出票务系统（v20261116）
 // 庙会 / 商业演出 / 公益性演出三类订单、可视化票池、电子票核销、财务自动对接
@@ -2456,23 +2512,77 @@ model MessageDelivery {
 // ==============================================================================
 
 model KefuQuestion {
-  id        String    @id
-  question  String
-  matched   Boolean   @default(false)
-  answerId  String?   @map("answer_id")
-  page      String?
-  refUrl    String?   @map("ref_url")
-  ua        String?
-  ip        String?
-  status    String    @default("new") // auto / new / handled / ignored
-  note      String?
-  handledAt DateTime? @map("handled_at")
-  createdAt DateTime  @default(now()) @map("created_at")
-  ts        BigInt    @map("_ts")
+  id           String    @id
+  question     String
+  matched      Boolean   @default(false)
+  answerId     String?   @map("answer_id")
+  page         String?
+  refUrl       String?   @map("ref_url")
+  ua           String?
+  ip           String?
+  status       String    @default("new") // auto / new / assigned / handled / ignored
+  note         String?
+  handledAt    DateTime? @map("handled_at")
+  // 待办闭环（0024）：分配 / 优先级 / 分类 / SLA / 升级 / 闭环时间
+  assigneeId   String?   @map("assignee_id")
+  assigneeName String?   @map("assignee_name")
+  priority     String    @default("normal") @map("priority") // urgent / high / normal / low
+  category     String?
+  dueAt        DateTime? @map("due_at")
+  closedAt     DateTime? @map("closed_at")
+  slaMinutes   Int?      @map("sla_minutes")
+  escalatedAt  DateTime? @map("escalated_at")
+  autoNote     String?   @map("auto_note")
+  createdAt    DateTime  @default(now()) @map("created_at")
+  ts           BigInt    @map("_ts")
 
   @@index([matched, createdAt], map: "idx_kefu_matched")
   @@index([status], map: "idx_kefu_status")
+  @@index([assigneeId, status], map: "idx_kefu_assignee")
+  @@index([status, dueAt], map: "idx_kefu_due")
   @@map("kefu_question")
+}
+
+// 飞书消息中心：统一管理、分发与追踪（0024）
+model FeishuMessageLogV1 {
+  id        String    @id
+  msgType   String    @default("text") @map("msg_type") // text / template / system
+  template  String?
+  title     String?
+  content   String
+  target    String?
+  bizType   String?   @map("biz_type")
+  bizRef    String?   @map("biz_ref")
+  status    String    @default("pending") // pending / sent / failed / blocked
+  attempts  Int       @default(0)
+  errorCode String?   @map("error_code")
+  errorMsg  String?   @map("error_msg")
+  sentAt    DateTime? @map("sent_at")
+  createdBy String?   @map("created_by")
+  createdAt DateTime  @default(now()) @map("created_at")
+  ts        BigInt    @map("_ts")
+
+  @@index([status, createdAt], map: "idx_fml_status")
+  @@index([bizType, bizRef], map: "idx_fml_biz")
+  @@map("feishu_message_log_v1")
+}
+
+// 业务单据 ↔ 财务凭证关联（0024）
+model FinDocLinkV1 {
+  id        String   @id
+  voucherNo String   @map("voucher_no")
+  ledgerId  String?  @map("ledger_id")
+  docType   String   @map("doc_type") // order / appointment / settlement / payout / refund
+  docNo     String   @map("doc_no")
+  relation  String   @default("source") // source / related
+  remark    String?
+  createdBy String?  @map("created_by")
+  createdAt DateTime @default(now()) @map("created_at")
+  ts        BigInt   @map("_ts")
+
+  @@unique([voucherNo, docType, docNo], map: "idx_fdoc_unique")
+  @@index([docType, docNo], map: "idx_fdoc_doc")
+  @@map("fin_doc_links_v1")
 }
 
 
@@ -2613,6 +2723,64 @@ model LotteryEventLog {
   @@index([accountId, createdAt], map: "idx_lotevt_account")
   @@index([level, createdAt], map: "idx_lotevt_level")
   @@map("lottery_event_logs")
+}
+
+// 抽奖流程尝试：点击起转时创建，完整动画结束后提交。
+// activeOrderKey / activeUserKey 用可空唯一键实现“同一单号或同一用户流程中不可重复提交”，
+// 完成后置空；financeUserPeriodKey 保证同一用户同一周期最多触发一次财务抽奖。
+// 预定数据联动日志（迁移 0022）：预约归档/状态变更向客户档案、演出任务台账、
+// 档期资源库、演出排期、客户管理、资源调度、财务核算的每次同步留痕，(预约, 模块, 动作) 唯一
+model BookingLinkageLogV1 {
+  id            String   @id
+  appointmentId String   @map("appointment_id")
+  appointmentNo String?  @map("appointment_no")
+  targetModule  String   @map("target_module")
+  action        String
+  status        String   @default("done") // done/skipped/failed
+  detailJson    String?  @map("detail_json")
+  createdAt     DateTime @default(now()) @map("created_at")
+  updatedAt     DateTime @updatedAt @map("updated_at")
+  ts            BigInt   @map("_ts")
+
+  @@unique([appointmentId, targetModule, action], map: "booking_linkage_log_v1_appt_action_key")
+  @@index([appointmentId], map: "idx_bllink_appt")
+  @@index([targetModule, createdAt], map: "idx_bllink_module_ts")
+  @@map("booking_linkage_log_v1")
+}
+
+model LotteryDrawAttempt {
+  id                    String    @id
+  requestId             String    @unique(map: "idx_lotatt_request") @map("request_id")
+  periodKey             String    @map("period_key") // 东八区 YYYY-MM，默认自然月
+  orderNo               String    @map("order_no")
+  orderId               String?   @map("order_id")
+  accountId             String?   @map("account_id")
+  userId                String?   @map("user_id")
+  userType              String?   @map("user_type") // customer/admin/anonymous
+  status                String    @default("spinning") // spinning/completed/failed/expired
+  financeEligible       Boolean   @default(false) @map("finance_eligible")
+  financeTriggered      Boolean   @default(false) @map("finance_triggered")
+  activeOrderKey        String?   @unique(map: "idx_lotatt_active_order") @map("active_order_key")
+  activeUserKey         String?   @unique(map: "idx_lotatt_active_user") @map("active_user_key")
+  financeUserPeriodKey  String?   @unique(map: "idx_lotatt_fin_user_period") @map("finance_user_period_key")
+  spinTokenHash         String    @map("spin_token_hash")
+  reservedTierJson      String?   @map("reserved_tier_json")
+  resultJson            String?   @map("result_json")
+  errorCode             String?   @map("error_code")
+  errorMessage          String?   @map("error_message")
+  startedAt             DateTime  @default(now()) @map("started_at")
+  completedAt           DateTime? @map("completed_at")
+  expiredAt             DateTime? @map("expired_at")
+  clientIp              String?   @map("client_ip")
+  userAgent             String?   @map("user_agent")
+  fingerprint           String?
+  createdAt             DateTime  @default(now()) @map("created_at")
+  updatedAt             DateTime  @updatedAt @map("updated_at")
+  ts                    BigInt    @map("_ts")
+
+  @@index([periodKey, orderNo, status], map: "idx_lotatt_period_order_status")
+  @@index([userId, periodKey], map: "idx_lotatt_user_period")
+  @@map("lottery_draw_attempts")
 }
 
 

@@ -57,6 +57,36 @@
     if (d && Array.isArray(d.items)) return d.items;
     return [];
   }
+
+  // ─────────── 中文标签字典（后台全中文展示，界面不再出现英文字段值）───────────
+  var ACCOUNT_TYPE = { asset: '资产类', liability: '负债类', equity: '所有者权益类', income: '收入类', cost: '成本类', expense: '费用类' };
+  var DIRECTION = { debit: '借方', credit: '贷方' };
+  var LEDGER_STATUS = { draft: '草稿', checked: '已复核', void: '已作废' };
+  var ACCRUAL_STATUS = { draft: '草稿', pending: '待确认', confirmed: '已确认', posted: '已入账', void: '已作废' };
+  var SETTLE_STATUS = { draft: '待确认', confirmed: '已确认', paying: '付款中', paid: '已付款', cancelled: '已取消' };
+  var SEVERITY = { critical: '严重', warning: '警告', info: '提示' };
+  var ALERT_STATUS = { open: '待处理', ack: '处理中', resolved: '已处置', ignored: '已忽略' };
+  var RECON_STATUS = { balanced: '已平', diff: '有差异', draft: '草稿', matched: '已核销', pending: '待核销' };
+  var REPORT_LABEL = {
+    finance_summary: '财务收支月度汇总',
+    trial_balance: '试算平衡表',
+    receivables: '应收台账',
+    settlement: '分账结算汇总',
+    book_diff: '账实差异巡检'
+  };
+  var TAX_TYPE = {
+    VAT_OUTPUT: '销项增值税', VAT: '销项增值税', vat_output: '销项增值税',
+    SURCHARGE: '附加税费', surcharge: '附加税费',
+    CIT: '企业所得税', cit: '企业所得税'
+  };
+  var VOUCHER_TYPE = { receipt: '收款', payment: '付款', transfer: '转账', adjustment: '调整' };
+  var CH_LABEL = { email: '邮件', wecom: '企业微信', feishu: '飞书' };
+  var PUSH_STATUS = { success: '已送达', failed: '失败', pending: '待发送', retry: '重试中' };
+
+  function labelOf(map, v, fallback) {
+    if (v == null || v === '') return fallback == null ? '—' : fallback;
+    return map[v] || map[String(v).toUpperCase()] || String(v);
+  }
   function lastMonth() {
     var d = new Date();
     d.setDate(1);
@@ -112,17 +142,19 @@
   }
 
   async function loadAccounts() {
-    loading('#foAccTbody', 7);
+    loading('#foAccTbody', 6);
     try {
       var list = await API.get('/v1/fin/accounts');
       var arr = Array.isArray(list) ? list : [];
       setText('#foAccTbody', arr.map(function (a) {
         return '<tr><td>' + esc(a.accountCode) + '</td><td>' + esc(a.accountName) + '</td>' +
-          '<td>' + esc(a.accountType) + '</td><td>' + esc(a.direction || '—') + '</td>' +
-          '<td>' + esc(a.parentCode || '—') + '</td><td>' + esc(a.status) + '</td></tr>';
-      }).join('') || '<tr><td colspan="7" style="text-align:center;padding:24px;color:var(--text-light);">暂无科目</td></tr>');
+          '<td>' + esc(labelOf(ACCOUNT_TYPE, a.accountType)) + '</td>' +
+          '<td>' + esc(labelOf(DIRECTION, a.direction)) + '</td>' +
+          '<td>' + esc(a.parentCode || '—') + '</td>' +
+          '<td>' + (a.status === 'active' ? '启用' : '停用') + '</td></tr>';
+      }).join('') || '<tr><td colspan="6" style="text-align:center;padding:24px;color:var(--text-light);">暂无科目</td></tr>');
     } catch (e) {
-      setText('#foAccTbody', '<tr><td colspan="7" style="text-align:center;padding:24px;color:#b91c1c;">加载失败</td></tr>');
+      setText('#foAccTbody', '<tr><td colspan="6" style="text-align:center;padding:24px;color:#b91c1c;">加载失败</td></tr>');
     }
   }
 
@@ -144,12 +176,12 @@
       var d = await API.get('/v1/fin/tax/accruals', { query: { page: 1, pageSize: 100 } });
       var arr = rows(d);
       setText('#foTaxTbody', arr.map(function (r) {
-        return '<tr><td>' + esc(r.accrualNo) + '</td><td>' + esc(r.taxPeriod) + '</td><td>' + esc(r.taxType) + '</td>' +
+        return '<tr><td>' + esc(r.accrualNo) + '</td><td>' + esc(r.taxPeriod) + '</td><td>' + esc(labelOf(TAX_TYPE, r.taxType, r.taxType === 'VAT_OUTPUT' ? '销项增值税' : r.taxType)) + '</td>' +
           '<td style="text-align:right;">' + money(r.baseAmount) + '</td>' +
           '<td style="text-align:right;">' + esc(r.taxRate) + '%</td>' +
           '<td style="text-align:right;">' + money(r.taxAmount) + '</td>' +
           '<td>' + esc(r.voucherNo || '—') + '</td><td>' + esc(r.taxVoucherNo || '—') + '</td>' +
-          '<td>' + esc(r.status) + '</td></tr>';
+          '<td>' + esc(labelOf(ACCRUAL_STATUS, r.status)) + '</td></tr>';
       }).join('') || '<tr><td colspan="9" style="text-align:center;padding:24px;color:var(--text-light);">暂无计提记录（税率未配置时计提关闭）</td></tr>');
     } catch (e) {
       setText('#foTaxTbody', '<tr><td colspan="9" style="text-align:center;padding:24px;color:#b91c1c;">加载失败</td></tr>');
@@ -197,13 +229,13 @@
         if (a.status === 'open') acts += '<button class="btn btn-secondary" data-fo-act="ack" data-id="' + esc(a.id) + '">认领</button> ';
         if (a.status === 'open' || a.status === 'ack') acts += '<button class="btn" data-fo-act="resolve" data-id="' + esc(a.id) + '">处置</button> ';
         if (a.status !== 'resolved' && a.status !== 'ignored') acts += '<button class="btn btn-secondary" data-fo-act="ignore" data-id="' + esc(a.id) + '">忽略</button>';
-        return '<tr><td><span style="color:' + sev + ';font-weight:700;">' + esc(a.severity) + '</span></td>' +
+        return '<tr><td><span style="color:' + sev + ';font-weight:700;">' + esc(labelOf(SEVERITY, a.severity)) + '</span></td>' +
           '<td>' + esc(ALERT_TYPE_LABEL[a.alertType] || a.alertType) + '</td>' +
           '<td title="' + esc(a.detail || '') + '">' + esc(a.title) + '</td>' +
           '<td style="text-align:right;">' + (a.amount != null ? money(a.amount) : '—') + '</td>' +
           '<td>' + esc(a.occurrences) + '</td>' +
           '<td>' + esc((a.lastSeenAt || '').slice(0, 16).replace('T', ' ')) + '</td>' +
-          '<td>' + esc(a.status) + '</td><td>' + acts + '</td></tr>';
+          '<td>' + esc(labelOf(ALERT_STATUS, a.status)) + '</td><td>' + acts + '</td></tr>';
       }).join('') || '<tr><td colspan="8" style="text-align:center;padding:24px;color:var(--text-light);">当前无告警</td></tr>');
     } catch (e) {
       setText('#foAlertTbody', '<tr><td colspan="8" style="text-align:center;padding:24px;color:#b91c1c;">加载失败：' + esc(e.message || e) + '</td></tr>');
@@ -240,7 +272,7 @@
           '<td style="text-align:right;">' + money(r.bankBalance) + '</td>' +
           '<td style="text-align:right;color:' + c + ';font-weight:700;">' + money(diff) + '</td>' +
           '<td>' + esc(r.matchedCount || 0) + '</td><td>' + esc(r.unmatchedCount || 0) + '</td>' +
-          '<td>' + esc(r.reconStatus) + '</td></tr>';
+          '<td>' + esc(labelOf(RECON_STATUS, r.reconStatus)) + '</td></tr>';
       }).join('') || '<tr><td colspan="9" style="text-align:center;padding:24px;color:var(--text-light);">暂无对账单</td></tr>');
     } catch (e) {
       setText('#foReconTbody', '<tr><td colspan="9" style="text-align:center;padding:24px;color:#b91c1c;">加载失败</td></tr>');
@@ -261,7 +293,7 @@
           '<td style="text-align:right;">' + money(s.feeAmount) + '</td>' +
           '<td style="text-align:right;">' + money(s.splitAmount) + '</td>' +
           '<td style="text-align:right;">' + money(s.netAmount) + '</td>' +
-          '<td>' + esc(s.payeeName || '—') + '</td><td>' + esc(s.status) + '</td><td>' + acts + '</td></tr>';
+          '<td>' + esc(s.payeeName || '—') + '</td><td>' + esc(labelOf(SETTLE_STATUS, s.status)) + '</td><td>' + acts + '</td></tr>';
       }).join('') || '<tr><td colspan="9" style="text-align:center;padding:24px;color:var(--text-light);">暂无结算单</td></tr>');
     } catch (e) {
       setText('#foSettleTbody', '<tr><td colspan="9" style="text-align:center;padding:24px;color:#b91c1c;">加载失败</td></tr>');
@@ -276,7 +308,7 @@
       var list = Array.isArray(arr) ? arr : [];
       setText('#foRepTbody', list.map(function (r) {
         var acts = '<button class="btn btn-secondary" data-fo-act="rep-push" data-id="' + esc(r.id) + '">推送</button>';
-        return '<tr><td>' + esc(r.title || r.reportKey) + '</td><td>' + esc(r.period) + '</td>' +
+        return '<tr><td>' + esc(r.title || labelOf(REPORT_LABEL, r.reportKey, r.reportKey)) + '</td><td>' + esc(r.period) + '</td>' +
           '<td style="text-align:right;">' + esc(r.rowCount) + '</td>' +
           '<td title="' + esc(r.checksum) + '">' + esc(String(r.checksum || '').slice(0, 12)) + '…</td>' +
           '<td>' + esc((r.generatedAt || '').slice(0, 16).replace('T', ' ')) + '</td>' +
@@ -295,12 +327,152 @@
       var list = Array.isArray(arr) ? arr : [];
       var CH_LABEL = { email: '邮件', wecom: '企业微信', feishu: '飞书' };
       setText('#foSubTbody', list.map(function (s) {
-        return '<tr><td>' + esc(s.reportKey) + '</td><td>' + esc(CH_LABEL[s.channel] || s.channel) + '</td>' +
+        return '<tr><td>' + esc(labelOf(REPORT_LABEL, s.reportKey, s.reportKey)) + '</td><td>' + esc(CH_LABEL[s.channel] || s.channel) + '</td>' +
           '<td>' + esc(s.target) + '</td><td>' + (s.enabled ? '启用' : '停用') + '</td>' +
           '<td><button class="btn btn-secondary" data-fo-act="sub-toggle" data-id="' + esc(s.id) + '" data-enabled="' + esc(s.enabled) + '">切换</button></td></tr>';
       }).join('') || '<tr><td colspan="5" style="text-align:center;padding:24px;color:var(--text-light);">暂无订阅</td></tr>');
     } catch (e) {
       setText('#foSubTbody', '<tr><td colspan="5" style="text-align:center;padding:24px;color:#b91c1c;">加载失败</td></tr>');
+    }
+  }
+
+  // ─────────── 税率口径（小微企业预设）───────────
+  var taxProfilesCache = [];
+
+  async function loadTaxProfiles() {
+    var box = $('#foTaxProfiles');
+    if (box) box.innerHTML = '<div style="color:#999;padding:12px;">加载口径中…</div>';
+    try {
+      var r = await API.get('/v1/fin/tax/profiles');
+      var d = r && r.data ? r.data : r;
+      taxProfilesCache = (d && d.profiles) || [];
+      var now = labelOf({ micro_small: '小型微利企业（小规模·减按1%）', small_scale: '小规模纳税人（3%）', general_taxpayer: '一般纳税人（6%）', exempt: '免税口径', custom: '自定义' }, d && d.profile);
+      var nowEl = $('#foTaxProfileNow');
+      if (nowEl) nowEl.textContent = '当前生效：' + now;
+      if (!box) return;
+      box.innerHTML = taxProfilesCache.map(function (p) {
+        var on = d && d.profile === p.key;
+        return '<div style="border:1px solid ' + (on ? '#166534' : 'var(--border-light)') + ';border-radius:10px;padding:12px 14px;background:' + (on ? '#f0fdf4' : '#fafafa') + ';">' +
+          '<div style="font-weight:600;font-size:.9rem;margin-bottom:4px;">' + esc(p.label) + (on ? ' <span style="font-size:.72rem;color:#166534;background:#dcfce7;padding:1px 6px;border-radius:3px;">生效中</span>' : '') + '</div>' +
+          '<div style="font-size:.8rem;color:#555;">增值税 ' + esc(p.vatRate) + '% · 附加税 ' + esc(p.surchargeRate) + '% · 企业所得税 ' + esc(p.citRate) + '%</div>' +
+          '<div style="font-size:.76rem;color:#999;margin-top:6px;line-height:1.6;">' + esc(p.note) + '</div>' +
+          '<button class="btn btn-secondary" style="margin-top:8px;padding:4px 10px;font-size:.78rem;" data-tax-profile="' + esc(p.key) + '">' + (on ? '重新套用' : '套用此口径') + '</button>' +
+          '</div>';
+      }).join('');
+    } catch (e) {
+      if (box) box.innerHTML = '<div style="color:#b91c1c;padding:12px;">加载失败：' + esc(e.message || e) + '</div>';
+    }
+  }
+
+  // ─────────── 计提确认清单（待计提的收入凭证）───────────
+  async function loadAccrueCandidates() {
+    loading('#foAccTbody', 9);
+    try {
+      var month = ($('#foAccMonth') || {}).value || lastMonth();
+      var r = await API.get('/v1/fin/tax/accrue-candidates', { query: { period: month } });
+      var d = r && r.data ? r.data : r;
+      var list = (d && d.rows) || [];
+      setText('#foAccPending', (d && d.pendingCount) || 0);
+      setText('#foAccTax', money((d && d.pendingTax) || 0));
+      if (!list.length) {
+        setText('#foAccTbody', '<tr><td colspan="9" style="text-align:center;padding:24px;color:var(--text-light);">本期无收入凭证</td></tr>');
+        return;
+      }
+      setText('#foAccTbody', list.map(function (r2) {
+        var can = r2.canAccrue;
+        return '<tr>' +
+          '<td style="text-align:center;">' + (can ? '<input type="checkbox" data-acc-pick="' + esc(r2.voucherNo) + '" />' : '') + '</td>' +
+          '<td>' + esc(r2.voucherNo) + '</td>' +
+          '<td>' + esc(String(r2.voucherDate || '').slice(0, 10)) + '</td>' +
+          '<td>' + esc(r2.summary || '—') + '</td>' +
+          '<td style="text-align:right;">' + money(r2.grossAmount) + '</td>' +
+          '<td style="text-align:right;">' + money(r2.estimatedVat) + '</td>' +
+          '<td style="text-align:right;">' + money(r2.estimatedSurcharge) + '</td>' +
+          '<td>' + (r2.accrued ? '<span style="color:#166534;">已计提</span><div style="font-size:.72rem;color:#999;">' + esc(r2.accrualNo || '') + '</div>' : (can ? '待计提' : '税率未配置')) + '</td>' +
+          '<td>' + (can ? '<button class="btn" style="padding:3px 9px;font-size:.78rem;" data-acc-confirm="' + esc(r2.voucherNo) + '">确认计提</button>' : '—') + '</td>' +
+          '</tr>';
+      }).join(''));
+    } catch (e) {
+      setText('#foAccTbody', '<tr><td colspan="9" style="text-align:center;padding:24px;color:#b91c1c;">加载失败：' + esc(e.message || e) + '</td></tr>');
+    }
+  }
+
+  // ─────────── 草稿凭证待复核 ───────────
+  async function loadStaleDrafts() {
+    loading('#foStaleTbody', 8);
+    try {
+      var days = Number(($('#foStaleDays') || {}).value || 3);
+      var r = await API.get('/v1/fin/ledger/stale-drafts', { query: { days: days } });
+      var d = r && r.data ? r.data : r;
+      var list = (d && d.items) || [];
+      setText('#foStaleCount', (d && d.total) || 0);
+      setText('#foStaleAmount', money((d && d.amountTotal) || 0));
+      if (!list.length) {
+        setText('#foStaleTbody', '<tr><td colspan="8" style="text-align:center;padding:24px;color:var(--text-light);">没有超期未复核的草稿凭证</td></tr>');
+        return;
+      }
+      setText('#foStaleTbody', list.map(function (v) {
+        var amt = Number(v.debitAmount || 0) > 0 ? v.debitAmount : v.creditAmount;
+        return '<tr>' +
+          '<td style="text-align:center;"><input type="checkbox" data-stale-pick="' + esc(v.id) + '" data-vno="' + esc(v.voucherNo) + '" /></td>' +
+          '<td>' + esc(v.voucherNo) + '</td>' +
+          '<td>' + esc(String(v.voucherDate || '').slice(0, 10)) + '</td>' +
+          '<td>' + esc(v.voucherCategory || '—') + '</td>' +
+          '<td>' + esc(v.summary || '—') + '</td>' +
+          '<td style="text-align:right;">' + money(amt) + '</td>' +
+          '<td style="text-align:right;color:#b45309;font-weight:600;">' + esc(v.staleDays) + ' 天</td>' +
+          '<td><button class="btn" style="padding:3px 9px;font-size:.78rem;" data-stale-check="' + esc(v.id) + '">复核</button></td>' +
+          '</tr>';
+      }).join(''));
+    } catch (e) {
+      setText('#foStaleTbody', '<tr><td colspan="8" style="text-align:center;padding:24px;color:#b91c1c;">加载失败：' + esc(e.message || e) + '</td></tr>');
+    }
+  }
+
+  // ─────────── 单据 ↔ 凭证关联 ───────────
+  async function loadDocLinkCoverage() {
+    try {
+      var r = await API.get('/v1/fin/doc-links/coverage');
+      var d = r && r.data ? r.data : r;
+      var by = (d && d.byType) || {};
+      var parts = Object.keys(by).map(function (k) { return esc(by[k].label) + ' ' + esc(by[k].count); });
+      var el = $('#foLinkCoverage');
+      if (el) {
+        el.innerHTML = '已关联：' + (parts.length ? parts.join(' · ') : '暂无') +
+          ' ｜ 带订单号的凭证 ' + esc((d && d.vouchersWithOrder) || 0) + ' / ' + esc((d && d.vouchersTotal) || 0) + ' 张';
+      }
+    } catch (e) {
+      var el2 = $('#foLinkCoverage');
+      if (el2) el2.textContent = '覆盖率加载失败：' + (e.message || e);
+    }
+  }
+
+  async function queryDocLinks() {
+    var docType = ($('#foLinkType') || {}).value || 'order';
+    var docNo = String(($('#foLinkNo') || {}).value || '').trim();
+    if (!docNo) { T('请输入业务单号', 'error'); return; }
+    loading('#foLinkTbody', 8);
+    try {
+      var r = await API.get('/v1/fin/doc-links', { query: { docType: docType, docNo: docNo } });
+      var d = r && r.data ? r.data : r;
+      var list = (d && d.items) || [];
+      if (!list.length) {
+        setText('#foLinkTbody', '<tr><td colspan="8" style="text-align:center;padding:24px;color:var(--text-light);">该单据暂无关联凭证（可点击「补建历史关联」尝试自动关联）</td></tr>');
+        return;
+      }
+      setText('#foLinkTbody', list.map(function (it) {
+        var v = it.voucher || {};
+        return '<tr><td>' + esc(it.voucherNo) + '</td>' +
+          '<td>' + esc(String(v.voucherDate || '').slice(0, 10)) + '</td>' +
+          '<td>' + esc(labelOf(VOUCHER_TYPE, v.voucherType)) + '</td>' +
+          '<td>' + esc(v.voucherCategory || '—') + '</td>' +
+          '<td>' + esc(v.summary || '—') + '</td>' +
+          '<td style="text-align:right;">' + money(v.debitAmount) + '</td>' +
+          '<td style="text-align:right;">' + money(v.creditAmount) + '</td>' +
+          '<td>' + esc(labelOf(LEDGER_STATUS, v.status)) + '</td></tr>';
+      }).join(''));
+    } catch (e) {
+      setText('#foLinkTbody', '<tr><td colspan="8" style="text-align:center;padding:24px;color:#b91c1c;">查询失败：' + esc(e.message || e) + '</td></tr>');
     }
   }
 
@@ -335,6 +507,94 @@
         loadAccruals();
       } catch (e) {
         T('❌ 计提失败：' + (e.message || e), 'error');
+      }
+    });
+
+    // 税率口径 / 计提确认 / 草稿复核 / 单据关联（0024 新增入口）
+    on('#foAccRefresh', 'click', loadAccrueCandidates);
+    on('#foAccMonth', 'change', loadAccrueCandidates);
+    on('#foAccAll', 'change', function () {
+      var on = this.checked;
+      $$('#foAccTbody [data-acc-pick]').forEach(function (el) { el.checked = on; });
+    });
+    on('#foStaleRefresh', 'click', loadStaleDrafts);
+    on('#foStaleDays', 'change', loadStaleDrafts);
+    on('#foStaleAll', 'change', function () {
+      var on = this.checked;
+      $$('#foStaleTbody [data-stale-pick]').forEach(function (el) { el.checked = on; });
+    });
+    on('#foLinkQuery', 'click', queryDocLinks);
+    on('#foLinkNo', 'keydown', function (e) { if (e.key === 'Enter') queryDocLinks(); });
+
+    on('#foAccBatch', 'click', async function () {
+      var picked = $$('#foAccTbody [data-acc-pick]').filter(function (el) { return el.checked; }).map(function (el) { return el.getAttribute('data-acc-pick'); });
+      if (!picked.length) { T('请先勾选要计提的凭证', 'error'); return; }
+      if (!window.confirm('确认对 ' + picked.length + ' 张收入凭证计提税费？计提后不可撤销（幂等，不会重复计提）。')) return;
+      var ok = 0, dup = 0, fail = 0;
+      for (var i = 0; i < picked.length; i++) {
+        try {
+          var r = await API.post('/v1/fin/tax/accrue', { voucherNo: picked[i] });
+          if (r && r.synced === 1) ok++;
+          else if (r && r.skipped === 'already_accrued') dup++;
+          else fail++;
+        } catch (e) { fail++; }
+      }
+      T('计提完成：成功 ' + ok + '，已计提跳过 ' + dup + '，失败 ' + fail, fail ? 'warning' : 'success');
+      loadAccrueCandidates(); loadAccruals();
+    });
+
+    on('#foStaleCheck', 'click', async function () {
+      var ids = $$('#foStaleTbody [data-stale-pick]').filter(function (el) { return el.checked; }).map(function (el) { return el.getAttribute('data-stale-pick'); });
+      if (!ids.length) { T('请先勾选要复核的草稿凭证', 'error'); return; }
+      if (!window.confirm('确认复核 ' + ids.length + ' 张草稿凭证？复核后状态变为「已复核」，不可撤回。')) return;
+      try {
+        var r = await API.post('/v1/fin/ledger/check-batch', { ids: ids });
+        var d = r && r.data ? r.data : r;
+        T('复核完成：成功 ' + ((d && d.checked) || 0) + '，失败 ' + ((d && d.failed) || 0), (d && d.failed) ? 'warning' : 'success');
+        loadStaleDrafts(); loadAlerts();
+      } catch (e) { T('❌ 批量复核失败：' + (e.message || e), 'error'); }
+    });
+
+    on('#foLinkBackfill', 'click', async function () {
+      if (!window.confirm('将扫描历史凭证并按订单号 / 批次号补建关联，是否继续？')) return;
+      try {
+        var r = await API.post('/v1/fin/doc-links/backfill', { limit: 300 });
+        var d = r && r.data ? r.data : r;
+        T('补建完成：扫描 ' + ((d && d.scanned) || 0) + '，新建关联 ' + ((d && d.linked) || 0), 'success');
+        loadDocLinkCoverage();
+      } catch (e) { T('❌ 补建失败：' + (e.message || e), 'error'); }
+    });
+
+    // 表格内按钮委托（0024 新增动作）
+    document.addEventListener('click', async function (e) {
+      var el = e.target && e.target.closest ? e.target.closest('[data-tax-profile],[data-acc-confirm],[data-stale-check]') : null;
+      if (!el) return;
+      try {
+        if (el.hasAttribute('data-tax-profile')) {
+          var key = el.getAttribute('data-tax-profile');
+          if (!window.confirm('套用该税率口径会覆盖当前销项税率与附加税率，是否继续？')) return;
+          var pr = await API.post('/v1/fin/tax/profile', { profile: key });
+          var pd = pr && pr.data ? pr.data : pr;
+          T('✅ 已套用口径，增值税 ' + ((pd && pd.config && pd.config.VAT_OUTPUT_RATE) || 0) + '%', 'success');
+          loadTaxProfiles(); loadTaxConfig();
+        } else if (el.hasAttribute('data-acc-confirm')) {
+          var vno = el.getAttribute('data-acc-confirm');
+          var r2 = await API.post('/v1/fin/tax/accrue', { voucherNo: vno });
+          if (r2 && r2.synced === 1) T('✅ 已计提 ' + vno + '，税额 ' + money(r2.taxAmount), 'success');
+          else if (r2 && r2.skipped === 'already_accrued') T('⚠️ 该凭证已计提（幂等拦截）', 'warning');
+          else T('ℹ️ 未计提：' + (r2 && r2.skipped ? r2.skipped : '未知原因'), 'info');
+          loadAccrueCandidates(); loadAccruals();
+        } else if (el.hasAttribute('data-stale-check')) {
+          var id = el.getAttribute('data-stale-check');
+          if (!window.confirm('确认复核该凭证？复核后不可撤回。')) return;
+          var r3 = await API.post('/v1/fin/ledger/check-batch', { ids: [id] });
+          var d3 = r3 && r3.data ? r3.data : r3;
+          if (d3 && d3.checked) T('✅ 已复核', 'success');
+          else T('⚠️ ' + ((d3 && d3.failed && d3.failed[0] && d3.failed[0].reason) || '复核失败'), 'warning');
+          loadStaleDrafts(); loadAlerts();
+        }
+      } catch (err) {
+        T('❌ 操作失败：' + (err.message || err), 'error');
       }
     });
 
@@ -470,6 +730,7 @@
     on('#foPushRefresh', 'click', function () { loadPushLogs(); });
     on('#foPushKind', 'change', function () { pushPage = 1; loadPushLogs(); });
     on('#foPushStatus', 'change', function () { pushPage = 1; loadPushLogs(); });
+    on('#foMailDiag', 'click', runMailDiagnose);
 
     // 推送日志表格委托：重试 / 翻页
     document.addEventListener('click', async function (e) {
@@ -529,13 +790,35 @@
     });
   }
 
+  // 用令牌把导出文件拉成 blob 再触发浏览器下载（锚点直连无法带 Bearer）
+  function downloadExported(fileName) {
+    var cfg = window.QAXQJT_API_CONFIG || {};
+    var url = (typeof cfg.resolveUrl === 'function' ? cfg.resolveUrl : function (p) { return p; })('/v1/fin/reports/export-file/' + encodeURIComponent(fileName));
+    var token = typeof cfg.getAccessToken === 'function' ? cfg.getAccessToken() : null;
+    return fetch(url, { headers: token ? { Authorization: 'Bearer ' + token } : {} })
+      .then(function (res) {
+        if (!res.ok) throw new Error('下载失败 HTTP ' + res.status);
+        return res.blob();
+      })
+      .then(function (blob) {
+        var a = document.createElement('a');
+        var objUrl = URL.createObjectURL(blob);
+        a.href = objUrl;
+        a.download = fileName;
+        document.body.appendChild(a);
+        a.click();
+        setTimeout(function () { URL.revokeObjectURL(objUrl); a.remove(); }, 1200);
+      });
+  }
+
   function exportReport(format) {
     var key = ($('#foRepKey') || {}).value;
     var month = ($('#foRepMonth') || {}).value || lastMonth();
     API.get('/v1/fin/reports/' + key + '/export', { query: { period: month, format: format } })
       .then(function (r) {
         if (!r || !r.filePath) { T('导出失败', 'error'); return; }
-        T('✅ 已生成：' + r.fileName + '（' + (r.size || 0) + ' 字节）', 'success');
+        T('✅ 已生成：' + r.fileName + '（' + (r.size || 0) + ' 字节），开始下载…', 'success');
+        downloadExported(r.fileName).catch(function (e) { T('文件已生成但下载失败：' + (e.message || e) + '；可重新点击导出', 'error'); });
       })
       .catch(function (e) { T('❌ 导出失败：' + (e.message || e), 'error'); });
   }
@@ -628,16 +911,72 @@
     }
   }
 
+  // ─────────── 邮件通道诊断（AUTH_FAILED 535 处置入口）───────────
+  async function runMailDiagnose() {
+    var box = $('#foMailDiagBox');
+    if (box) box.innerHTML = '<span style="color:#666;">诊断中…</span>';
+    try {
+      var r = await API.get('/v1/fin/config/mail-diagnose');
+      var d = (r && r.data) ? r.data : r;
+      var acc = (d && d.account) || {};
+      var rows = [
+        '<div><b>发信账号</b>：' + esc(acc.user || '未配置') + ' @ ' + esc(acc.host || '-') + ':' + esc(acc.port || '-') + (acc.secure ? '（SSL 直连）' : '') + '</div>',
+        '<div><b>可用状态</b>：' +
+          (d && d.authSuspect
+            ? '<span style="color:#b91c1c;font-weight:700;">配置齐全但认证失败（535）</span>'
+            : d && d.ready
+              ? '<span style="color:#166534;font-weight:700;">已就绪</span>'
+              : '<span style="color:#b91c1c;font-weight:700;">未就绪</span>') +
+          (d && d.readyText ? '（' + esc(d.readyText) + '）' : '') +
+          ' ｜ 告警邮件通道：' + (d && d.recipientsConfigured ? '已启用' : '<span style="color:#b45309;">未启用（收件人为空或 SMTP 未配置）</span>') + '</div>',
+        '<div><b>近 30 天失败次数</b>：' + esc((d && d.recentFailCount) || 0) + '</div>'
+      ];
+      if (d && d.lastFailure) {
+        rows.push('<div><b>最近失败</b>：' + esc(String(d.lastFailure.at || '').slice(0, 19).replace('T', ' ')) +
+          ' · ' + esc(d.lastFailure.subject || '-') + '<div style="color:#991b1b;word-break:break-all;font-size:0.82rem;margin-top:2px;">' + esc(d.lastFailure.error || '') + '</div></div>');
+      }
+      if (d && d.lastSuccess) {
+        rows.push('<div><b>最近成功</b>：' + esc(String(d.lastSuccess.at || '').slice(0, 19).replace('T', ' ')) + ' · ' + esc(d.lastSuccess.subject || '-') + '</div>');
+      }
+      if (d && d.hint) {
+        rows.push('<div style="margin-top:8px;background:#fef3c7;border-left:4px solid #f59e0b;padding:10px 12px;border-radius:4px;color:#78350f;">' +
+          '<b>处置建议</b>：' + esc(d.hint) + '</div>');
+      }
+      rows.push('<div style="margin-top:8px;font-size:0.8rem;color:#666;">配置位置：' + esc((d && d.configLocation) || '') + '</div>');
+      if (box) box.innerHTML = rows.join('');
+    } catch (e) {
+      if (box) box.innerHTML = '<span style="color:#b91c1c;">诊断失败：' + esc(e.message || e) + '</span>';
+    }
+  }
+
   async function testPush(channel) {
-    T('正在发送测试推送…', 'info');
+    // 关键：失败时必须把服务端返回的原始原因直接摆出来（535 / 19021 各自给中文处置），
+    // 不能只提示「请查看推送日志」——运维/业务方不会去日志里挖根因。
+    var label = channel === 'email' ? '邮件' : (channel === 'wecom' ? '企微' : '飞书');
+    T('正在发送测试' + label + '推送…', 'info');
     try {
       var r = await API.post('/v1/fin/config/test-push', { channel: channel });
-      var ok = r && (r.data ? r.data.ok : r.ok);
-      if (ok) T('✅ 测试推送已成功送达', 'success');
-      else T('❌ 测试推送失败，请查看推送日志', 'error');
+      var d = (r && r.data) ? r.data : (r || {});
+      var ok = !!d.ok;
+      if (ok) {
+        T('✅ 测试' + label + '推送已成功送达', 'success');
+      } else {
+        var reason = String(d.error || '').trim();
+        var tip = '';
+        if (/535|AUTH_FAILED|authentication/i.test(reason)) {
+          tip = '　→ 163 邮箱须用「客户端授权码」（不是登录密码）：系统配置 → 邮件通知 → SMTP 授权码 重填后再点本按钮';
+        } else if (/19021|sign match fail/i.test(reason)) {
+          tip = '　→ 飞书机器人已开「签名校验」：把安全设置里的 Secret 填到 飞书消息中心 → ① Webhook 与签名（它是一串字符，不是 Webhook 地址）';
+        } else if (!reason) {
+          reason = '服务端未返回原因';
+        }
+        T('❌ 测试' + label + '推送失败：' + reason + tip, 'error');
+        if (channel === 'email') runMailDiagnose(); // 失败即把原始报错 + 处置建议铺到诊断卡片
+      }
       loadPushLogs();
     } catch (e) {
       T('❌ 测试失败：' + (e.message || e), 'error');
+      if (channel === 'email') runMailDiagnose();
     }
   }
 
@@ -664,10 +1003,10 @@
           return '<tr>' +
             '<td style="font-size:.8rem;">' + esc(dt) + '</td>' +
             '<td>' + esc(row.kind === 'report' ? '报表' : '告警') + '</td>' +
-            '<td>' + esc(row.channel === 'wecom' ? '企微' : '邮件') + '</td>' +
+            '<td>' + esc(CH_LABEL[row.channel] || row.channel || '-') + '</td>' +
             '<td style="font-size:.78rem;word-break:break-all;max-width:160px;">' + esc(row.target || '-') + '</td>' +
             '<td style="font-size:.8rem;max-width:220px;overflow:hidden;text-overflow:ellipsis;" title="' + esc(row.subject || '') + '">' + esc(row.subject || '-') + '</td>' +
-            '<td><span style="background:' + bg + ';color:' + color + ';padding:2px 7px;border-radius:4px;font-size:.78rem;">' + esc(st) + '</span></td>' +
+            '<td><span style="background:' + bg + ';color:' + color + ';padding:2px 7px;border-radius:4px;font-size:.78rem;">' + esc(st === 'success' ? '已送达' : st === 'failed' ? '失败' : '待发送') + '</span></td>' +
             '<td style="text-align:center;">' + esc(row.attempt == null ? 0 : row.attempt) + '</td>' +
             '<td style="font-size:.76rem;color:#991b1b;max-width:200px;word-break:break-all;">' + esc(row.error || '-') + '</td>' +
             '<td>' + (st === 'failed'
@@ -690,9 +1029,9 @@
   // 页签懒加载
   var LOADERS = {
     '科目账': function () { loadTrialBalance(); loadAccounts(); },
-    '税费': function () { loadTaxConfig(); loadAccruals(); },
-    '告警': loadAlerts,
-    '对账结算': function () { loadRecons(); loadSettlements(); },
+    '税费': function () { loadTaxConfig(); loadAccruals(); loadTaxProfiles(); loadAccrueCandidates(); },
+    '告警': function () { loadAlerts(); loadStaleDrafts(); },
+    '对账结算': function () { loadRecons(); loadSettlements(); loadDocLinkCoverage(); },
     '报表': function () { loadReports(); loadSubscriptions(); },
     '配置': function () { loadFinanceConfig(); loadPushLogs(); }
   };
@@ -702,6 +1041,7 @@
     var rm = $('#foReconMonth'); if (rm) rm.value = lastMonth();
     var sm = $('#foSettleMonth'); if (sm) sm.value = lastMonth();
     var pm = $('#foRepMonth'); if (pm) pm.value = lastMonth();
+    var am = $('#foAccMonth'); if (am) am.value = lastMonth();
     bind();
     // 注入页签点击钩子：首次激活时懒加载
     $$('.tab-item').forEach(function (item) {

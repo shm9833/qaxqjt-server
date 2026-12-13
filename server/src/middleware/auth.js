@@ -175,6 +175,11 @@ const corsOrigin = ctx => {
   if (!origin) {
     return '*';
   } // 无 Origin（同源/非浏览器）不构成跨域
+  // 明白账单文件离线版从 file:// 打开时 Origin 为 null；只对软件端公开接口放行，
+  // 后台管理接口仍走原有白名单，避免扩大跨域面。
+  if (origin === 'null' && ctx.path.startsWith('/v1/public/mbz/')) {
+    return 'null';
+  }
   const allowCreds = env.CORS_CREDENTIALS !== false;
   if (CORS_ORIGINS_ARRAY.length === 0) {
     return env.NODE_ENV === 'production' ? '' : origin;

@@ -19,6 +19,7 @@ const { BusinessError } = require('../middleware/error-handler');
 const { audit } = require('../services/audit-service');
 const { invalidateSchedulesCache } = require('./public');
 const realtime = require('../services/realtime');
+const scheduleAvailability = require('../services/schedule-availability');
 
 // ========== 纯函数（可单测）==========
 
@@ -549,10 +550,47 @@ const stats = async ctx => {
   return success(ctx, result);
 };
 
+/**
+ * GET /v1/schedules/availability —— 新增排期前的档期判定（开始/结束日期 + 场次规则）
+ * ---------------------------------------------------------------------------
+ * 背景：排期表单原来是「单个演出日期」，天数靠备注里写；多个连续日要建多条排期，
+ *      冲突只能靠人脑对日历。改为「开始日期 + 结束日期」后，由服务端统一判定：
+ *        ① 区间是否与已有档期（非 draft/cancelled）重叠；
+ *        ② 区间天数 = 结束 - 开始 + 1；
+ *        ③ 总场次 = 天数 × 每日场次（前端传 perDayShows，缺省 1）；
+ *        ④ 冲突时给出可约的参考区间（起止 + 天数），供一键回填。
+ * @query start 开始日期 YYYY-MM-DD（必填） | end 结束日期（缺省=start） | days 天数（与 end 二选一）
+ * @query perDayShows 每日场次（默认 1，仅用于回显总场次，不影响占用判定）
+ */
+const availability = async ctx => {
+  const b = Object.assign({}, ctx.query, ctx.request.body || {});
+  const start = String(b.start || b.dateStart || b.date || '').slice(0, 10);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(start)) {
+    throw new BusinessError('VALIDATION_ERROR', 'start 必填且格式为 YYYY-MM-DD（开始日期）');
+  }
+  const endRaw = String(b.end || b.dateEnd || '').slice(0, 10);
+  const end = /^\d{4}-\d{2}-\d{2}$/.test(endRaw) ? endRaw : start;
+  if (end < start) {
+    throw new BusinessError('VALIDATION_ERROR', '结束日期不能早于开始日期');
+  }
+  const days = b.days ? Number(b.days) : undefined;
+  const perDay = Math.max(1, Math.min(10, Number(b.perDayShows) || 1));
+  const r = await scheduleAvailability.checkAndSuggest({ start, end, days });
+  return success(
+    ctx,
+    Object.assign({}, r, {
+      perDayShows: perDay,
+      totalShows: (r.range && r.range.days ? r.range.days : 0) * perDay,
+      rule: '占用判定口径：draft / cancelled 以外的所有档期都计为占用；天数含首尾两天'
+    })
+  );
+};
+
 module.exports = {
   list,
   calendar,
   conflicts,
+  availability,
   detail,
   create,
   update,

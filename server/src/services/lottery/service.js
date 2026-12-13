@@ -23,6 +23,9 @@ const { BusinessError } = require('../../middleware/error-handler');
 const { getActiveConfig, normalize } = require('./config');
 const { toNum, computePool, verifyAccount, pct } = require('./money');
 const eligibility = require('./eligibility');
+// attempt 终态对账与自愈：防止"钱已发但流程仍 spinning"的中间态（详见模块头注释）
+const attemptReconciler = require('./attempt-reconciler');
+const financePosting = require('./finance-posting');
 
 // 风控（设备额度 / 行为特征 / 冲突检测）。配置不可用时降级为不拦截，保证抽奖主链路可用。
 const riskConfig = require('../../security/risk-config');
@@ -132,7 +135,7 @@ async function activate(orderId, { operator = 'system', config = null, silent = 
     return { created: false, account: existing, result };
   }
 
-  const estimated = computePool(result.baseAmount, cfg.defaultRate, cfg.instantShare);
+  const estimated = computePool(result.baseAmount, cfg.defaultRate, cfg.instantShare, cfg.maxAmountCap);
   const settleDueAt = computeSettleDueAt(order, result, cfg);
 
   try {
@@ -203,7 +206,7 @@ function computeSettleDueAt(order, result, cfg) {
 }
 
 async function refreshSnapshot(account, order, cfg, result) {
-  const estimated = computePool(result.baseAmount, cfg.defaultRate, cfg.instantShare);
+  const estimated = computePool(result.baseAmount, cfg.defaultRate, cfg.instantShare, cfg.maxAmountCap);
   return prisma.lotteryAccount.update({
     where: { id: account.id },
     data: {
@@ -286,14 +289,18 @@ async function lookup({ orderNo, phone }) {
     };
   }
 
-  const payouts = await prisma.lotteryPayout.findMany({
-    where: { accountId: account.id },
-    orderBy: { createdAt: 'asc' }
-  });
+  const [payouts, drawRow] = await Promise.all([
+    prisma.lotteryPayout.findMany({
+      where: { accountId: account.id },
+      orderBy: { createdAt: 'asc' }
+    }),
+    prisma.lotteryDraw.findUnique({ where: { accountId: account.id } })
+  ]);
   return {
     eligible: true,
     drawn: account.status !== 'eligible',
     orderNo: account.orderNo,
+    tierLabel: drawRow ? drawRow.tierLabel : null,
     customerName: maskName(account.customerName),
     phoneMasked: maskPhone(account.phone),
     packageType: account.packageType,
@@ -306,6 +313,73 @@ async function lookup({ orderNo, phone }) {
     detail: publicDetail(account, payouts),
     rule: publicRule(cfg)
   };
+}
+
+/**
+ * 签约单模糊查询（前台，手机号二次因子）
+ *
+ * 用途：用户在「签约抽奖确认单」弹窗里输入名称/标题关键字，快速找到自己的签约单号。
+ * 安全边界：
+ *   1. 必须提供签约手机号，且只返回与该手机号匹配的订单 —— 未持手机号者查不到任何数据；
+ *   2. 客户名称一律脱敏（maskName），不返回金额、地址等敏感字段；
+ *   3. 单次最多 8 条，供输入框下拉候选使用，不做翻页，避免被当成批量导出接口。
+ */
+async function suggestOrders({ phone, keyword }) {
+  const p = digits(phone);
+  if (p.length < 7) {
+    throw new BusinessError('VALIDATION_ERROR', '请先填写签约手机号，再使用名称模糊查询');
+  }
+  const kw = String(keyword || '').trim();
+  if (!kw) {
+    return { items: [], keyword: '' };
+  }
+  if (kw.length > 30) {
+    throw new BusinessError('VALIDATION_ERROR', '查询关键字过长，请控制在 30 字以内');
+  }
+
+  const last11 = p.slice(-11);
+  const rows = await prisma.order.findMany({
+    where: {
+      AND: [
+        { phone: { contains: last11 } },
+        {
+          OR: [
+            { customerName: { contains: kw } },
+            { organization: { contains: kw } },
+            { templeName: { contains: kw } },
+            { villageName: { contains: kw } },
+            { orderNo: { contains: kw } }
+          ]
+        }
+      ]
+    },
+    orderBy: [{ orderDate: 'desc' }],
+    take: 24,
+    select: {
+      orderNo: true,
+      customerName: true,
+      organization: true,
+      templeName: true,
+      villageName: true,
+      phone: true,
+      orderDate: true,
+      status: true
+    }
+  });
+
+  // Prisma 的 contains 只做子串匹配，这里再用归一化手机号复核，避免历史脏数据（带分隔符）误命中他人订单
+  const items = rows
+    .filter(r => digits(r.phone).endsWith(last11))
+    .slice(0, 8)
+    .map(r => ({
+      orderNo: r.orderNo,
+      title: r.templeName || r.organization || r.customerName || '签约订单',
+      customerName: maskName(r.customerName),
+      dateText: r.orderDate ? new Date(r.orderDate).toISOString().slice(0, 10) : '',
+      status: r.status
+    }));
+
+  return { items, keyword: kw };
 }
 
 function publicRule(cfg) {
@@ -329,14 +403,17 @@ function publicRule(cfg) {
     minShows: cfg.minShows,
     packageMatch: cfg.packageMatch,
     drawMode: cfg.drawMode,
+    maxAmountCap: cfg.maxAmountCap == null ? null : num(cfg.maxAmountCap),
     tiers:
       cfg.drawMode === 'tiered' ? tiers : [{ label: '固定比例', rate: cfg.defaultRate, rateText: pct(cfg.defaultRate) }]
   };
 }
 
 function publicDetail(account, payouts) {
+  const baseAmount = num(account.baseAmount);
   if (!account.poolAmount) {
     return {
+      baseAmount,
       estimatedPool: num(account.estimatedPool),
       note: '抽奖后金额锁定'
     };
@@ -344,6 +421,7 @@ function publicDetail(account, payouts) {
   const instant = payouts.find(p => p.stage === 'instant');
   const final = payouts.find(p => p.stage === 'final');
   return {
+    baseAmount,
     rate: num(account.poolRate),
     rateText: pct(account.poolRate),
     poolAmount: num(account.poolAmount),
@@ -384,7 +462,16 @@ function sampleTier(tiers) {
 /**
  * 抽奖（幂等）：同一订单重复调用返回首次结果，不重复发奖
  */
-async function draw({ orderNo, phone, ip, ua, fingerprint: fpRaw }) {
+async function draw({
+  orderNo,
+  phone,
+  ip,
+  ua,
+  fingerprint: fpRaw,
+  reservedTier = null,
+  attemptId = null,
+  flowMeta = null
+}) {
   const cfg = await getActiveConfig();
   const no = String(orderNo || '').trim();
   if (!no) {
@@ -463,8 +550,9 @@ async function draw({ orderNo, phone, ip, ua, fingerprint: fpRaw }) {
     riskCfg = null; // 风控配置/设备表异常时放行，避免影响正常签约人
   }
 
-  const tier = cfg.drawMode === 'fixed' ? { rate: cfg.defaultRate, label: '固定比例' } : sampleTier(cfg.tiers);
-  const amounts = computePool(num(account.baseAmount), tier.rate, cfg.instantShare);
+  const tier =
+    reservedTier || (cfg.drawMode === 'fixed' ? { rate: cfg.defaultRate, label: '固定比例' } : sampleTier(cfg.tiers));
+  const amounts = computePool(num(account.baseAmount), tier.rate, cfg.instantShare, cfg.maxAmountCap);
   const now = new Date();
   const accountId = account.id;
   const seed = `${accountId}:${tier.rate}:${crypto.randomBytes(6).toString('hex')}`;
@@ -511,7 +599,7 @@ async function draw({ orderNo, phone, ip, ua, fingerprint: fpRaw }) {
 
     // 即时发放：默认 balance 渠道 → 即时入账且状态 paid；其它渠道进入待打款
     const instantPaid = cfg.payoutChannel === 'balance';
-    await tx.lotteryPayout.create({
+    const instantPayout = await tx.lotteryPayout.create({
       data: {
         id: idByCtx('lotpay', 12, nanoid),
         accountId,
@@ -526,6 +614,15 @@ async function draw({ orderNo, phone, ip, ua, fingerprint: fpRaw }) {
         note: instantPaid ? '即时奖励已入账（可抵扣演出尾款或申请提现）' : '待财务打款',
         ts: BigInt(nowMs())
       }
+    });
+
+    // 奖金入账：借 管理费用 / 贷 应付账款（失败不回滚抽奖主流程，由兜底巡检补记）
+    await financePosting.postBonusAwarded({
+      client: tx,
+      payout: instantPayout,
+      order: order,
+      operator: 'system',
+      occurredAt: now
     });
 
     await log(tx, {
@@ -551,7 +648,40 @@ async function draw({ orderNo, phone, ip, ua, fingerprint: fpRaw }) {
       payload: { amount: amounts.instantAmount, channel: cfg.payoutChannel }
     });
 
-    return { raced: false };
+    let flowResult = null;
+    if (attemptId) {
+      // 流程完成与奖金落账在同一事务内提交，避免“钱已发但流程仍 spinning”的中间态。
+      const freshTx = await tx.lotteryAccount.findUnique({ where: { id: accountId } });
+      const payoutsTx = await tx.lotteryPayout.findMany({ where: { accountId }, orderBy: { createdAt: 'asc' } });
+      flowResult = {
+        alreadyDrawn: false,
+        orderNo: freshTx.orderNo,
+        customerName: maskName(freshTx.customerName),
+        tierLabel: tier.label,
+        draw: publicDetail(freshTx, payoutsTx),
+        rule: publicRule(cfg),
+        financeTriggered: true
+      };
+      await tx.lotteryDrawAttempt.update({
+        where: { id: attemptId },
+        data: {
+          status: 'completed',
+          financeEligible: true,
+          financeTriggered: true,
+          activeOrderKey: null,
+          activeUserKey: null,
+          financeUserPeriodKey: flowMeta && flowMeta.userId ? `${flowMeta.periodKey}:${flowMeta.userId}` : null,
+          resultJson: JSON.stringify(flowResult),
+          errorCode: null,
+          errorMessage: null,
+          completedAt: now,
+          updatedAt: now,
+          ts: BigInt(nowMs())
+        }
+      });
+    }
+
+    return { raced: false, flowResult };
   });
 
   const fresh = await prisma.lotteryAccount.findUnique({ where: { id: accountId } });
@@ -569,6 +699,10 @@ async function draw({ orderNo, phone, ip, ua, fingerprint: fpRaw }) {
     setImmediate(() => {
       conflictSvc.detect(accountId, riskCfg, 'system').catch(() => {});
     });
+  }
+
+  if (!result.raced && result.flowResult) {
+    return result.flowResult;
   }
 
   if (result.raced) {
@@ -652,6 +786,7 @@ async function settle(accountId, { force = false, operator = 'system', reason = 
     .$transaction(async tx => {
       const existing = await tx.lotteryPayout.findUnique({ where: { idempotencyKey: `final:${accountId}` } });
       let payout = existing;
+      let created = false;
       if (!existing) {
         payout = await tx.lotteryPayout.create({
           data: {
@@ -668,6 +803,18 @@ async function settle(accountId, { force = false, operator = 'system', reason = 
             note: force ? `人工结算：${reason || '后台触发'}` : '演出结束自动结算',
             ts: BigInt(nowMs())
           }
+        });
+        created = true;
+      }
+
+      // 奖金入账：借 管理费用 / 贷 应付账款（失败不回滚结算主流程，由兜底巡检补记）
+      if (created) {
+        await financePosting.postBonusAwarded({
+          client: tx,
+          payout,
+          order,
+          operator,
+          occurredAt: now
         });
       }
 
@@ -884,6 +1031,25 @@ async function reconcile({ limit = 300, operator = 'system', full = false } = {}
   if (stat.activated || stat.voided || stat.rescheduled || stat.errors.length) {
     await log(prisma, { event: 'reconcile', level: stat.errors.length ? 'warn' : 'info', payload: stat, operator });
   }
+  // 抽奖流程终态对账：清理"钱已发但流程仍 spinning"的中间态，并释放被占用的流程锁
+  try {
+    stat.attempts = await attemptReconciler.sweepStaleAttempts({ prisma, operator, limit: 200 });
+    if (stat.attempts.repairedCompleted || stat.attempts.repairedFailed || stat.attempts.errors.length) {
+      await log(prisma, {
+        event: 'reconcile_attempts',
+        level: stat.attempts.errors.length ? 'warn' : 'info',
+        payload: stat.attempts,
+        operator
+      });
+    }
+  } catch (e) {
+    stat.attempts = {
+      scanned: 0,
+      repairedCompleted: 0,
+      repairedFailed: 0,
+      errors: [{ error: String(e && e.message) }]
+    };
+  }
   return stat;
 }
 
@@ -941,6 +1107,27 @@ async function settleDueBatch({ operator = 'worker', limit = 50 } = {}) {
 }
 
 /* ------------------------------------------------------------------ */
+/* 6.1 抽奖流程终态对账（独立入口：只处理 attempt 终态一致性）           */
+/* ------------------------------------------------------------------ */
+
+/**
+ * 扫描长期停留 spinning 的抽奖流程并修正终态。
+ * 判定以账户/派息事实为准：钱已发 → completed；未开奖 → failed 并释放流程锁。
+ */
+async function reconcileAttempts({ olderThanMs = 60 * 1000, limit = 200, operator = 'system', dryRun = false } = {}) {
+  const stat = await attemptReconciler.sweepStaleAttempts({ prisma, olderThanMs, limit, operator, dryRun });
+  if (stat.repairedCompleted || stat.repairedFailed || stat.errors.length) {
+    await log(prisma, {
+      event: 'reconcile_attempts',
+      level: stat.errors.length ? 'warn' : 'info',
+      payload: stat,
+      operator
+    });
+  }
+  return stat;
+}
+
+/* ------------------------------------------------------------------ */
 /* 8. 金额校验（交付要求：奖金计算准确性校验）                              */
 /* ------------------------------------------------------------------ */
 
@@ -982,7 +1169,15 @@ async function verifyIntegrity({ accountId = null, limit = 1000, fix = false } =
     }
   }
 
-  return { checked: accounts.length, failed: results.length, results };
+  // 抽奖流程终态一致性体检：账户已开奖但流程仍 spinning 的清单（只读）
+  let attempts = { checked: 0, running: 0, inconsistent: 0, issues: [] };
+  try {
+    attempts = await attemptReconciler.auditAttemptConsistency({ prisma, limit });
+  } catch (e) {
+    attempts = { checked: 0, running: 0, inconsistent: 0, issues: [], error: String(e && e.message) };
+  }
+
+  return { checked: accounts.length, failed: results.length, results, attempts };
 }
 
 /* ------------------------------------------------------------------ */
@@ -1183,6 +1378,18 @@ async function markPayoutPaid(payoutId, { operator = 'system', payRef = null, no
         operator
       });
     }
+    // 现金打款入账：借 应付账款 / 贷 银行存款（balance 渠道无现金流出，自动跳过）
+    const paidPayout = await tx.lotteryPayout.findUnique({ where: { id: payoutId } });
+    const paidOrder = p.orderId
+      ? await tx.order.findUnique({ where: { id: p.orderId }, select: { id: true, orderNo: true } })
+      : null;
+    await financePosting.postBonusPaid({
+      client: tx,
+      payout: paidPayout || { ...p, status: 'paid', paidAt: now },
+      order: paidOrder,
+      operator,
+      occurredAt: now
+    });
   });
   return { already: false };
 }
@@ -1223,10 +1430,12 @@ async function retryPayout(payoutId, { operator = 'system', note = null } = {}) 
 module.exports = {
   activate,
   lookup,
+  suggestOrders,
   draw,
   settle,
   voidAccount,
   reconcile,
+  reconcileAttempts,
   settleDueBatch,
   verifyIntegrity,
   summary,
@@ -1234,6 +1443,7 @@ module.exports = {
   accountDetail,
   markPayoutPaid,
   retryPayout,
+  sampleTier,
   maskName,
   maskPhone,
   publicRule,

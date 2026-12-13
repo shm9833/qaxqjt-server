@@ -143,7 +143,7 @@ const DEFAULT_TEMPLATES = {
   approval_pending: {
     code: 'approval_pending',
     category: 'approval',
-    channels: 'inapp',
+    channels: 'inapp,feishu,email',
     recipients: 'approver',
     pagePath: '/admin/approval.html',
     titleTpl: '待您审批：{{nodeName}}',
@@ -152,7 +152,7 @@ const DEFAULT_TEMPLATES = {
   approval_approved: {
     code: 'approval_approved',
     category: 'approval',
-    channels: 'inapp',
+    channels: 'inapp,feishu,email',
     recipients: 'initiator',
     pagePath: '/admin/approval.html',
     titleTpl: '审批已通过',
@@ -161,7 +161,7 @@ const DEFAULT_TEMPLATES = {
   approval_rejected: {
     code: 'approval_rejected',
     category: 'approval',
-    channels: 'inapp',
+    channels: 'inapp,feishu,email',
     recipients: 'initiator',
     pagePath: '/admin/approval.html',
     titleTpl: '审批已驳回',
@@ -308,6 +308,100 @@ async function emit({ code, userType = 'customer', userId, vars, biz, dedupeKey,
     return { ok: true, messageId: message.id };
   } catch (err) {
     logger.warn({ code, err: err.message }, '[notify] 消息发送失败（已忽略）');
+    return { ok: false, reason: err.message };
+  }
+}
+
+/**
+ * 群 / 邮箱广播（审批通知用）
+ *
+ * 与 emit 的区别：emit 是「一个接收人一条站内信」，本函数是「一个事件一次广播」。
+ * 审批模板的 recipients 是多个人（发起人 + 审批人 + 角色成员），若对每个人都发一次飞书群消息
+ * 会在群里刷屏，因此群渠道独立登记、按模板去重键只发一次。
+ *
+ * - 每个启用的广播渠道登记一条 message_deliveries（pending），由重试任务按 1/5/30 分钟退避投递
+ * - immediate=true 时立即投递一次（不等结果返回给业务主流程），失败由重试任务兜底
+ * - 模板不存在 / 未启用广播渠道时静默跳过，绝不抛错影响审批主流程
+ *
+ * @param {{code:string, vars?:object, biz?:{type?:string,id?:string}, dedupeKey?:string, immediate?:boolean}} input
+ * @returns {Promise<{ok:boolean, skipped?:boolean, reason?:string, messageId?:string, deliveries?:number}>}
+ */
+async function emitBroadcast({ code, vars, biz, dedupeKey, immediate } = {}) {
+  try {
+    const tpl = await _loadTemplate(code);
+    if (!tpl) {
+      logger.warn({ code }, '[notify] 广播模板不存在或已禁用，跳过');
+      return { ok: false, skipped: true, reason: 'template_not_found' };
+    }
+    const channels = String(tpl.channels || '')
+      .split(',')
+      .map(s => s.trim())
+      .filter(c => BROADCAST_CHANNELS.includes(c));
+    if (!channels.length) {
+      return { ok: true, skipped: true, reason: 'no_broadcast_channel' };
+    }
+    const key = dedupeKey ? String(dedupeKey).slice(0, 200) : null;
+    if (key) {
+      const exists = await prisma.message.findUnique({ where: { dedupeKey: key } });
+      if (exists) {
+        return { ok: true, skipped: true, reason: 'duplicate', messageId: exists.id };
+      }
+    }
+
+    const title = render(tpl.titleTpl, vars).slice(0, 200);
+    const body = render(tpl.bodyTpl, vars);
+    const message = await prisma.message.create({
+      data: {
+        id: idByCtx('msg', 12, nanoid),
+        userType: 'admin',
+        userId: BROADCAST_USER,
+        category: tpl.category || 'approval',
+        type: code ? String(code) : 'notice',
+        title,
+        body: body || null,
+        payloadJson: vars ? JSON.stringify(vars).slice(0, 4000) : null,
+        bizType: biz && biz.type ? String(biz.type) : null,
+        bizId: biz && biz.id ? String(biz.id) : null,
+        pagePath: tpl.pagePath || null,
+        dedupeKey: key,
+        ts: _ts()
+      }
+    });
+
+    const created = [];
+    for (const channel of channels) {
+      created.push(
+        await prisma.messageDelivery.create({
+          data: {
+            id: idByCtx('msgDlv', 12, nanoid),
+            messageId: message.id,
+            channel,
+            status: 'pending',
+            attempts: 0,
+            lastError: null,
+            nextRetryAt: new Date(),
+            ts: _ts()
+          }
+        })
+      );
+    }
+
+    if (immediate !== false && created.length) {
+      // 不阻塞审批主流程：投递结果由重试任务兜底
+      setImmediate(() => {
+        Promise.all(
+          created.map(row =>
+            _attemptDelivery(row, new Date()).catch(err =>
+              logger.warn({ err: err.message, channel: row.channel }, '[notify] 广播即时投递异常')
+            )
+          )
+        ).catch(() => {});
+      });
+    }
+
+    return { ok: true, messageId: message.id, deliveries: created.length, channels };
+  } catch (err) {
+    logger.warn({ code, err: err.message }, '[notify] 广播登记失败（已忽略）');
     return { ok: false, reason: err.message };
   }
 }
@@ -498,10 +592,82 @@ function setWxSender(fn) {
   wxSender = typeof fn === 'function' ? fn : defaultWxSender;
 }
 
+/** 群/邮件广播渠道（审批通知用）：由 emitBroadcast 登记，与 per-user 站内信分离 */
+const BROADCAST_CHANNELS = ['feishu', 'email'];
+/** 广播消息的内置接收账号标识：不是真实账号，不会出现在任何人的站内信列表 */
+const BROADCAST_USER = '__broadcast__';
+
 /** 配额/配置类失败不是瞬时错误：直接置 skipped，不占用重试次数 */
 function _isSkipError(err) {
   const code = String((err && err.code) || '');
-  return ['QUOTA_EXHAUSTED', 'NO_OPENID', 'TEMPLATE_NOT_CONFIGURED', 'USER_TYPE_NOT_SUPPORTED'].includes(code);
+  return [
+    'QUOTA_EXHAUSTED',
+    'NO_OPENID',
+    'TEMPLATE_NOT_CONFIGURED',
+    'USER_TYPE_NOT_SUPPORTED',
+    // 渠道未配置（Webhook / SMTP / 收件人缺失）属于配置问题，重试无意义
+    'FEISHU_NOT_CONFIGURED',
+    'MAIL_NOT_CONFIGURED',
+    'MAIL_NO_RECIPIENT',
+    'CHANNEL_NOT_SUPPORTED',
+    // SMTP 认证失败（535）：凭证错误，重试只会把同一条消息失败三次再转死信
+    'SMTP_AUTH_FAILED'
+  ].includes(code);
+}
+
+/** 邮件广播收件人：审批专用配置优先，空则回落到财务告警收件人 */
+function _approvalMailRecipients() {
+  const runtimeConfig = require('./runtime-config');
+  const raw = String(
+    runtimeConfig.getStr('APPROVAL_NOTIFY_EMAILS') || runtimeConfig.getStr('FINANCE_ALERT_EMAILS') || ''
+  ).trim();
+  if (!raw) {
+    return [];
+  }
+  return raw
+    .split(/[,;]/)
+    .map(s => s.trim())
+    .filter(Boolean);
+}
+
+/**
+ * 按渠道分派一次投递（内部）
+ * - wx：走既有订阅消息发送器
+ * - feishu / email：群与邮箱广播，复用财务通知器的签名与 SMTP 实现
+ * 发送器返回 {ok:false, code} 而非抛错时，这里统一转成带 code 的异常，
+ * 以便 _isSkipError 区分「配置缺失」与「瞬时失败」。
+ */
+async function _dispatchChannel(delivery, message, payload) {
+  const channel = String(delivery.channel || 'wx');
+  if (channel === 'wx') {
+    return wxSender({ delivery, message, payload });
+  }
+  if (channel === 'feishu' || channel === 'email') {
+    const notifier = require('./finance-notifier');
+    const title = String(message.title || '');
+    const text = String(message.body || message.title || '');
+    let res;
+    if (channel === 'feishu') {
+      res = await notifier.sendFeishu({ title, text });
+    } else {
+      const to = _approvalMailRecipients();
+      if (!to.length) {
+        const err = new Error('未配置审批通知收件人');
+        err.code = 'MAIL_NO_RECIPIENT';
+        throw err;
+      }
+      res = await notifier.sendEmail(to.join(','), title, text);
+    }
+    if (!res || !res.ok) {
+      const err = new Error((res && (res.error || res.code)) || '投递失败');
+      err.code = (res && res.code) || 'CHANNEL_SEND_FAILED';
+      throw err;
+    }
+    return res;
+  }
+  const err = new Error(`不支持的投递渠道：${channel}`);
+  err.code = 'CHANNEL_NOT_SUPPORTED';
+  throw err;
 }
 
 /**
@@ -524,7 +690,7 @@ async function _attemptDelivery(delivery, now) {
   }
   const payload = _safeJson(delivery.payloadJson) || _safeJson(message.payloadJson) || {};
   try {
-    await wxSender({ delivery, message, payload });
+    await _dispatchChannel(delivery, message, payload);
     return prisma.messageDelivery.update({
       where: { id: delivery.id },
       data: {
@@ -601,7 +767,7 @@ async function retryDelivery(id, actor) {
   if (!row) {
     return { ok: false, reason: 'not_found' };
   }
-  if (row.channel !== 'wx') {
+  if (!['wx', ...BROADCAST_CHANNELS].includes(String(row.channel || ''))) {
     return { ok: false, reason: 'channel_not_supported' };
   }
   if (row.status === 'sent') {
@@ -654,6 +820,8 @@ function stopRetryWorker() {
 
 module.exports = {
   emit,
+  emitBroadcast,
+  BROADCAST_CHANNELS,
   render,
   getTemplate,
   DEFAULT_TEMPLATES,

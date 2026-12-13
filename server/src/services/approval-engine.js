@@ -1304,6 +1304,27 @@ async function _notifyV2(scene, opts) {
       });
       results.push(res);
     }
+
+    // 群 / 邮箱广播：每个事件只发一次（不按接收人重复），失败不影响站内信
+    // 模板 channels 里没有 feishu / email 时 emitBroadcast 直接跳过
+    try {
+      if (typeof notify.emitBroadcast === 'function') {
+        await notify.emitBroadcast({
+          code: scene,
+          vars,
+          biz: { type: opts.instance.bizType, id: opts.instance.bizId },
+          dedupeKey: approvalConfig.dedupeKeyOf({
+            instanceId: opts.instance.id,
+            nodeId: node ? node.id : 'flow',
+            event,
+            userId: '__broadcast__',
+            bucket: opts.bucket || null
+          })
+        });
+      }
+    } catch (_bcErr) {
+      logger.warn({ err: _bcErr && _bcErr.message, scene }, '[approval] 审批广播失败（已忽略）');
+    }
     return results;
   } catch (err) {
     logger.warn({ err: err.message, scene }, '[approval] 审批消息发送失败');
@@ -1481,10 +1502,13 @@ async function decideTask({ taskId, actor, decision, comment, _system }) {
     const nextId = _pickNext(node, facts);
     const out = await _processV2(tx, instance, def, nextId, facts);
     // 业务回写：节点式流程最终通过时与实例落库同事务执行，避免“实例 approved、业务未推进”
+    // 业务对象已不在待审状态时，回写器返回 bizSkipped（而不是抛错），此处把实例收尾为 cancelled，
+    // 防止「预约已取消 → 点通过报非法状态流转 → 事务回滚 → 待办永久滞留」。
+    let bizSkipped = null;
     if (out.done) {
       const applier = appliers.get(instance.bizType);
       if (applier) {
-        await applier(tx, {
+        const applied = await applier(tx, {
           instanceId: instance.id,
           bizType: instance.bizType,
           bizId: instance.bizId,
@@ -1493,7 +1517,27 @@ async function decideTask({ taskId, actor, decision, comment, _system }) {
           actor: actor || 'system:approval',
           facts
         });
+        if (applied && applied.bizSkipped) {
+          bizSkipped = applied;
+        }
       }
+    }
+    if (bizSkipped) {
+      const closeComment = String(bizSkipped.reason || '业务对象状态已变更，审批自动终止').slice(0, 200);
+      await tx.approvalTask.updateMany({
+        where: { instanceId: instance.id, decision: 'pending' },
+        data: { decision: 'skipped', comment: closeComment, ts: BigInt(nowMs()) }
+      });
+      // 本次点击的待办此前已置 approve，实例既已 cancelled，历史里留 approve 会误导排障
+      await tx.approvalTask.update({
+        where: { id: task.id },
+        data: { decision: 'skipped', comment: closeComment, ts: BigInt(nowMs()) }
+      });
+      const closed = await tx.approvalInstance.update({
+        where: { id: instance.id },
+        data: { status: 'cancelled', currentNode: 'cancelled', finishedAt: new Date(), ts: BigInt(nowMs()) }
+      });
+      return { bizSkipped, done: true, node: out.node, created: [], instance: closed };
     }
     const updated = await tx.approvalInstance.update({
       where: { id: instance.id },
@@ -1503,6 +1547,34 @@ async function decideTask({ taskId, actor, decision, comment, _system }) {
     });
     return { done: out.done, node: out.node, created: out.created || [], instance: updated };
   });
+
+  if (result.bizSkipped) {
+    // 业务对象已终止：不发「已通过」通知（避免误导），只留审计并把原因回给前端
+    await audit({
+      ctx: _systemCtx(actor),
+      module: 'approval',
+      action: 'APPROVAL_BIZ_CLOSED',
+      targetType: instance.bizType,
+      targetId: instance.bizId,
+      detail: {
+        instanceId: instance.id,
+        nodeId: node.id,
+        bizStatus: result.bizSkipped.bizStatus || null,
+        reason: result.bizSkipped.reason || null
+      }
+    });
+    return {
+      ok: true,
+      decision: decisionValue,
+      bizSkipped: true,
+      bizStatus: result.bizSkipped.bizStatus || null,
+      message: result.bizSkipped.reason || '业务对象状态已变更，审批自动终止',
+      instanceId: instance.id,
+      status: 'cancelled',
+      currentNode: 'cancelled',
+      waiting: false
+    };
+  }
 
   if (result.rejected) {
     await _notifyV2('approval_rejected', {
@@ -1545,6 +1617,39 @@ async function decideTask({ taskId, actor, decision, comment, _system }) {
     currentNode: result.instance.currentNode,
     waiting: !!result.waiting
   };
+}
+
+/**
+ * 业务对象终止（取消 / 删除）时同步收尾其审批实例。
+ * 不做这一步的后果：预约已取消，审批中心仍挂着待办，审批人点「通过」必然失败
+ * （历史报错：「非法状态流转：cancelled → confirmed」），且实例永远停在 running。
+ * @param {{tx?:object, bizType:string, bizId:string, reason?:string}} opts
+ */
+async function closeInstancesForBiz({ tx, bizType, bizId, reason }) {
+  const client = tx || prisma;
+  if (!bizType || !bizId) {
+    return { closed: 0, skipped: 0 };
+  }
+  const rows = await client.approvalInstance.findMany({
+    where: { bizType: String(bizType), bizId: String(bizId), status: { in: ['running', 'shadow'] } },
+    select: { id: true, status: true }
+  });
+  const running = rows.filter(r => r.status === 'running');
+  if (!running.length) {
+    return { closed: 0, skipped: rows.length };
+  }
+  const comment = String(reason || '业务对象已终止，审批自动关闭').slice(0, 200);
+  for (const inst of running) {
+    await client.approvalTask.updateMany({
+      where: { instanceId: inst.id, decision: 'pending' },
+      data: { decision: 'skipped', comment, ts: BigInt(nowMs()) }
+    });
+    await client.approvalInstance.update({
+      where: { id: inst.id },
+      data: { status: 'cancelled', currentNode: 'cancelled', finishedAt: new Date(), ts: BigInt(nowMs()) }
+    });
+  }
+  return { closed: running.length, skipped: rows.length - running.length };
 }
 
 /** 发起人撤回（允许窗口：always / first_approved） */
@@ -1890,6 +1995,7 @@ module.exports = {
   // v2 运行时
   decideTask,
   withdrawInstance,
+  closeInstancesForBiz,
   transferTask,
   scanTimeouts,
   startTimeoutWorker,

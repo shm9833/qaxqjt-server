@@ -28,6 +28,7 @@ const {
 const { startWorker: startInboundWorker, stopWorker: stopInboundWorker } = require('./services/inbound-message/worker');
 const { startWorker: startRetentionWorker, stopWorker: stopRetentionWorker } = require('./services/data-retention');
 const { startCallbackWorker, stopCallbackWorker } = require('./services/callback-worker');
+const { startLotteryOpenWorker, stopLotteryOpenWorker } = require('./services/lottery/open-control');
 const { startWorker: startWxUserSyncWorker, stopWorker: stopWxUserSyncWorker } = require('./services/wx-user-sync');
 const {
   startTimeoutWorker: startApprovalTimeoutWorker,
@@ -49,6 +50,7 @@ const shutdown = async signal => {
   stopReminderWorker();
   stopNotifyRetryWorker();
   stopCallbackWorker();
+  stopLotteryOpenWorker();
   stopApprovalTimeoutWorker();
   stopWxUserSyncWorker();
   stopRetentionWorker();
@@ -103,6 +105,8 @@ const server = app.listen(PORT, HOST, async () => {
   }
   // 预约回访：30 分钟时限扫描（临期提醒 + 超时升级，每 60 秒）
   startCallbackWorker();
+  // 抽奖开放状态：每日零点自动判定（固定开放日 + 自由开放；手动开关优先）+ 启动补判
+  startLotteryOpenWorker();
   // 财务：账实差异巡检 + 分账结算逾期扫描 + 月度报表生成与推送（默认每 30 分钟一轮）
   financeWorker.start();
   // 审批节点超时：按节点 timeout 执行提醒/自动通过/自动驳回/升级（每 60 秒）

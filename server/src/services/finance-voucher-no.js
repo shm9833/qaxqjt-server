@@ -21,6 +21,7 @@
  *   TRO 剧院售票退款红冲（票务域红字）
  *   TAXL 税费计提
  *   STL  分账结算付款
+ *   LTB  签约抽奖奖金（计提 / 付款）
  *   LED  人工凭证
  *
  * 并发安全：voucherNo 上有唯一索引，生成时逐个探测占用，冲突则顺延；
@@ -36,6 +37,7 @@ const PREFIX = {
   TICKET_REFUND: 'TRO',
   TAX: 'TAXL',
   SETTLEMENT: 'STL',
+  LOTTERY_BONUS: 'LTB',
   MANUAL: 'LED'
 };
 

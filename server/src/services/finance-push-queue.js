@@ -434,16 +434,44 @@ const retryPending = async (limit = 20) => {
 };
 
 /**
- * 重试耗尽 → 产生 critical 告警（标记 noNotify，避免自激循环）
+ * 重试耗尽 → 产生投递失败告警（标记 notify:false，避免自激循环）
+ * ---------------------------------------------------------------------------
+ * 分级口径（避免单通道故障冒充「告警全面失效」刷 critical）：
+ *   - 同一通知（kind + refId）已有其它通道**成功送达** → 降级 warning，标题注明「已由 X 通道送达」
+ *   - 失败原因是 SMTP 认证类（535 / AUTH_FAILED）→ 附「授权码失效」处置提示
+ *   - 全部通道均失败 → 保持 critical（这才是真正的告警断链）
  */
 const raisePushFailedAlert = async (row, attempt) => {
   try {
     const alerts = require('./finance-alerts');
+    const errText = String(row.error || '');
+    const authFail = /AUTH_FAILED|\b535\b/.test(errText);
+
+    let deliveredElsewhere = [];
+    if (row.refId) {
+      const ok = await prisma.finPushLogV1.findMany({
+        where: { refId: row.refId, kind: row.kind, status: 'success', channel: { not: row.channel } },
+        select: { channel: true },
+        take: 5
+      });
+      deliveredElsewhere = [...new Set(ok.map(r => r.channel))];
+    }
+
+    const CH = { email: '邮件', feishu: '飞书', wecom: '企业微信' };
+    const others = deliveredElsewhere.map(c => CH[c] || c).join('、');
+    const severity = deliveredElsewhere.length ? 'warning' : 'critical';
+    const extra = deliveredElsewhere.length
+      ? `；同一通知已由「${others}」通道成功送达，告警未断链`
+      : '；所有通道均未送达，告警已断链，请立即处置';
+    const authHint = authFail
+      ? '；处置：163 邮箱须用「客户端授权码」（非登录密码），到 系统配置 → 邮件通知 重填后点「测试邮件推送」验证'
+      : '';
+
     await alerts.raise({
       type: 'push_delivery_failed',
-      severity: 'critical',
-      title: `推送投递失败（${row.channel}）`,
-      detail: `目标：${row.target || '-'}；尝试 ${attempt} 次仍失败；原因：${row.error || '-'}`,
+      severity,
+      title: `推送投递失败（${CH[row.channel] || row.channel}）${deliveredElsewhere.length ? ' · 已有备用通道送达' : ''}`,
+      detail: `目标：${row.target || '-'}；尝试 ${attempt} 次仍失败；原因：${errText || '-'}${extra}${authHint}`,
       bizType: 'finance_push',
       bizId: row.id,
       fingerprint: `push_fail:${row.channel}:${row.refId || row.id}`,

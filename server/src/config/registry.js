@@ -39,6 +39,11 @@ const GROUPS = [
     key: 'finance',
     label: '财务账务',
     desc: '账务定时巡检、报表生成与推送、告警收件人、税率与结算配置'
+  },
+  {
+    key: 'lottery',
+    label: '抽奖活动',
+    desc: '抽奖项目开放控制：手动开关（优先级最高）与自动开放日判定'
   }
 ];
 
@@ -605,6 +610,14 @@ const ITEMS = [
     desc: '账务告警邮件收件人，多个用逗号分隔；建议至少 2 人，避免休假期间告警无人处理'
   },
   {
+    key: 'APPROVAL_NOTIFY_EMAILS',
+    group: 'notify',
+    label: '审批通知收件人',
+    type: 'string',
+    placeholder: 'ops@example.com, boss@example.com',
+    desc: '审批待办/通过/驳回的邮件广播收件人，多个用逗号分隔；留空则回落到财务告警收件人'
+  },
+  {
     key: 'FINANCE_ALERT_WECOM_WEBHOOK',
     group: 'finance',
     label: '账务企微机器人 Webhook',
@@ -676,6 +689,24 @@ const ITEMS = [
     max: 1,
     fallback: 0,
     desc: '须由财务书面确认后填写；0 表示计提功能关闭，系统不会自动推断税率'
+  },
+
+  /* ============ 抽奖活动 ============ */
+  {
+    key: 'LOTTERY_MANUAL_CONTROL_ENABLED',
+    group: 'lottery',
+    label: '手动控制开关',
+    type: 'boolean',
+    fallback: false,
+    desc: '启用后抽奖开放状态完全由下方「手动开放」决定，优先级高于一切自动规则；关闭则按每日零点自动判定（固定开放日 + 自由开放）'
+  },
+  {
+    key: 'LOTTERY_MANUAL_OPEN',
+    group: 'lottery',
+    label: '手动开放',
+    type: 'boolean',
+    fallback: true,
+    desc: '手动控制模式下的抽奖开放/关闭状态（仅在「手动控制开关」启用时生效）'
   }
 ];
 

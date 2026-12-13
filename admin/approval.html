@@ -34,7 +34,7 @@
   <script src="../js/api-config.js?v=20261126a"></script>
   <script src="../js/api-request.js?v=20261126a"></script>
   <script src="../js/admin-global-search.js?v=20261126a"></script>
-  <script src="../js/app-20261206.js?v=20261206a"></script>
+  <script src="../js/app-20261206.js?v=20261211a"></script>
   <script src="../js/tooltip.js?v=20261126a"></script>
   <script src="../js/admin-notifications.js?v=20261126a"></script>
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
@@ -651,6 +651,11 @@
             <span class="menu-icon">🔑</span>
             <span>注册码管理</span>
           </a>
+          <a href="mbz-licenses.html" data-role-level="500" class="admin-menu-item">
+            <span class="menu-icon">📒</span>
+            <span>明白账授权管理</span>
+            <span class="menu-badge">NEW</span>
+          </a>
           <a href="auto-issue.html" data-role-level="500" class="admin-menu-item">
             <span class="menu-icon">📮</span>
             <span>自动发码</span>
@@ -1055,7 +1060,7 @@
             <div class="apv-card-head">
               <div>
                 <h3 class="apv-card-title">消息模板</h3>
-                <div class="apv-card-sub">支持占位符变量；渠道仅 inapp（站内）/ wx（微信）</div>
+                <div class="apv-card-sub">支持占位符变量；渠道：inapp（站内）/ wx（微信）/ feishu（飞书群）/ email（邮件，事件级广播）</div>
               </div>
               <div class="apv-actions">
                 <button class="apv-btn" id="btnTplRefresh" type="button">🔄 刷新</button>
@@ -1103,6 +1108,8 @@
                   <option value="">全部渠道</option>
                   <option value="wx">微信 wx</option>
                   <option value="inapp">站内 inapp</option>
+                  <option value="feishu">飞书群 feishu</option>
+                  <option value="email">邮件 email</option>
                 </select>
                 <input class="apv-input" id="dlvFrom" type="date" style="width:150px;" title="开始日期">
                 <input class="apv-input" id="dlvTo" type="date" style="width:150px;" title="结束日期">
@@ -1438,6 +1445,8 @@
       return list.map(function (c) {
         if (c === 'wx') return tag('微信 wx', 'tag-run');
         if (c === 'inapp') return tag('站内 inapp', 'tag-plain');
+        if (c === 'feishu') return tag('飞书群 feishu', 'tag-run');
+        if (c === 'email') return tag('邮件 email', 'tag-run');
         return tag(c, 'tag-plain');
       }).join(' ');
     }
@@ -1792,14 +1801,35 @@
     async function onPublishFlow(btn) {
       var code = String($('flowCode').value || '').trim();
       if (!code) { toast('请先选择要发布的流程', 'error'); return; }
-      var latest = state.currentFlow ? latestVersionOf(state.currentFlow) : '';
-      var msg = '发布后将立即对新的业务事件生效，当前生效版本会被替换。\n\n流程：' + code +
-        (latest ? '\n待发布版本：v' + latest : '') + '\n\n确认发布？';
-      if (typeof window.confirm === 'function' && !window.confirm(msg)) return;
+
+      // 发布目标必须是最新「草稿」：历史版本全被标成 published，取最新版会误发旧定义
+      var versions = (state.currentFlow && Array.isArray(state.currentFlow.versions)) ? state.currentFlow.versions : [];
+      var drafts = versions.filter(function (v) { return v.status === 'draft'; });
+      drafts.sort(function (a, b) { return (Number(b.version) || 0) - (Number(a.version) || 0); });
+      var target = drafts[0] || null;
+
+      if (!target) {
+        toast('没有待发布的草稿版本。请先在「可视化配置」里保存一次草稿，再发布；或在版本历史里对指定版本点「发布」。', 'error');
+        return;
+      }
+      // legacy 版本发布后流程仍走影子模式（只记判定、不生成待办），必须拦下来说清楚
+      if (target.nodesFlow === false) {
+        var bad = 'v' + target.version + ' 是「规则式 legacy」版本（没有真正的节点链路）。\n\n' +
+          '发布它会让流程退回影子模式：只记录判定结果，不生成待办、不发通知，审批中心永远看不到任务。\n\n' +
+          '正确做法：在「可视化配置」里保存一次草稿（会生成节点式版本），再发布那一版。\n\n' +
+          '仍要发布 v' + target.version + ' 吗？';
+        if (typeof window.confirm === 'function' && !window.confirm(bad)) return;
+      } else {
+        var msg = '发布后将立即对新的业务事件生效，当前生效版本会被替换。\n\n流程：' + code +
+          '\n待发布版本：v' + target.version + '（节点式，审批会真实生成待办）\n\n确认发布？';
+        if (typeof window.confirm === 'function' && !window.confirm(msg)) return;
+      }
 
       await withBusy(btn, '发布中…', async function () {
         try {
-          var r = await api().post('/v1/approval/flows/' + encodeURIComponent(code) + '/publish', {}, { showErrorToast: false });
+          var r = await api().post('/v1/approval/flows/' + encodeURIComponent(code) + '/publish', {
+            version: target.version
+          }, { showErrorToast: false });
           toast('已发布，生效版本 v' + ((r && r.activeVersion) || '—'), 'success');
           await loadFlows();
           await loadFlowDetail(code);
@@ -2020,7 +2050,9 @@
         '<div class="apv-chk-group">' +
         '<label class="apv-chk"><input type="checkbox" name="tplChannel" value="inapp"' + (channels.indexOf('inapp') >= 0 ? ' checked' : '') + '>站内消息 inapp</label>' +
         '<label class="apv-chk"><input type="checkbox" name="tplChannel" value="wx"' + (channels.indexOf('wx') >= 0 ? ' checked' : '') + '>微信 wx</label>' +
-        '</div></div>' +
+        '<label class="apv-chk"><input type="checkbox" name="tplChannel" value="feishu"' + (channels.indexOf('feishu') >= 0 ? ' checked' : '') + '>飞书群 feishu</label>' +
+        '<label class="apv-chk"><input type="checkbox" name="tplChannel" value="email"' + (channels.indexOf('email') >= 0 ? ' checked' : '') + '>邮件 email</label>' +
+        '</div><div class="apv-hint" style="margin-top:6px;">飞书 / 邮件为<b>事件级广播</b>：同一审批事件只发一次，不按接收人重复，避免群里刷屏。飞书复用「财务中心 → 飞书」里配置的机器人与签名密钥；邮件发给「审批通知收件人」配置（未配置时回落到财务告警收件人）。</div></div>' +
         '<div class="apv-field"><label for="tplRecipients">接收对象 recipients（逗号分隔）</label>' +
         '<input class="apv-input" id="tplRecipients" type="text" maxlength="500" value="' + esc(tpl.recipients || '') + '" placeholder="initiator / approver / transferFrom / transferTo / 角色名"></div>' +
         '<div class="apv-field"><label for="tplPagePath">跳转页面 pagePath（可空）</label>' +
@@ -2626,8 +2658,8 @@
     }
   })();
   </script>
-  <script src="../js/admin-pages/approval-config.js?v=20261203a"></script>
-  <script src="../js/admin-pages/approval-center.js?v=20261204a"></script>
+  <script src="../js/admin-pages/approval-config.js?v=20261211a"></script>
+  <script src="../js/admin-pages/approval-center.js?v=20261211b"></script>
   <script src="../js/admin-mobile-sidebar.js?v=20261126a"></script>
 <script src="../js/admin-pages/message-guard.js?v=20261208b"></script>
 <script src="../js/admin-pages/message-center.js?v=20261208b"></script>

@@ -726,9 +726,15 @@
             okClass: 'apv-btn-ok',
             onOk: async function () {
                 try {
-                    await P().api().post('/v1/approval/tasks/' + encodeURIComponent(taskId) + '/approve',
+                    var r = await P().api().post('/v1/approval/tasks/' + encodeURIComponent(taskId) + '/approve',
                         { comment: readVal('apvActComment') }, { showErrorToast: false });
-                    toast('已同意，流程已推进', 'success');
+                    // 业务对象已终止（预约取消/删除）时后端只收尾实例，不会真的“通过”，
+                    // 这里必须如实告知，否则用户会以为预约已被确认
+                    if (r && r.bizSkipped) {
+                        toast('审批已终止：' + (r.message || '业务对象状态已变更'), 'info');
+                    } else {
+                        toast('已同意，流程已推进', 'success');
+                    }
                     closeDrawer();
                     refreshAll();
                 } catch (e) {

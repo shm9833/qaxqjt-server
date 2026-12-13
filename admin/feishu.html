@@ -1,0 +1,553 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>飞书消息中心 - 秦安县秦剧团云端预约管理系统</title>
+<link rel="icon" type="image/svg+xml" href="../favicon.svg" />
+<script>
+  (function () {
+    try {
+      var t = localStorage.getItem('qaxqjt_access_token');
+      if (!t) { location.replace('login.html?redirect=' + encodeURIComponent('feishu.html')); }
+    } catch (e) { location.replace('login.html'); }
+  })();
+</script>
+<style>
+  :root{ --red:#8B0000; --red-2:#a81414; --gold:#D4AF37; --ink:#2b2b2b; --line:#eee7d8; --bg:#f6f3ec; }
+  *{box-sizing:border-box;}
+  body{margin:0;background:var(--bg);color:var(--ink);font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif;font-size:14px;}
+  .topbar{background:linear-gradient(135deg,var(--red),var(--red-2));color:#fff;padding:14px 22px;display:flex;align-items:center;gap:14px;flex-wrap:wrap;box-shadow:0 2px 10px rgba(139,0,0,.18);}
+  .topbar h1{margin:0;font-size:17px;font-weight:600;letter-spacing:.5px;}
+  .topbar .badge{background:rgba(255,255,255,.16);border:1px solid rgba(212,175,55,.7);color:#ffe27a;border-radius:999px;padding:3px 10px;font-size:12px;}
+  .topbar .sp{margin-left:auto;display:flex;gap:10px;align-items:center;}
+  .topbar a{color:#fff;text-decoration:none;font-size:13px;opacity:.9;}
+  .topbar a:hover{opacity:1;text-decoration:underline;}
+  .wrap{padding:18px 22px 40px;max-width:1240px;margin:0 auto;}
+  .stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:12px;margin-bottom:16px;}
+  .stat{background:#fff;border:1px solid var(--line);border-radius:12px;padding:14px 16px;}
+  .stat .k{font-size:12.5px;color:#8a7a62;}
+  .stat .v{font-size:1.6rem;font-weight:700;margin-top:4px;}
+  .card{background:#fff;border-radius:12px;border:1px solid var(--line);box-shadow:0 2px 10px rgba(139,0,0,.05);margin-bottom:16px;overflow:hidden;}
+  .card h3{margin:0;padding:13px 16px;font-size:14.5px;border-bottom:1px solid var(--line);background:#fdfaf4;color:#7a6a52;}
+  .card .body{padding:16px;}
+  label{display:block;font-size:12.5px;color:#7a6a52;margin-bottom:5px;}
+  input[type=text],input[type=password],select,textarea{padding:8px 10px;border:1px solid var(--line);border-radius:8px;font-family:inherit;font-size:13px;background:#fff;width:100%;}
+  textarea{resize:vertical;line-height:1.6;}
+  .row{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:12px;}
+  .btn{padding:8px 14px;border-radius:8px;border:1px solid var(--line);background:#fff;cursor:pointer;font-family:inherit;font-size:13px;color:#4a4235;}
+  .btn:hover{border-color:var(--gold);color:var(--red);}
+  .btn.pri{background:linear-gradient(135deg,var(--red),var(--red-2));color:#fff;border-color:transparent;}
+  .btn.sm{padding:4px 10px;font-size:12px;}
+  .actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px;}
+  table{width:100%;border-collapse:collapse;}
+  th,td{padding:10px 12px;text-align:left;font-size:12.8px;border-bottom:1px solid #f4efe4;vertical-align:top;}
+  th{background:#fdfaf4;color:#7a6a52;font-weight:600;white-space:nowrap;}
+  .tag{display:inline-block;padding:2px 8px;border-radius:6px;font-size:11.5px;white-space:nowrap;}
+  .tag.sent{background:#eaf6ee;color:#1f7a44;}
+  .tag.failed{background:#fdecec;color:#8B0000;}
+  .tag.pending{background:#fff7e6;color:#9a6a00;}
+  .muted{color:#8a7a62;font-size:12px;}
+  .toast{position:fixed;left:50%;top:18px;transform:translateX(-50%);background:#333;color:#fff;padding:9px 16px;border-radius:8px;font-size:13px;opacity:0;transition:opacity .25s;pointer-events:none;z-index:99;}
+  .toast.on{opacity:.94;}
+  .empty{padding:32px;text-align:center;color:#a99a80;}
+  .tabs{display:flex;gap:8px;margin-bottom:12px;flex-wrap:wrap;}
+  .tab{padding:6px 14px;border-radius:999px;border:1px solid var(--line);background:#fff;cursor:pointer;font-size:12.8px;color:#6b5f4c;}
+  .tab.on{background:linear-gradient(135deg,var(--red),var(--red-2));color:#fff;border-color:transparent;}
+  .hint{background:#fffbeb;border:1px solid #fcd34d;color:#92400e;border-radius:10px;padding:10px 12px;font-size:12.5px;line-height:1.6;margin-top:10px;}
+  /* 自助配置向导 */
+  .wiz-list{list-style:none;margin:0;padding:0;}
+  .wiz-step{display:flex;gap:10px;align-items:flex-start;padding:9px 0;border-bottom:1px dashed #f2ece0;}
+  .wiz-step:last-child{border-bottom:none;}
+  .wiz-step input[type=checkbox]{width:16px;height:16px;margin-top:2px;flex:none;cursor:pointer;accent-color:#8B0000;}
+  .wiz-step .t{font-size:13px;font-weight:600;color:#3a3428;cursor:pointer;}
+  .wiz-step .d{font-size:12px;color:#8a7a62;margin-top:2px;line-height:1.6;}
+  .wiz-step.done .t{color:#8a7a62;text-decoration:line-through;}
+  .wiz-prog{margin-left:auto;font-size:12px;font-weight:400;color:#8a7a62;background:#fff;border:1px solid var(--line);border-radius:999px;padding:2px 10px;}
+  .wiz-prog.all{color:#166534;border-color:#bbf7d0;background:#effcf3;}
+  /* 签名体检条 */
+  .signbar{border-radius:10px;padding:10px 12px;font-size:12.5px;line-height:1.65;margin-bottom:12px;}
+  .signbar.ok{background:#effcf3;border:1px solid #bbf7d0;color:#166534;}
+  .signbar.warn{background:#fffbeb;border:1px solid #fcd34d;color:#92400e;}
+  .signbar.bad{background:#fdecec;border:1px solid #fca5a5;color:#7f1d1d;}
+  .signbar b{font-weight:700;}
+  .signbar .fix{margin-top:6px;display:flex;gap:8px;flex-wrap:wrap;align-items:center;}
+</style>
+</head>
+<body>
+
+<div class="topbar">
+  <h1>🪽 飞书消息中心</h1>
+  <span class="badge" id="cfgBadge">配置检查中…</span>
+  <div class="sp">
+    <a href="finance.html">财务台账</a>
+    <a href="index.html">← 返回后台首页</a>
+  </div>
+</div>
+
+<div class="wrap">
+
+  <div class="stats" id="statsBox"></div>
+
+  <!-- 0. 自助配置向导 -->
+  <div class="card" id="wizCard">
+    <h3>🧭 自助配置向导 <span class="wiz-prog" id="wizProg">0 / 5</span></h3>
+    <div class="body">
+      <div class="muted" style="margin-bottom:8px;">
+        按顺序做完这 5 步，飞书告警与消息分发即可用。配置实时保存于服务器，勾选进度仅存本机浏览器。
+      </div>
+      <ul class="wiz-list" id="wizList"></ul>
+      <div class="actions">
+        <button class="btn sm" id="wizReset">重置勾选</button>
+        <span class="muted">遇到问题请联系技术支持</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- 1. 配置 -->
+  <div class="card">
+    <h3>① Webhook 与签名（配置位置：本卡片）</h3>
+    <div class="body">
+      <div class="signbar" id="signBox" style="display:none;"></div>
+      <div class="row">
+        <div>
+          <label>默认群 Webhook（脱敏显示，重新填写才覆盖）</label>
+          <input id="cfgWebhook" type="text" placeholder="https://open.feishu.cn/open-apis/bot/v2/hook/xxxx" />
+        </div>
+        <div>
+          <label>签名密钥（机器人开启「签名校验」时必填；留空=不修改）</label>
+          <input id="cfgSecret" type="password" placeholder="留空表示保持现状" />
+        </div>
+      </div>
+      <div class="actions">
+        <button class="btn pri" id="cfgSave">保存配置</button>
+        <button class="btn" id="cfgTest">发送测试消息</button>
+        <button class="btn" id="cfgReload">重新读取</button>
+      </div>
+      <div class="hint" id="cfgHint"></div>
+    </div>
+  </div>
+
+  <!-- 2. 目标群 -->
+  <div class="card">
+    <h3>② 分发目标（多个群机器人，可启停）</h3>
+    <div class="body">
+      <table>
+        <thead><tr><th style="width:170px;">名称</th><th>Webhook</th><th style="width:80px;">启用</th><th style="width:80px;">操作</th></tr></thead>
+        <tbody id="targetRows"><tr><td colspan="4" class="empty">加载中…</td></tr></tbody>
+      </table>
+      <div class="actions">
+        <button class="btn" id="tgtAdd">+ 添加目标群</button>
+        <button class="btn pri" id="tgtSave">保存目标</button>
+      </div>
+      <div class="hint">说明：默认群来自「Webhook 与签名」配置；这里添加的群用于一次消息分发到多个群。Webhook 只保存后 4 位可见。</div>
+    </div>
+  </div>
+
+  <!-- 3. 发送 -->
+  <div class="card">
+    <h3>③ 发送消息（模板 + 目标多选）</h3>
+    <div class="body">
+      <div class="row">
+        <div>
+          <label>消息模板</label>
+          <select id="sendTpl"></select>
+        </div>
+        <div>
+          <label>分发目标（可多选，按住 Ctrl / ⌘）</label>
+          <select id="sendTargets" multiple size="4"></select>
+        </div>
+      </div>
+      <div style="margin-top:12px;">
+        <label>标题（留空用模板标题）</label>
+        <input id="sendTitle" type="text" placeholder="可选" />
+      </div>
+      <div style="margin-top:12px;">
+        <label>正文（支持 {{content}} / {{actor}} / {{time}} 等占位符，模板自动渲染）</label>
+        <textarea id="sendBody" rows="5" placeholder="例：明日晚场因天气原因调整至后日 19:30，请相关同事知悉。"></textarea>
+      </div>
+      <div class="actions">
+        <button class="btn pri" id="sendBtn">立即发送</button>
+        <span class="muted" id="sendHint"></span>
+      </div>
+    </div>
+  </div>
+
+  <!-- 4. 追踪 -->
+  <div class="card">
+    <h3>④ 消息记录（统一追踪 / 失败重试）</h3>
+    <div class="body">
+      <div class="tabs" id="statusTabs">
+        <button class="tab on" data-status="">全部</button>
+        <button class="tab" data-status="sent">已发送</button>
+        <button class="tab" data-status="failed">失败</button>
+        <button class="tab" data-status="pending">待发送</button>
+      </div>
+      <table>
+        <thead><tr><th style="width:132px;">时间</th><th style="width:150px;">业务</th><th>标题 / 正文</th><th style="width:150px;">目标</th><th style="width:86px;">状态</th><th style="width:170px;">错误</th><th style="width:80px;">操作</th></tr></thead>
+        <tbody id="msgRows"><tr><td colspan="7" class="empty">加载中…</td></tr></tbody>
+      </table>
+      <div class="actions" style="justify-content:flex-end;">
+        <span class="muted" id="pageInfo"></span>
+        <button class="btn sm" id="prevBtn">上一页</button>
+        <button class="btn sm" id="nextBtn">下一页</button>
+      </div>
+    </div>
+  </div>
+
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+(function () {
+  'use strict';
+  var page = 1, pageSize = 15, status = '';
+  var TPL = [], TARGETS = [];
+
+  /* ---------- 自助配置向导：配置存服务器，勾选进度只存本机 ---------- */
+  var WIZ_KEY = 'qaxqjt_feishu_wizard_v1';
+  var WIZ = [
+    { t: '在飞书群添加「自定义机器人」', d: '飞书群 → 群设置 → 群机器人 → 添加机器人 → 自定义机器人，起名如「秦剧团运营中心」。' },
+    { t: '复制该机器人的 Webhook 地址', d: '形如 https://open.feishu.cn/open-apis/bot/v2/hook/xxxxxxxx，粘贴到下方 ①「默认群 Webhook」。' },
+    { t: '开启签名校验并复制 Secret', d: '同一机器人 → 安全设置 → 签名校验 → 复制 Secret。它是一串字符，绝不是上面那条 Webhook 地址。' },
+    { t: '填写后自动保存（也可点「保存配置」）', d: 'Webhook 输入合规即自动存，Secret 失焦即存；配置实时存在服务器，勾选进度只记在本机浏览器。' },
+    { t: '点「发送测试消息」验证', d: '群里收到消息即打通；若提示签名不匹配，回第 3 步重新复制 Secret（不要复制 Webhook）。' }
+  ];
+
+  function wizState() {
+    try { var a = JSON.parse(localStorage.getItem(WIZ_KEY) || '[]'); return Array.isArray(a) ? a : []; } catch (e) { return []; }
+  }
+  function wizRender() {
+    var done = wizState();
+    $('#wizList').innerHTML = WIZ.map(function (s, i) {
+      var on = !!done[i];
+      return '<li class="wiz-step' + (on ? ' done' : '') + '">' +
+        '<input type="checkbox" data-wiz="' + i + '"' + (on ? ' checked' : '') + ' />' +
+        '<div><div class="t">' + (i + 1) + '. ' + esc(s.t) + '</div><div class="d">' + esc(s.d) + '</div></div>' +
+        '</li>';
+    }).join('');
+    var n = 0;
+    for (var i = 0; i < WIZ.length; i++) if (done[i]) n++;
+    var p = $('#wizProg');
+    p.textContent = n + ' / ' + WIZ.length;
+    p.className = 'wiz-prog' + (n === WIZ.length ? ' all' : '');
+    if (n === WIZ.length) p.textContent = '✓ 全部完成';
+  }
+
+  /* ---------- 签名体检条 ---------- */
+  function renderSign(d) {
+    var s = d && d.signState;
+    var box = $('#signBox');
+    if (!s) { box.style.display = 'none'; return; }
+    var cls = 'ok', title = '', tip = '', fix = '';
+    if (s.state === 'ok') {
+      title = '签名配置正常';
+      tip = 'Webhook 与签名密钥均已配置，发送时会自动带 timestamp + sign。';
+    } else if (s.state === 'no_webhook') {
+      cls = 'bad'; title = 'Webhook 未配置';
+      tip = '没有 Webhook 就发不出任何消息，请先填群机器人地址。';
+    } else if (s.state === 'no_secret') {
+      cls = 'warn'; title = '未填签名密钥';
+      tip = '若该机器人已开启「签名校验」，发送会被飞书拒绝（code 19021 sign match fail）。未开启则可留空。';
+    } else {
+      cls = 'bad';
+      title = s.state === 'same_as_webhook'
+        ? '签名密钥与 Webhook 完全相同（几乎可以确定填错了）'
+        : ('签名密钥格式不对：' + (s.detail || s.reason || ''));
+      tip = s.hint || '';
+      fix = '<button class="btn sm" id="clearSecret">清空这个无效密钥</button>' +
+        '<button class="btn sm" id="jumpSecret">去填正确的 Secret</button>';
+    }
+    box.className = 'signbar ' + cls;
+    box.style.display = '';
+    box.innerHTML = '<b>' + esc(title) + '</b><div>' + esc(tip) + '</div>' +
+      (fix ? '<div class="fix">' + fix + '</div>' : '');
+  }
+
+  function showHint(msg, code) {
+    var el = $('#cfgHint');
+    el.style.background = '#fdecec';
+    el.style.borderColor = '#fca5a5';
+    el.style.color = '#7f1d1d';
+    el.innerHTML = '<b>' + esc(msg) + '</b>' + (code ? '<div style="margin-top:4px;">错误标记：' + esc(code) + '</div>' : '');
+  }
+  function resetHint(txt) {
+    var el = $('#cfgHint');
+    el.style.background = '';
+    el.style.borderColor = '';
+    el.style.color = '';
+    el.textContent = txt;
+  }
+
+  function token() { try { return localStorage.getItem('qaxqjt_access_token') || ''; } catch (e) { return ''; } }
+  function $(s) { return document.querySelector(s); }
+  function esc(s) { return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'); }
+  function toast(m) { var t = $('#toast'); t.textContent = m; t.classList.add('on'); clearTimeout(t._t); t._t = setTimeout(function () { t.classList.remove('on'); }, 2200); }
+  function fmt(v) { if (!v) return '-'; var d = new Date(v); if (isNaN(d.getTime())) return String(v); var p = function (n) { return n < 10 ? '0' + n : n; }; return d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate()) + ' ' + p(d.getHours()) + ':' + p(d.getMinutes()); }
+
+  async function api(path, opts) {
+    opts = opts || {};
+    var h = { 'Accept': 'application/json' };
+    var t = token();
+    if (t) h['Authorization'] = 'Bearer ' + t;
+    if (opts.body) h['Content-Type'] = 'application/json; charset=utf-8';
+    var res = await fetch('/api' + path, { method: opts.method || 'GET', headers: h, body: opts.body ? JSON.stringify(opts.body) : undefined });
+    if (res.status === 401) { location.replace('login.html?redirect=' + encodeURIComponent('feishu.html')); throw new Error('unauthorized'); }
+    var j = await res.json();
+    if (!j || j.ok !== true) {
+      var err = new Error((j && j.error && j.error.message) || ('HTTP ' + res.status));
+      err.payload = j; err.status = res.status;
+      throw err;
+    }
+    return j;
+  }
+
+  function renderStats(st) {
+    var items = [
+      { k: '24 小时发送成功', v: st.todaySent, c: '#166534' },
+      { k: '24 小时失败', v: st.todayFailed, c: st.todayFailed ? '#b91c1c' : '#166534' },
+      { k: '累计消息', v: st.total, c: '#0F4C81' },
+      { k: '成功率', v: st.successRate == null ? '—' : st.successRate + '%', c: '#b45309' }
+    ];
+    $('#statsBox').innerHTML = items.map(function (i) {
+      return '<div class="stat"><div class="k">' + esc(i.k) + '</div><div class="v" style="color:' + i.c + '">' + esc(i.v) + '</div></div>';
+    }).join('');
+  }
+
+  function renderTargets(list) {
+    TARGETS = list.map(function (t) { return { id: t.id, name: t.name, webhook: t.webhook, enabled: t.enabled !== false }; });
+    var html = TARGETS.map(function (t, i) {
+      return '<tr>' +
+        '<td><input type="text" data-t-name="' + i + '" value="' + esc(t.name) + '" /></td>' +
+        '<td><input type="text" data-t-wh="' + i + '" value="' + esc(t.webhook) + '" placeholder="https://open.feishu.cn/open-apis/bot/v2/hook/…" /></td>' +
+        '<td style="text-align:center;"><input type="checkbox" data-t-en="' + i + '"' + (t.enabled ? ' checked' : '') + ' /></td>' +
+        '<td><button class="btn sm" data-t-del="' + i + '">删除</button></td>' +
+        '</tr>';
+    }).join('');
+    $('#targetRows').innerHTML = html || '<tr><td colspan="4" class="empty">暂无目标群，请添加</td></tr>';
+    var sel = $('#sendTargets');
+    sel.innerHTML = list.map(function (t, i) { return '<option value="' + esc(t.id) + '">' + esc(t.name) + (t.enabled ? '' : '（已停用）') + '</option>'; }).join('');
+  }
+
+  function renderTpl(list) {
+    TPL = list;
+    $('#sendTpl').innerHTML = list.map(function (t) { return '<option value="' + esc(t.key) + '">' + esc(t.name) + '</option>'; }).join('');
+  }
+
+  async function loadConfig() {
+    try {
+      var j = await api('/v1/feishu/config');
+      var d = j.data || {};
+      $('#cfgWebhook').value = d.webhook || '';
+      $('#cfgWebhook').placeholder = d.webhook ? '已配置：' + d.webhook + '（重新填写才覆盖）' : 'https://open.feishu.cn/open-apis/bot/v2/hook/xxxx';
+      var s = d.signState || {};
+      var badge = d.configured ? ('已配置' + (d.hasSecret ? ' · 已开签名' : ' · 未开签名')) : '未配置';
+      if (s.state === 'same_as_webhook' || s.state === 'invalid') badge += ' · ⚠ 密钥异常';
+      $('#cfgBadge').textContent = badge;
+      renderSign(d);
+      resetHint('配置位置：本页 ①「Webhook 与签名」；签名密钥来源：飞书群 → 群机器人 → 安全设置 → 签名校验。'
+        + (d.configured ? '' : '当前未配置 Webhook，飞书告警与报表推送都不会发出。'));
+      renderStats(d.stats || {});
+      renderTargets(d.targets || []);
+      renderTpl(d.templates || []);
+    } catch (e) {
+      toast('配置读取失败：' + e.message);
+    }
+  }
+
+  async function loadMessages() {
+    $('#msgRows').innerHTML = '<tr><td colspan="7" class="empty">加载中…</td></tr>';
+    try {
+      var q = '/v1/feishu/messages?page=' + page + '&pageSize=' + pageSize + (status ? '&status=' + status : '');
+      var j = await api(q);
+      var rows = j.data || [];
+      var meta = j.meta || {};
+      $('#msgRows').innerHTML = rows.length ? rows.map(function (r) {
+        var cls = r.status === 'sent' ? 'sent' : r.status === 'failed' ? 'failed' : 'pending';
+        var label = r.status === 'sent' ? '已发送' : r.status === 'failed' ? '失败' : '待发送';
+        var ops = r.status === 'failed' ? '<button class="btn sm" data-retry="' + esc(r.id) + '">重试</button>' : '—';
+        return '<tr>' +
+          '<td class="muted">' + esc(fmt(r.createdAt)) + '</td>' +
+          '<td class="muted">' + esc(r.bizType || '-') + (r.bizRef ? '<br/>' + esc(String(r.bizRef).slice(0, 24)) : '') + '</td>' +
+          '<td><div style="font-weight:600;">' + esc(r.title || '(无标题)') + '</div><div class="muted" title="' + esc(r.content) + '">' + esc(String(r.content || '').slice(0, 90)) + '</div></td>' +
+          '<td class="muted">' + esc(r.target || '-') + '</td>' +
+          '<td><span class="tag ' + cls + '">' + label + '</span>' + (r.attempts ? '<div class="muted">第 ' + r.attempts + ' 次</div>' : '') + '</td>' +
+          '<td class="muted">' + (r.errorCode ? esc(r.errorCode) + '<br/>' + esc(r.errorMsg || '') : '—') + '</td>' +
+          '<td>' + ops + '</td>' +
+          '</tr>';
+      }).join('') : '<tr><td colspan="7" class="empty">暂无消息记录</td></tr>';
+      var total = meta.total || 0, pages = Math.max(1, Math.ceil(total / pageSize));
+      $('#pageInfo').textContent = '第 ' + page + ' / ' + pages + ' 页 · 共 ' + total + ' 条';
+      $('#prevBtn').disabled = page <= 1;
+      $('#nextBtn').disabled = page >= pages;
+    } catch (e) {
+      $('#msgRows').innerHTML = '<tr><td colspan="7" class="empty">加载失败：' + esc(e.message) + '</td></tr>';
+    }
+  }
+
+  function collectTargets() {
+    var arr = [];
+    TARGETS.forEach(function (t, i) {
+      var name = document.querySelector('[data-t-name="' + i + '"]');
+      var wh = document.querySelector('[data-t-wh="' + i + '"]');
+      var en = document.querySelector('[data-t-en="' + i + '"]');
+      if (!wh) return;
+      var v = (wh.value || '').trim();
+      if (!v) return;
+      arr.push({ id: t.id, name: (name && name.value) || ('群' + (i + 1)), webhook: v, enabled: !!(en && en.checked) });
+    });
+    return arr;
+  }
+
+  $('#cfgSave').addEventListener('click', async function () {
+    var webhook = ($('#cfgWebhook').value || '').trim();
+    var secret = ($('#cfgSecret').value || '').trim();
+    var body = {};
+    // 脱敏值（含 ***）不回写，避免把掩码当真实 Webhook 保存
+    if (webhook && webhook.indexOf('***') < 0) body.webhook = webhook;
+    if (secret) body.secret = secret;
+    if (!Object.keys(body).length) { toast('没有需要保存的修改'); return; }
+    try { await api('/v1/feishu/config', { method: 'PUT', body: body }); toast('已保存，立即生效'); $('#cfgSecret').value = ''; loadConfig(); }
+    catch (e) { toast('保存失败：' + e.message); }
+  });
+
+  $('#cfgTest').addEventListener('click', async function () {
+    try {
+      var j = await api('/v1/feishu/test', { method: 'POST', body: {} });
+      var d = j.data || {};
+      if (d.ok) {
+        toast('✅ 测试消息已送达，配置正确');
+        resetHint('测试成功：群里应已收到消息，可继续在 ③ 发送业务通知。');
+      } else {
+        var bad = (d.results || []).filter(function (x) { return !x.ok; })[0] || {};
+        showHint(bad.error || '发送失败（飞书未接受该消息）', bad.code || '');
+        toast('发送失败：' + (bad.code || '请看下方说明'));
+      }
+      loadMessages(); loadConfig();
+    } catch (e) {
+      var er = (e.payload && e.payload.error) || {};
+      showHint(e.message, er.code || ('HTTP ' + (e.status || '')));
+      toast('测试失败：' + e.message);
+    }
+  });
+  $('#cfgReload').addEventListener('click', loadConfig);
+
+  /* ---------- 配置实时保存（防抖自动存服务器）---------- */
+  var autoTimer = null;
+  function autoSave(patch, label) {
+    api('/v1/feishu/config', { method: 'PUT', body: patch })
+      .then(function () { toast('已自动保存：' + label); loadConfig(); })
+      .catch(function (e) {
+        showHint(e.message, (e.payload && e.payload.error && e.payload.error.code) || 'AUTO_SAVE_REJECTED');
+      });
+  }
+  // Webhook：格式正确才自动存，避免边打字边存垃圾
+  $('#cfgWebhook').addEventListener('input', function () {
+    var v = (this.value || '').trim();
+    if (!v || v.indexOf('***') >= 0) return;               // 脱敏掩码不回写
+    if (!/^https:\/\/open\.feishu\.cn\//.test(v)) return;  // 不合法不入库
+    clearTimeout(autoTimer);
+    autoTimer = setTimeout(function () { autoSave({ webhook: v }, 'Webhook'); }, 900);
+  });
+  // 签名密钥：失焦才存（不在输入过程中存半截），存完清空输入框不回显
+  $('#cfgSecret').addEventListener('blur', function () {
+    var v = (this.value || '').trim();
+    if (!v || v.indexOf('***') >= 0) return;
+    this.value = '';
+    autoSave({ secret: v }, '签名密钥');
+  });
+
+  $('#tgtAdd').addEventListener('click', function () {
+    TARGETS.push({ id: 'ft_' + Date.now(), name: '新群', webhook: '', enabled: true });
+    renderTargets(TARGETS.map(function (t) { return { id: t.id, name: t.name, webhook: t.webhook, enabled: t.enabled }; }));
+  });
+  $('#tgtSave').addEventListener('click', async function () {
+    try { await api('/v1/feishu/targets', { method: 'PUT', body: { targets: collectTargets() } }); toast('目标群已保存'); loadConfig(); }
+    catch (e) { toast('保存失败：' + e.message); }
+  });
+
+  $('#sendTpl').addEventListener('change', function () {
+    var t = TPL.filter(function (x) { return x.key === this.value; }.bind(this))[0];
+    if (!t) return;
+    $('#sendTitle').value = t.title || '';
+    $('#sendBody').placeholder = '模板正文：' + (t.body || '');
+  });
+
+  $('#sendBtn').addEventListener('click', async function () {
+    var tpl = $('#sendTpl').value;
+    var body = ($('#sendBody').value || '').trim();
+    var title = ($('#sendTitle').value || '').trim();
+    if (!body) { toast('正文不能为空'); return; }
+    var sel = $('#sendTargets');
+    var ids = Array.prototype.filter.call(sel.options, function (o) { return o.selected; }).map(function (o) { return o.value; });
+    try {
+      var j = await api('/v1/feishu/messages', { method: 'POST', body: { template: tpl, title: title, content: body, targetIds: ids } });
+      var r = j.data || {};
+      toast(r.ok ? '已发送 ' + (r.results || []).length + ' 个目标' : '部分/全部失败，请看记录');
+      loadMessages(); loadConfig();
+    } catch (e) { toast('发送失败：' + e.message); }
+  });
+
+  document.addEventListener('click', async function (e) {
+    var b = e.target.closest('button');
+    if (!b) return;
+    if (b.id === 'clearSecret') {
+      try {
+        await api('/v1/feishu/config', { method: 'PUT', body: { clearSecret: true } });
+        toast('已清空无效密钥，请填入飞书机器人「签名校验」的 Secret');
+        loadConfig();
+      } catch (err) { toast('清空失败：' + err.message); }
+      return;
+    }
+    if (b.id === 'jumpSecret') {
+      var inp = $('#cfgSecret');
+      inp.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      inp.focus();
+      toast('粘贴 Secret（一串字符，不是 Webhook 地址）');
+      return;
+    }
+    if (b.id === 'wizReset') {
+      try { localStorage.removeItem(WIZ_KEY); } catch (err) {}
+      wizRender();
+      toast('勾选进度已重置（只影响本机浏览器）');
+      return;
+    }
+    if (b.dataset.tDel != null) {
+      var i = Number(b.dataset.tDel);
+      var cur = collectTargets();
+      var keep = cur.filter(function (_, idx) { return idx !== i; });
+      renderTargets(keep);
+      return;
+    }
+    if (b.dataset.retry) {
+      try { await api('/v1/feishu/messages/' + encodeURIComponent(b.dataset.retry) + '/retry', { method: 'POST', body: {} }); toast('已重试'); loadMessages(); }
+      catch (err) { toast('重试失败：' + err.message); }
+      return;
+    }
+    if (b.classList.contains('tab')) {
+      document.querySelectorAll('#statusTabs .tab').forEach(function (x) { x.classList.remove('on'); });
+      b.classList.add('on'); status = b.dataset.status || ''; page = 1; loadMessages();
+    }
+  });
+
+  $('#prevBtn').addEventListener('click', function () { if (page > 1) { page--; loadMessages(); } });
+  $('#nextBtn').addEventListener('click', function () { page++; loadMessages(); });
+
+  /* 向导勾选：只写本机 localStorage */
+  document.addEventListener('change', function (e) {
+    var el = e.target;
+    if (!el || !el.dataset || el.dataset.wiz == null) return;
+    var done = wizState();
+    done[Number(el.dataset.wiz)] = !!el.checked;
+    try { localStorage.setItem(WIZ_KEY, JSON.stringify(done)); } catch (err) {}
+    wizRender();
+  });
+
+  wizRender();
+  loadConfig();
+  loadMessages();
+})();
+</script>
+</body>
+</html>

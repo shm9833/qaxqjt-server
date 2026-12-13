@@ -14,6 +14,18 @@ const { toNum } = require('./money');
 
 const ALLOWED_STATUS = ['confirmed', 'partial_paid', 'paid', 'performance', 'completed'];
 
+/**
+ * 套餐类型码 → 中文标签（与后台 orders.html 筛选项保持一致）。
+ * 码值兼容背景：系统内 packageType 存英文码（temple_fair），
+ * 而抽奖配置 packageMatch 可能为中文关键词（庙会）——判定需双向兼容。
+ */
+const PACKAGE_LABELS = {
+  temple_fair: '庙会包场',
+  cultural_tourism: '文旅演出',
+  campus_tour: '校园巡演',
+  custom: '定制场次'
+};
+
 const dayKey = d => {
   if (!d) {
     return null;
@@ -52,6 +64,33 @@ const diffDaysInclusive = (start, end) => {
 };
 
 /**
+ * 排期行覆盖的自然日并集：每行按 [scheduleDateStart, scheduleDateEnd] 区间展开。
+ * 背景：预定联动会为整个预约档期建一条「合并占位行」（4 天 = 1 行），
+ * 若仅按行首日去重会误算成 1 天 → 资格判定须展开区间。
+ * 上限 400 天防脏数据（如 start>end 或超长区间）扫爆。
+ */
+const scheduleUnionDays = schedules => {
+  const set = new Set();
+  (schedules || []).forEach(s => {
+    const startK = dayKey(s.scheduleDateStart);
+    if (!startK) {
+      return;
+    }
+    const endRaw = dayKey(s.scheduleDateEnd) || startK;
+    const a = new Date(startK + 'T00:00:00Z');
+    const b = new Date(endRaw + 'T00:00:00Z');
+    if (isNaN(a.getTime()) || isNaN(b.getTime()) || b < a || b - a > 400 * 86400000) {
+      set.add(startK);
+      return;
+    }
+    for (let t = a.getTime(); t <= b.getTime(); t += 86400000) {
+      set.add(new Date(t).toISOString().slice(0, 10));
+    }
+  });
+  return set.size;
+};
+
+/**
  * 纯函数判定：传入订单快照，返回判定结果（不写库，便于测试与预校验）
  */
 function evaluate(order, config) {
@@ -76,16 +115,42 @@ function evaluate(order, config) {
   push('contract', '已完成签约', signed, signed ? contractNo || '已上传合同附件' : '缺少合同编号/合同附件');
 
   const packageType = (order.appointment && order.appointment.packageType) || null;
+  const pkgLabel = PACKAGE_LABELS[packageType] || '';
+  // 双向兼容：配置值可为英文码（temple_fair）或中文关键词（庙会/庙会包场），
+  // 匹配域 = 原始码 + 中文标签（packageType 若历史脏数据直接存中文也天然覆盖）
   const kw = (cfg.packageMatch || '').trim();
-  const packageOk = kw ? !!(packageType && packageType.indexOf(kw) >= 0) : true;
-  push('package', `${kw || '庙会'}类演出`, packageOk, packageType || '未标注业务类型');
+  const pkgHaystack = `${packageType || ''}|${pkgLabel}`;
+  const packageOk = kw ? (packageType ? pkgHaystack.indexOf(kw) >= 0 : false) : true;
+  push(
+    'package',
+    `${kw || '庙会'}类演出`,
+    packageOk,
+    packageType ? `${packageType}（${pkgLabel || '无标签'}）` : '未标注业务类型'
+  );
 
-  const scheduleDays = countDistinctDays(order.schedules);
-  const days = scheduleDays || diffDaysInclusive(order.performanceStartDate, order.performanceEndDate);
-  push('days', `演出天数 ≥ ${cfg.minDays} 天`, days >= cfg.minDays, `${days} 天`);
+  // 天数：排期行日期区间展开并集 与 订单演出日期区间 取较大者
+  // （合并占位行 1 行 4 天按区间展开算 4 天；无排期时回落演出日期字段）
+  const scheduleUnion = scheduleUnionDays(order.schedules);
+  const dateRange = diffDaysInclusive(order.performanceStartDate, order.performanceEndDate);
+  const days = Math.max(scheduleUnion, dateRange);
+  push(
+    'days',
+    `演出天数 ≥ ${cfg.minDays} 天`,
+    days >= cfg.minDays,
+    `${days} 天（排期并集 ${scheduleUnion} / 演出区间 ${dateRange}）`
+  );
 
-  const shows = (order.schedules || []).length || Number(order.performanceCount) || 0;
-  push('shows', `演出场次 ≥ ${cfg.minShows} 场`, shows >= cfg.minShows, `${shows} 场`);
+  // 场次：排期行数 与 订单合同声明场次 取较大者
+  // （占位行 1 行不代表真实场次；performanceCount 是签约订单的合同承诺场次）
+  const scheduleRows = (order.schedules || []).length;
+  const declaredShows = Number(order.performanceCount) || 0;
+  const shows = Math.max(scheduleRows, declaredShows);
+  push(
+    'shows',
+    `演出场次 ≥ ${cfg.minShows} 场`,
+    shows >= cfg.minShows,
+    `${shows} 场（排期 ${scheduleRows} / 合同声明 ${declaredShows}）`
+  );
 
   const finalAmount = toNum(order.finalAmount);
   const totalAmount = toNum(order.totalAmount);
@@ -113,7 +178,7 @@ async function loadOrder(prisma, orderId) {
     where: { id: orderId },
     include: {
       appointment: true,
-      schedules: { select: { id: true, scheduleDateStart: true, status: true } }
+      schedules: { select: { id: true, scheduleDateStart: true, scheduleDateEnd: true, status: true } }
     }
   });
 }
@@ -123,4 +188,14 @@ const rejectText = result => {
   return failed.map(c => `${c.label}（${c.detail}）`).join('；');
 };
 
-module.exports = { evaluate, loadOrder, rejectText, ALLOWED_STATUS, dayKey, countDistinctDays, diffDaysInclusive };
+module.exports = {
+  evaluate,
+  loadOrder,
+  rejectText,
+  ALLOWED_STATUS,
+  dayKey,
+  countDistinctDays,
+  diffDaysInclusive,
+  scheduleUnionDays,
+  PACKAGE_LABELS
+};

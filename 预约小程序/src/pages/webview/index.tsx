@@ -35,9 +35,30 @@ export default function Webview() {
 
   useEffect(() => {
     let alive = true
+    /** 通用入口同样注入登录态：抽奖页 gateOf() 靠 ticket_token 判定 ready/guest，
+     *  不带 token 一律视为访客（只转盘不触发财务）→ 真实签约用户无法抽奖。 */
+    const injectToken = async () => {
+      // 已有缓存 token 直接复用；未登录/过期再静默 wxLogin 换新
+      let token: string = ''
+      try { token = Taro.getStorageSync('ticket_token') || '' } catch { token = '' }
+      if (!token) {
+        const data = await wxLogin()
+        token = data.token
+      }
+      if (!alive) return
+      const openid = Taro.getStorageSync('ticket_openid') || ''
+      const params = [
+        `wx_token=${encodeURIComponent(token)}`,
+        openid ? `wx_openid=${encodeURIComponent(openid)}` : ''
+      ].filter(Boolean).join('&')
+      const url = `${docUrl}${docUrl.includes('#') ? '&' : '#'}${params}`
+      setSrc(url)
+      setFullUrl(url)
+    }
     if (docUrl) {
-      setSrc(docUrl)
-      setFullUrl(docUrl)
+      injectToken().catch((err: Error) => {
+        if (alive) setError(err?.message || '微信登录失败，请稍后重试')
+      })
       return () => {
         alive = false
       }

@@ -21,6 +21,7 @@ const { BusinessError } = require('../middleware/error-handler');
 const { audit } = require('../services/audit-service');
 const categorySvc = require('../services/finance-category');
 const voucherNoSvc = require('../services/finance-voucher-no');
+const docLinkSvc = require('../services/fin-doc-link');
 
 /**
  * I-11：人工凭证号走独立段 LED + 日内连续序号
@@ -124,6 +125,12 @@ const create = async ctx => {
     targetId: row.id,
     detail: { no: row.voucherNo, credit, debit, categoryCode: cat.code, bizDomain }
   });
+  // 业务单据关联：凭证带订单号 / 批次号时自动建立双向关联（失败不影响主流程）
+  try {
+    await docLinkSvc.autoFromVoucher(row, { actor: ctx.state.user?.sub || 'system' });
+  } catch (e) {
+    console.warn('[finance] doc link failed:', e && e.message);
+  }
   return created(ctx, row);
 };
 
@@ -461,4 +468,97 @@ const receivables = async ctx => {
   });
 };
 
-module.exports = { list, create, detail, update, remove, voidVoucher, summary, receivables };
+/**
+ * GET /v1/fin/ledger/stale-drafts —— 草稿凭证长期未复核清单（告警 stale_draft 的处置入口）
+ * 告警本身只说「有 N 张草稿超期未复核」，此前后台没有任何地方能直接复核，
+ * 只能去台账逐条翻。这里按超期天数倒序列出，并给出可执行动作。
+ * @query days 超期阈值（默认取告警规则 3 天），minAmount 金额下限
+ */
+const staleDrafts = async ctx => {
+  const round2 = n => Math.round((Number(n) + Number.EPSILON) * 100) / 100;
+  const days = Math.max(1, Number(ctx.query.days) || 3);
+  const cutoff = new Date(Date.now() - days * 24 * 3600 * 1000);
+  const where = { status: 'draft', createdAt: { lt: cutoff } };
+  if (ctx.query.minAmount)
+    where.OR = [
+      { debitAmount: { gte: Number(ctx.query.minAmount) } },
+      { creditAmount: { gte: Number(ctx.query.minAmount) } }
+    ];
+  const rows = await prisma.finLedgerV1.findMany({ where, orderBy: { createdAt: 'asc' }, take: 300 });
+  const now = Date.now();
+  const items = rows.map(r => ({
+    id: r.id,
+    voucherNo: r.voucherNo,
+    voucherDate: r.voucherDate,
+    voucherType: r.voucherType,
+    voucherCategory: r.voucherCategory,
+    summary: r.summary,
+    debitAmount: r.debitAmount,
+    creditAmount: r.creditAmount,
+    doubleCheckRequired: r.doubleCheckRequired,
+    createdBy: r.createdBy,
+    createdAt: r.createdAt,
+    staleDays: Math.floor((now - new Date(r.createdAt).getTime()) / 86400000)
+  }));
+  return success(ctx, {
+    days,
+    total: items.length,
+    amountTotal: round2(items.reduce((s, r) => s + Number(r.debitAmount || 0) + Number(r.creditAmount || 0), 0)),
+    items,
+    actionEntry: '本清单「复核」按钮 → PATCH /v1/fin/ledger/:id {status:"checked"}；或勾选后批量复核'
+  });
+};
+
+/**
+ * POST /v1/fin/ledger/check-batch —— 批量提交复核（仅 draft → checked）
+ * 逐条校验，失败项单独返回，不因一条失败影响其余。
+ */
+const checkBatch = async ctx => {
+  const b = ctx.request.body || {};
+  const ids = Array.isArray(b.ids) ? b.ids.map(String).slice(0, 200) : [];
+  if (!ids.length) throw new BusinessError('VALIDATION_ERROR', 'ids 不能为空');
+  const rows = await prisma.finLedgerV1.findMany({ where: { id: { in: ids } } });
+  const map = {};
+  for (const r of rows) map[r.id] = r;
+  const ok = [],
+    failed = [];
+  const checker = ctx.state.user?.sub || null;
+  for (const id of ids) {
+    const r = map[id];
+    if (!r) {
+      failed.push({ id, reason: '凭证不存在' });
+      continue;
+    }
+    if (r.status === 'checked') {
+      failed.push({ id, voucherNo: r.voucherNo, reason: '已是复核状态' });
+      continue;
+    }
+    if (r.status === 'void') {
+      failed.push({ id, voucherNo: r.voucherNo, reason: '已作废' });
+      continue;
+    }
+    if (r.status !== 'draft') {
+      failed.push({ id, voucherNo: r.voucherNo, reason: '状态不可复核' });
+      continue;
+    }
+    try {
+      const upd = await prisma.finLedgerV1.update({
+        where: { id },
+        data: { status: 'checked', checkerAccountId: checker, checkedAt: new Date(), ts: BigInt(nowMs()) }
+      });
+      ok.push({ id, voucherNo: upd.voucherNo });
+    } catch (e) {
+      failed.push({ id, voucherNo: r.voucherNo, reason: (e && e.message) || '更新失败' });
+    }
+  }
+  await audit({
+    ctx,
+    module: 'finance',
+    action: 'LEDGER_CHECK_BATCH',
+    detail: { ok: ok.length, failed: failed.length, voucherNos: ok.map(o => o.voucherNo).slice(0, 50) }
+  });
+  // 注意：failed 数组与 failedCount 分开命名，避免同名键互相覆盖（历史缺陷）
+  return success(ctx, { checked: ok.length, checkedCount: ok.length, failedCount: failed.length, ok, failed });
+};
+
+module.exports = { list, create, detail, update, remove, voidVoucher, summary, receivables, staleDrafts, checkBatch };

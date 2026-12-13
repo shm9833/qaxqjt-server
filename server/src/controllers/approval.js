@@ -107,7 +107,8 @@ const getFlow = async ctx => {
         publishedBy: v.publishedBy,
         publishedAt: v.publishedAt,
         definition: parsed.ok ? parsed.definition : _parseJson(v.definitionJson),
-        legacy: parsed.legacy
+        legacy: parsed.legacy,
+        nodesFlow: parsed.ok ? approvalConfig.isNodesFlow(parsed.definition) : false
       };
     })
   });
@@ -188,7 +189,8 @@ const saveFlow = async ctx => {
       changeNote: b.changeNote ? String(b.changeNote).slice(0, 200) : null,
       createdBy: actor,
       publishedBy: null,
-      publishedAt: new Date(),
+      // 不显式写 publishedAt：该列 NOT NULL 且 @default(now())，显式传 null 会被 Prisma 拒绝
+      // （会把「保存草稿」变成 500）。是否已发布只看 status（draft / published）。
       ts: _ts()
     }
   });
@@ -226,13 +228,31 @@ const publishFlow = async ctx => {
       where: { flowCode_version: { flowCode, version: Number(b.version) } }
     });
   } else {
+    // 缺省只认「草稿」。历史上各版本都被标成 published（保存时误写 publishedAt），
+    // 若仍用 orderBy version desc 取最新，会把最新一版悄悄顶回生效位；
+    // 而最新一版常常是 legacy 迁移产物（flowType=legacy）→ 流程退回影子模式空跑。
     target = await prisma.approvalFlowVersion.findFirst({
-      where: { flowCode },
+      where: { flowCode, status: 'draft' },
       orderBy: { version: 'desc' }
     });
+    if (!target) {
+      throw new BusinessError(
+        'VALIDATION_ERROR',
+        '没有待发布的草稿版本。请先在「可视化配置」里保存草稿，或在版本历史中显式指定要发布的版本号。'
+      );
+    }
   }
   if (!target) {
     throw new BusinessError('NOT_FOUND', '待发布版本不存在');
+  }
+  // 未显式指定版本时，若「最新草稿」比当前生效版还旧，发布等于回退流程
+  // （历史遗留：v1–v14 都还是 draft 状态，直接调 API 会把它们顶到生效位）
+  if ((b.version === undefined || b.version === null) && Number(target.version) <= Number(def.activeVersion || 0)) {
+    throw new BusinessError(
+      'VALIDATION_ERROR',
+      `库中最新草稿是 v${target.version}，并不比当前生效版 v${def.activeVersion || 0} 新，发布它会让流程回退。` +
+        '请先在「可视化配置」里保存一次草稿，或显式指定要发布的版本号。'
+    );
   }
   // 发布前再校验一次：防止历史草稿绕过保存期校验直接生效
   const publishParsed = approvalConfig.parseDefinition(target.definitionJson);
@@ -624,8 +644,8 @@ const retryDelivery = async ctx => {
   if (!row) {
     throw new BusinessError('NOT_FOUND', '投递记录不存在');
   }
-  if (row.channel !== 'wx') {
-    throw new BusinessError('VALIDATION_ERROR', '仅微信渠道支持手工重投');
+  if (!['wx', 'feishu', 'email'].includes(String(row.channel || ''))) {
+    throw new BusinessError('VALIDATION_ERROR', '该渠道不支持手工重投（支持 wx / feishu / email）');
   }
   if (row.status === 'sent') {
     throw new BusinessError('VALIDATION_ERROR', '该记录已发送成功，无需重投');
@@ -883,6 +903,8 @@ const listFlowVersions = async ctx => {
         publishedBy: v.publishedBy,
         publishedAt: v.publishedAt,
         legacy: parsed.legacy,
+        // 是否节点式（v2 真流程）：legacy 迁移产物虽然有 nodes，但引擎仍按规则式走影子
+        nodesFlow: parsed.ok ? approvalConfig.isNodesFlow(parsed.definition) : false,
         definition: parsed.ok ? parsed.definition : null
       };
     })

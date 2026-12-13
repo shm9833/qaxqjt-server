@@ -10,7 +10,10 @@
  */
 
 const logger = require('../../utils/logger');
+const prisma = require('../../utils/prisma');
 const service = require('./service');
+const attemptReconciler = require('./attempt-reconciler');
+const financePosting = require('./finance-posting');
 
 const DEFAULT_INTERVAL_MS = 5 * 60 * 1000;
 
@@ -36,6 +39,22 @@ async function tick(reason = 'timer') {
   try {
     stat.settle = await service.settleDueBatch({ limit: 50 });
     stat.reconcile = await service.reconcile({ limit: 200, operator: 'worker' });
+
+    // 抽奖流程终态对账：清理"钱已发但流程仍 spinning"的中间态并释放流程锁。
+    // 独立于 service.reconcile 执行，保证不同版本服务代码下后台任务始终具备自愈能力。
+    try {
+      stat.attempts = await attemptReconciler.sweepStaleAttempts({ prisma, limit: 200, operator: 'worker' });
+    } catch (e) {
+      stat.attempts = { scanned: 0, repairedCompleted: 0, repairedFailed: 0, errors: [{ error: e.message }] };
+    }
+
+    // 财务兜底补记：奖金已发但总账没凭证时自动补上（借 管理费用 / 贷 应付账款，
+    // 现金渠道已打款的再补 借 应付账款 / 贷 银行存款）。
+    try {
+      stat.finance = await financePosting.sweepUnpostedPayouts({ prisma, limit: 100 });
+    } catch (e) {
+      stat.finance = { scanned: 0, awarded: 0, paid: 0, skipped: 0, errors: [{ error: e.message }] };
+    }
 
     const today = new Date().toISOString().slice(0, 10);
     if (lastVerifyDay !== today) {

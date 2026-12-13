@@ -480,6 +480,35 @@
         var leaderEl = document.getElementById('schedLeader') || {};
         if (!title) { alert('请填写演出剧目/活动名称'); if (titleEl && titleEl.focus) try { titleEl.focus(); } catch(_) {} return; }
         var schedDate = dateEl.value ? String(dateEl.value).trim() : '';
+        // 档期改为「开始日期 + 结束日期」区间：结束日期留空 = 单日档期
+        var endEl = document.getElementById('schedDateEnd') || {};
+        var schedDateEnd = endEl.value ? String(endEl.value).trim() : '';
+        var perEl = document.getElementById('schedPerDay') || {};
+        var perDay = Math.max(1, Math.min(10, parseInt(perEl.value, 10) || 1));
+        if (!schedDate) { alert('请填写演出开始日期'); return; }
+        if (schedDateEnd && schedDateEnd < schedDate) { alert('结束日期不能早于开始日期'); return; }
+        var dayCount = 0;
+        try {
+          var d0 = new Date(schedDate + 'T00:00:00');
+          var d1 = new Date((schedDateEnd || schedDate) + 'T00:00:00');
+          dayCount = Math.round((d1 - d0) / 86400000) + 1;
+        } catch (_) { dayCount = 1; }
+        // 档期占用预校验：冲突时先提示可约区间，由用户决定是否继续
+        try {
+          var avApi = window.QAXQJT_API || window.API;
+          if (avApi && avApi.get) {
+            var av = await avApi.get('/v1/schedules/availability', { query: { start: schedDate, end: schedDateEnd || schedDate, perDayShows: perDay } });
+            var ad = (av && av.data) ? av.data : av;
+            if (ad && ad.occupied) {
+              var sugTxt = (ad.suggestions || []).map(function (x) {
+                var st = x.startDate || x.start || '';
+                var en = x.endDate || x.end || st;
+                return st + (en && en !== st ? ' ~ ' + en : '');
+              }).slice(0, 3).join('；');
+              if (!confirm('⚠️ 所选档期与已有演出排期冲突。\n\n' + (sugTxt ? '可约参考：' + sugTxt + '\n\n' : '') + '是否仍要按原日期创建（可能造成同日多场）？')) return;
+            }
+          }
+        } catch (_avErr) { /* 预校验失败不阻断创建 */ }
         var schedTime = timeEl.value ? String(timeEl.value).trim() : '19:30';
         var venue = venueEl.value ? String(venueEl.value).trim() : '';
         var sType = typeEl && typeEl.options ? (typeEl.options[typeEl.selectedIndex] ? typeEl.options[typeEl.selectedIndex].text : '') : (typeEl.value || '');
@@ -530,6 +559,7 @@
             id: schedId,
             title: title,
             date: schedDate,
+            dateEnd: schedDateEnd || schedDate,
             time: schedTime,
             week: weekStr,
             venue: venue,
@@ -558,10 +588,13 @@
               venue: venue,
               type: sType,
               time: schedTime,
-              remark: (leader ? '负责人:' + leader + ' ' : '') + (remark || ''),
+              remark: (leader ? '负责人:' + leader + ' ' : '') +
+                '档期:' + schedDate + (schedDateEnd && schedDateEnd !== schedDate ? '~' + schedDateEnd : '') +
+                ' 共' + dayCount + '天 每日' + perDay + '场 合计' + (dayCount * perDay) + '场 ' + (remark || ''),
               status: 'draft',
               ticketCapacity: ticketCapacity
             };
+            if (schedDateEnd && schedDateEnd !== schedDate) apiBody.dateEnd = schedDateEnd;
             var resp = await QAXQJT_API.post('/v1/schedules', apiBody);
             if (resp && resp.id) {
               saved = {
@@ -569,6 +602,7 @@
                 id: resp.id,
                 title: resp.playTitle || title,
                 date: schedDate,
+                dateEnd: schedDateEnd || schedDate,
                 week: weekStr,
                 venue: venue,
                 type: sType,

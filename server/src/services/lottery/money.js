@@ -28,7 +28,7 @@ const pct = v => `${round2(toNum(v) * 10000) / 100}%`;
 
 const MONEY_EPS = 0.01;
 
-const computePool = (baseAmount, rate, instantShare) => {
+const computePool = (baseAmount, rate, instantShare, maxCap = null) => {
   const base = round2(toNum(baseAmount));
   const r = toNum(rate);
   const share = toNum(instantShare);
@@ -43,11 +43,15 @@ const computePool = (baseAmount, rate, instantShare) => {
     throw new Error('即时发放比例必须落在 (0, 1) 区间');
   }
 
-  const poolAmount = round2(base * r);
+  const rawPool = round2(base * r);
+  // 可选奖金池封顶：仅在配置了正数上限且计算结果超出时封顶。
+  // 封顶只收紧奖金池，不改写比例本身；后续 20/80 拆分基于封顶后的池额，保证 inst + final === pool。
+  const cap = maxCap == null ? null : toNum(maxCap);
+  const poolAmount = cap != null && cap > 0 && rawPool > cap ? round2(cap) : rawPool;
   const instantAmount = round2(poolAmount * share);
   const finalAmount = round2(poolAmount - instantAmount);
 
-  return { baseAmount: base, rate: r, poolAmount, instantAmount, finalAmount };
+  return { baseAmount: base, rate: r, poolAmount, instantAmount, finalAmount, capped: poolAmount < rawPool };
 };
 
 /**
@@ -80,7 +84,7 @@ const verifyAccount = (account, config, payouts = []) => {
     }
   }
 
-  const expect = computePool(base, rate, config ? config.instantShare : 0.2);
+  const expect = computePool(base, rate, config ? config.instantShare : 0.2, config ? config.maxAmountCap : null);
   if (Math.abs(expect.poolAmount - pool) > MONEY_EPS) {
     issues.push({ code: 'POOL_MISMATCH', message: `奖金池复算不符：应为 ${expect.poolAmount}，实际 ${pool}` });
   }

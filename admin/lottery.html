@@ -65,6 +65,10 @@
   .tag.settled{background:#EAF6EE;color:#1F7A44;}
   .tag.void{background:#f0f0f0;color:#777;}
   .tag.pending_review{background:#FDECEC;color:#8B0000;}
+  .tag.spinning{background:#FFF4DC;color:#8A6A1E;}
+  .tag.completed{background:#EAF6EE;color:#1F7A44;}
+  .tag.failed{background:#FDECEC;color:#8B0000;}
+  .tag.expired{background:#f0f0f0;color:#777;}
   .empty{padding:56px 20px;text-align:center;color:#a99a80;}
   .pager{display:flex;gap:10px;justify-content:flex-end;align-items:center;margin-top:14px;font-size:12.5px;color:#8a7a62;}
   .toast{position:fixed;left:50%;top:18px;transform:translateX(-50%);background:#333;color:#fff;
@@ -135,6 +139,20 @@
 </div>
 
 <div class="wrap">
+  <div class="card" style="margin:0 0 14px;padding:12px 16px;display:flex;align-items:center;gap:12px;flex-wrap:wrap;">
+    <span id="osDot" style="width:10px;height:10px;border-radius:50%;background:#bbb;display:inline-block;flex:none;"></span>
+    <b id="osText" style="font-size:13.5px;">开放状态加载中…</b>
+    <span class="hint" id="osReason" style="margin:0;"></span>
+    <span style="flex:1"></span>
+    <label style="display:flex;align-items:center;gap:6px;font-size:12.5px;cursor:pointer;">
+      <input type="checkbox" id="osManualEnabled" /> 启用手动控制
+    </label>
+    <label style="display:flex;align-items:center;gap:6px;font-size:12.5px;cursor:pointer;">
+      <input type="checkbox" id="osManualOpen" /> 手动模式下开放抽奖
+    </label>
+    <button class="btn pri" id="osSave">应用</button>
+  </div>
+
   <div class="kpis">
     <div class="kpi"><span>签约奖金账户</span><b id="kAccounts">0</b></div>
     <div class="kpi"><span>奖金池合计</span><b id="kPool">0<small>元</small></b></div>
@@ -147,10 +165,12 @@
     <button class="tab on" data-tab="accounts">奖金账户</button>
     <button class="tab" data-tab="config">规则配置</button>
     <button class="tab" data-tab="alerts">异常告警</button>
+    <button class="tab" data-tab="flows">抽奖流程日志</button>
     <span style="flex:1"></span>
     <button class="btn" id="btnReconcile">对账扫描</button>
     <button class="btn" id="btnIntegrity">金额校验</button>
     <button class="btn" id="btnWorker">任务自检</button>
+    <button class="btn gold" id="btnAttemptReconcile">流程终态对账</button>
   </div>
 
   <!-- 账户 -->
@@ -205,6 +225,9 @@
           <option value="cash">现金（待财务打款）</option>
         </select>
       </div>
+      <div class="field"><label>单笔奖金封顶（元，留空=不封顶）</label>
+        <input type="number" id="cCap" step="0.01" min="0" placeholder="留空不封顶" />
+      </div>
       <div class="field full">
         <label>抽奖档位（比例须落在最低–最高比例之间，权重越大概率越高）</label>
         <div class="tiers">
@@ -230,6 +253,49 @@
       <tbody id="alertRows"><tr><td colspan="4" class="empty">加载中…</td></tr></tbody>
     </table>
   </section>
+
+  <!-- 抽奖流程日志 -->
+  <section class="card hide" id="paneFlows">
+    <div class="toolbar" style="padding:14px 14px 0;">
+      <input type="text" id="fFlowOrder" placeholder="预约单号" style="min-width:180px;" />
+      <input type="text" id="fFlowUser" placeholder="用户标识" style="min-width:180px;" />
+      <select id="fFlowStatus">
+        <option value="all">全部状态</option>
+        <option value="spinning">进行中</option>
+        <option value="completed">已完成</option>
+        <option value="failed">失败</option>
+        <option value="expired">已过期</option>
+      </select>
+      <button class="btn pri" id="btnFlowSearch">查询</button>
+    </div>
+    <div style="margin:12px 14px 0;padding:12px 14px;border:1px solid var(--line);border-radius:10px;background:#fffdf7;">
+      <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;">
+        <b style="font-size:13px;">流程终态对账</b>
+        <span class="hint" style="margin:0;">滞留阈值
+          <input type="number" id="fAttemptOlder" value="60" min="1" max="3600" style="width:74px;" /> 秒
+        </span>
+        <button class="btn" id="btnAttemptDry">预演扫描（不改库）</button>
+        <button class="btn pri" id="btnAttemptFix">执行修复落库</button>
+      </div>
+      <p class="hint" style="margin:8px 0 0;">
+        流程记录若长期停留「进行中」而账户已开奖（或已产生派息），说明业务已完成而终态未回写。
+        预演只统计不改库；确认后再执行修复，修复动作会写入操作日志与审计记录。
+      </p>
+      <div id="attemptReconcileBox" class="hint" style="margin-top:8px;">尚未扫描。</div>
+      <table class="hide" id="attemptReconcileTable" style="margin-top:10px;">
+        <thead><tr><th>预约单号</th><th>账户状态</th><th>流程开始时间</th><th>判定</th></tr></thead>
+        <tbody id="attemptReconcileRows"></tbody>
+      </table>
+    </div>
+    <table>
+      <thead><tr>
+        <th>开始时间</th><th>预约单号</th><th>用户</th><th>周期</th><th>状态</th>
+        <th>财务资格</th><th>触发财务</th><th>结果 / 错误</th>
+      </tr></thead>
+      <tbody id="flowRows"><tr><td colspan="8" class="empty">加载中…</td></tr></tbody>
+    </table>
+    <div class="pager" id="flowPager"></div>
+  </section>
 </div>
 
 <div class="mask" id="mask"></div>
@@ -249,6 +315,7 @@
 
   var API = '/api';
   var page = 1, pageSize = 20, status = 'all', keyword = '';
+  var flowPage = 1, flowPageSize = 20, flowOrder = '', flowUser = '', flowStatus = 'all';
   var activeCfg = null;
 
   function token() { try { return localStorage.getItem('qaxqjt_access_token') || ''; } catch (e) { return ''; } }
@@ -388,6 +455,52 @@
     document.querySelectorAll('.detail').forEach(function (b) {
       b.addEventListener('click', function (e) { e.stopPropagation(); openDetail(b.dataset.id); });
     });
+  }
+
+  /* ---------------- 抽奖流程日志 ---------------- */
+  async function loadFlowAttempts() {
+    var tb = $('flowRows');
+    tb.innerHTML = '<tr><td colspan="8" class="empty">加载中…</td></tr>';
+    try {
+      var q = '/v1/lottery/draw-attempts?page=' + flowPage + '&pageSize=' + flowPageSize +
+        '&status=' + encodeURIComponent(flowStatus);
+      if (flowOrder) q += '&orderNo=' + encodeURIComponent(flowOrder);
+      if (flowUser) q += '&userId=' + encodeURIComponent(flowUser);
+      var j = await api(q);
+      renderFlowAttempts(j.data || [], j.meta || {});
+    } catch (e) {
+      tb.innerHTML = '<tr><td colspan="8" class="empty">加载失败：' + esc(e.message) + '</td></tr>';
+    }
+  }
+
+  function renderFlowAttempts(rows, meta) {
+    var tb = $('flowRows');
+    if (!rows.length) {
+      tb.innerHTML = '<tr><td colspan="8" class="empty">暂无抽奖流程记录</td></tr>';
+      $('flowPager').textContent = '';
+      return;
+    }
+    tb.innerHTML = rows.map(function (r) {
+      var result = r.result || {};
+      var detail = r.errorMessage || result.message || result.tierLabel || '-';
+      return '<tr>' +
+        '<td style="white-space:nowrap;">' + esc(fmtTime(r.startedAt)) + '</td>' +
+        '<td class="no">' + esc(r.orderNo) + '</td>' +
+        '<td>' + esc(r.userType || 'anonymous') + '<div style="font-size:11px;color:#9a8b73;">' + esc(r.userId || '-') + '</div></td>' +
+        '<td>' + esc(r.periodKey) + '</td>' +
+        '<td><span class="tag ' + esc(r.status) + '">' + esc(r.status) + '</span></td>' +
+        '<td>' + (r.financeEligible ? '是' : '否') + '</td>' +
+        '<td>' + (r.financeTriggered ? '<b style="color:#1f7a44;">是</b>' : '否') + '</td>' +
+        '<td style="max-width:320px;word-break:break-word;">' + esc(detail) + '</td>' +
+        '</tr>';
+    }).join('');
+    var total = meta.total || 0;
+    var pages = Math.max(1, Math.ceil(total / flowPageSize));
+    $('flowPager').innerHTML = '<span>共 ' + total + ' 条 · 第 ' + flowPage + '/' + pages + ' 页</span>' +
+      '<button class="btn" id="flowPrev"' + (flowPage <= 1 ? ' disabled' : '') + '>上一页</button>' +
+      '<button class="btn" id="flowNext"' + (flowPage >= pages ? ' disabled' : '') + '>下一页</button>';
+    $('flowPrev') && $('flowPrev').addEventListener('click', function () { flowPage--; loadFlowAttempts(); });
+    $('flowNext') && $('flowNext').addEventListener('click', function () { flowPage++; loadFlowAttempts(); });
   }
 
   function statusText(s) {
@@ -539,6 +652,7 @@
       $('cPackage').value = c.packageMatch || '';
       $('cMode').value = c.drawMode;
       $('cChannel').value = c.payoutChannel;
+      $('cCap').value = (c.maxAmountCap == null || c.maxAmountCap === '') ? '' : c.maxAmountCap;
       renderTiers(c.tiers || []);
       $('cfgMeta').textContent = '当前版本 v' + c.version + ' · 最近更新 ' + fmtTime(c.updatedAt) +
         (role() === 'super_admin' ? '' : ' · 仅超级管理员可保存');
@@ -584,6 +698,7 @@
       packageMatch: $('cPackage').value.trim(),
       drawMode: $('cMode').value,
       payoutChannel: $('cChannel').value,
+      maxAmountCap: $('cCap').value === '' ? null : Number($('cCap').value),
       tiers: collectTiers()
     };
     var btn = $('btnSaveConfig');
@@ -599,6 +714,44 @@
     }
   }
 
+  /* ---------------- 抽奖开放状态与手动控制 ---------------- */
+  async function loadOpenControl() {
+    try {
+      var r = await api('/v1/lottery/open-control');
+      var d = r.data || {};
+      var st = d.state || {};
+      $('osText').textContent = st.open ? '抽奖开放中' : '抽奖未开放';
+      $('osDot').style.background = st.open ? '#16a34a' : '#b91c1c';
+      var modeText = st.mode === 'manual' ? '手动控制' : '自动判定';
+      $('osReason').textContent = (st.reasonText || '') + '（模式：' + modeText +
+        (st.dayName ? ' · 开放日：' + st.dayName : '') + '）';
+      $('osManualEnabled').checked = !!d.manualControlEnabled;
+      $('osManualOpen').checked = !!d.manualOpen;
+    } catch (e) {
+      $('osText').textContent = '开放状态读取失败';
+      $('osReason').textContent = e.message;
+      $('osDot').style.background = '#b45309';
+    }
+  }
+
+  $('osSave').addEventListener('click', async function () {
+    var b = $('osSave');
+    b.disabled = true; b.textContent = '应用中…';
+    try {
+      var r = await api('/v1/lottery/open-control', {
+        method: 'POST',
+        body: {
+          manualControlEnabled: $('osManualEnabled').checked,
+          manualOpen: $('osManualOpen').checked
+        }
+      });
+      var st = (r.data && r.data.state) || {};
+      toast('已应用：' + (st.open ? '抽奖开放' : '抽奖关闭'));
+      loadOpenControl();
+    } catch (e) { toast(e.message); }
+    finally { b.disabled = false; b.textContent = '应用'; }
+  });
+
   /* ---------------- 初始化 ---------------- */
   document.querySelectorAll('.tab').forEach(function (t) {
     t.addEventListener('click', function () {
@@ -608,8 +761,10 @@
       $('paneAccounts').classList.toggle('hide', k !== 'accounts');
       $('paneConfig').classList.toggle('hide', k !== 'config');
       $('paneAlerts').classList.toggle('hide', k !== 'alerts');
+      $('paneFlows').classList.toggle('hide', k !== 'flows');
       if (k === 'config') loadConfig();
       if (k === 'alerts') loadSummary();
+      if (k === 'flows') loadFlowAttempts();
     });
   });
 
@@ -625,6 +780,16 @@
   $('fKeyword').addEventListener('keydown', function (e) {
     if (e.key === 'Enter') $('btnSearch').click();
   });
+  $('btnFlowSearch').addEventListener('click', function () {
+    flowOrder = $('fFlowOrder').value.trim();
+    flowUser = $('fFlowUser').value.trim();
+    flowStatus = $('fFlowStatus').value;
+    flowPage = 1;
+    loadFlowAttempts();
+  });
+  $('fFlowOrder').addEventListener('keydown', function (e) { if (e.key === 'Enter') $('btnFlowSearch').click(); });
+  $('fFlowUser').addEventListener('keydown', function (e) { if (e.key === 'Enter') $('btnFlowSearch').click(); });
+  $('fFlowStatus').addEventListener('change', function () { $('btnFlowSearch').click(); });
   $('btnAddTier').addEventListener('click', function () {
     var cur = collectTiers();
     cur.push({ label: '新档位', rate: 0.03, weight: 10 });
@@ -667,12 +832,92 @@
     finally { b.disabled = false; b.textContent = '任务自检'; }
   });
 
+  /* ---------------- 流程终态对账（attempt 终态一致性） ----------------
+   * 对应后端 POST /v1/lottery/attempts/reconcile：
+   *   L2 sweepStaleAttempts —— 扫描滞留 spinning 的流程，按账户/派息事实修正终态；
+   *   L3 auditAttemptConsistency —— 只读体检，列出"账户已开奖但流程仍在跑"的明细。
+   * 先预演后落库，避免误改正在正常执行的流程。 */
+  function renderAttemptReconcile(data, mode) {
+    var s = data || {};
+    var c = s.consistency || { checked: 0, running: 0, inconsistent: 0, issues: [] };
+    var need = (s.repairedCompleted || 0) + (s.repairedFailed || 0);
+    $('attemptReconcileBox').textContent =
+      (mode === 'fix' ? '已落库' : '预演') + '：扫描滞留流程 ' + (s.scanned || 0) + ' 条，待修正 ' + need +
+      ' 条（应为已完成 ' + (s.repairedCompleted || 0) + ' / 应为失败 ' + (s.repairedFailed || 0) +
+      '），跳过 ' + (s.skipped || 0) + ' 条，异常 ' + ((s.errors || []).length) + ' 条；' +
+      '当前仍在进行中的流程 ' + (c.running || 0) + ' 条，其中账户已开奖 ' + (c.inconsistent || 0) + ' 条。';
+    var issues = c.issues || [];
+    if (issues.length) {
+      $('attemptReconcileRows').innerHTML = issues.map(function (it) {
+        return '<tr><td>' + esc(it.orderNo || '-') + '</td><td>' + esc(it.accountStatus || '-') + '</td><td>' +
+          esc(fmtTime(it.startedAt)) + '</td><td style="color:#b45309;">账户已开奖，流程应为已完成</td></tr>';
+      }).join('');
+      $('attemptReconcileTable').classList.remove('hide');
+    } else {
+      $('attemptReconcileRows').innerHTML = '';
+      $('attemptReconcileTable').classList.add('hide');
+    }
+  }
+
+  async function attemptReconcileFlow(autoFix) {
+    var older = Math.max(1, parseInt($('fAttemptOlder').value, 10) || 60);
+    var body = { dryRun: true, olderThanMs: older * 1000, limit: 200 };
+    var dry = await api('/v1/lottery/attempts/reconcile', { method: 'POST', body: body });
+    var d = dry.data;
+    renderAttemptReconcile(d, 'dry');
+    var need = (d.repairedCompleted || 0) + (d.repairedFailed || 0);
+    if (!need) {
+      toast('预演完成：扫描 ' + (d.scanned || 0) + ' 条滞留流程，无需修正');
+      return;
+    }
+    if (!autoFix) {
+      toast('预演完成：扫描 ' + (d.scanned || 0) + ' 条，待修正 ' + need + ' 条');
+      return;
+    }
+    if (!confirm('预演发现 ' + (d.scanned || 0) + ' 条滞留流程，需修正 ' + need + ' 条：\n' +
+      '· 修正为已完成（账户已开奖）' + (d.repairedCompleted || 0) + ' 条\n' +
+      '· 修正为失败（未开奖，释放流程锁）' + (d.repairedFailed || 0) + ' 条\n\n确认执行修复并落库？')) {
+      toast('已取消修复');
+      return;
+    }
+    body.dryRun = false;
+    var fix = await api('/v1/lottery/attempts/reconcile', { method: 'POST', body: body });
+    renderAttemptReconcile(fix.data, 'fix');
+    toast('修复完成：已完成 ' + (fix.data.repairedCompleted || 0) + ' 条 / 失败 ' + (fix.data.repairedFailed || 0) + ' 条');
+    loadFlowAttempts(); loadSummary();
+  }
+
+  $('btnAttemptDry').addEventListener('click', async function () {
+    var b = $('btnAttemptDry');
+    b.disabled = true; b.textContent = '预演中…';
+    try { await attemptReconcileFlow(false); }
+    catch (e) { toast(e.message); }
+    finally { b.disabled = false; b.textContent = '预演扫描（不改库）'; }
+  });
+
+  $('btnAttemptFix').addEventListener('click', async function () {
+    var b = $('btnAttemptFix');
+    b.disabled = true; b.textContent = '修复中…';
+    try { await attemptReconcileFlow(true); }
+    catch (e) { toast(e.message); }
+    finally { b.disabled = false; b.textContent = '执行修复落库'; }
+  });
+
+  $('btnAttemptReconcile').addEventListener('click', async function () {
+    var b = $('btnAttemptReconcile');
+    b.disabled = true; b.textContent = '对账中…';
+    try { await attemptReconcileFlow(true); }
+    catch (e) { toast(e.message); }
+    finally { b.disabled = false; b.textContent = '流程终态对账'; }
+  });
+
   $('dClose').addEventListener('click', closeDrawer);
   $('mask').addEventListener('click', closeDrawer);
   document.addEventListener('keydown', function (e) { if (e.key === 'Escape') closeDrawer(); });
 
   loadSummary();
   loadAccounts();
+  loadOpenControl();
 })();
 </script>
 </body>

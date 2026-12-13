@@ -292,6 +292,18 @@ const tick = async () => {
       logger.error({ err: (e && e.message) || String(e) }, '[finance-worker] 推送重试失败');
     }
 
+    // 客服待办超时扫描（0024）：复用同一巡检批次，不新增定时器；
+    // 只做事后升级与留痕，失败绝不影响账务巡检结果。
+    try {
+      const kefuTodo = require('./kefu-todo');
+      const sweepRes = await kefuTodo.sweep({ limit: 100 });
+      if (sweepRes && sweepRes.escalated) {
+        logger.warn({ scanned: sweepRes.scanned, escalated: sweepRes.escalated }, '[finance-worker] 客服待办超时升级');
+      }
+    } catch (e) {
+      logger.error({ err: (e && e.message) || String(e) }, '[finance-worker] 客服待办扫描失败');
+    }
+
     let reportRes = null;
     const missing = await shouldRunMonthlyReport(cfg);
     if (missing) {

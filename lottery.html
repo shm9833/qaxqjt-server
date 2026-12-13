@@ -76,6 +76,86 @@
     font-size:18px;font-weight:800;color:#8B0000;letter-spacing:1px;z-index:3;
     box-shadow:0 4px 14px rgba(0,0,0,.12);}
   .lot-wheel-caption{margin-top:16px;font-size:12.5px;color:#8a7a62;text-align:center;line-height:1.7;}
+  /* 转盘整体可点击：盘面、"抽奖"字样、指针任一位置都触发同一套抽奖逻辑 */
+  .lot-wheel{cursor:pointer;-webkit-tap-highlight-color:transparent;transition:transform .15s ease;}
+  .lot-wheel:active{transform:scale(.994);}
+  .lot-wheel:focus-visible{outline:3px solid #C9A962;outline-offset:8px;}
+  .lot-wheel-tip{margin-top:12px;font-size:13px;font-weight:700;color:#8B0000;letter-spacing:.5px;text-align:center;}
+
+  /* ===== 弹窗（签约确认单 / 未签约提示） ===== */
+  /* 预留滚动条槽位：弹窗出现时 body 加 overflow:hidden，若无槽位会导致整页横向抖动 */
+  html{scrollbar-gutter:stable;}
+  body.lot-lock{overflow:hidden;}
+  /* 弹窗层级必须高于全站吸顶导航（header z-index:1000），否则标题和×会被页头遮住 */
+  .lot-modal{position:fixed;inset:0;z-index:1200;display:none;}
+  .lot-modal.on{display:block;}
+  .lot-modal-mask{position:absolute;inset:0;background:rgba(24,18,8,.52);}
+  .lot-modal-panel{position:relative;margin:6vh auto 0;width:min(520px,calc(100vw - 28px));max-height:88vh;
+    overflow:auto;background:#fff;border-radius:16px;border:1px solid #E8D5A3;
+    box-shadow:0 24px 60px rgba(15,76,129,.28);animation:lotIn .22s ease;}
+  .lot-modal-head{display:flex;align-items:center;gap:10px;padding:16px 18px 8px;
+    position:sticky;top:0;background:#fff;z-index:2;border-radius:16px 16px 0 0;}
+  .lot-modal-head h3{margin:0;font-size:17px;color:#0F4C81;letter-spacing:.5px;}
+  .lot-modal-x{margin-left:auto;width:32px;height:32px;flex:0 0 32px;border-radius:50%;border:1px solid #EADFC8;
+    background:#FFFDF8;color:#8a7a62;font-size:19px;line-height:1;cursor:pointer;font-family:inherit;padding:0;}
+  .lot-modal-x:hover{border-color:#C9A962;color:#8B0000;}
+  .lot-modal-body{padding:2px 18px 4px;}
+  .lot-modal-sub{margin:0 0 14px;font-size:13px;color:#7a6a52;line-height:1.8;}
+  .lot-modal-body .lot-field{margin-bottom:16px;}
+  .lot-field label em{font-style:normal;color:#8B0000;margin-left:2px;}
+  .lot-field .lot-opt{font-size:11.5px;color:#8A6A1E;background:#FFF4DC;border-radius:5px;padding:1px 6px;
+    margin-left:6px;font-weight:500;letter-spacing:0;}
+  .lot-modal-foot{display:flex;gap:10px;padding:10px 18px 18px;}
+  .lot-modal-foot .lot-btn{width:auto;flex:1;}
+  .lot-btn.ghost{background:#FFFDF8;border:1px solid #E8D5A3;color:#8A6A1E;}
+  .lot-btn.ghost:not(:disabled):hover{background:#FFF9EC;}
+  .lot-sug{margin-top:8px;display:none;border:1px solid #EADFC8;border-radius:10px;overflow:hidden;background:#fff;}
+  .lot-sug.on{display:block;}
+  .lot-sug .item{display:block;width:100%;text-align:left;padding:9px 12px;border:0;
+    border-bottom:1px solid #F4EFE4;background:#fff;cursor:pointer;font-family:inherit;font-size:13px;
+    color:#2b2b2b;line-height:1.6;}
+  .lot-sug .item:last-child{border-bottom:0;}
+  .lot-sug .item:hover,.lot-sug .item:focus{background:#FFF9EC;outline:none;}
+  .lot-sug .item b{color:#0F4C81;font-weight:700;}
+  .lot-sug .item span{display:block;font-size:11.5px;color:#9a8b73;margin-top:2px;}
+  .lot-sug .tip{padding:10px 12px;font-size:12.5px;color:#8a7a62;line-height:1.6;}
+  .lot-gate-list{margin:0 0 12px;padding-left:20px;font-size:13px;color:#4a4235;line-height:2;}
+  .lot-gate-note{padding:11px 13px;border-left:4px solid #C9A962;background:#FFFBF2;border-radius:0 8px 8px 0;
+    font-size:12.5px;color:#7a6a52;line-height:1.8;margin-bottom:6px;}
+
+  /* ===== 全屏礼花层（覆盖整个可视区域，不拦截任何鼠标事件） ===== */
+  .lot-fx{position:fixed;inset:0;width:100%;height:100%;display:block;
+    pointer-events:none;z-index:1250;}
+  .lot-fx.off{display:none;}
+
+  /* ===== 资格提示弹窗：屏幕正中、无按钮、2 秒自动关闭 ===== */
+  /* .lot-modal.on 默认 display:block，此处用更高特异性改为 flex 居中 */
+  .lot-modal.lot-congrats.on{display:flex;align-items:center;justify-content:center;}
+  .lot-modal.lot-congrats .lot-modal-mask{background:rgba(24,18,8,.42);}
+  .lot-modal.lot-congrats .lot-modal-panel{margin:0;width:min(400px,calc(100vw - 44px));
+    border-color:#E3C57E;box-shadow:0 22px 64px rgba(139,0,0,.26),0 0 0 1px rgba(201,169,98,.35) inset;
+    animation:congratsPop .42s cubic-bezier(.22,.9,.28,1.14);}
+  .lot-congrats-body{padding:26px 22px 22px;text-align:center;}
+  .lot-congrats-badge{font-size:36px;line-height:1;margin-bottom:10px;
+    animation:congratsBadge .7s cubic-bezier(.22,.9,.28,1.3);}
+  .lot-congrats-body h3{margin:0 0 9px;font-size:21px;color:#8B0000;letter-spacing:1.2px;}
+  .lot-congrats-body p{margin:0;font-size:13px;color:#7a6a52;line-height:1.8;}
+  .lot-congrats-bar{margin-top:18px;height:4px;border-radius:99px;background:#F4EAD2;overflow:hidden;}
+  .lot-congrats-bar i{display:block;height:100%;width:100%;border-radius:99px;
+    background:linear-gradient(90deg,#E8B33A,#C9A962,#8B0000);
+    transform:scaleX(0);transform-origin:left center;
+    animation:congratsBar 2s linear forwards;}
+  .lot-win-amount{margin-top:13px;font-size:25px;font-weight:800;color:#0F4C81;letter-spacing:.4px;
+    line-height:1.3;}
+  .lot-win-amount:empty{display:none;}
+  @keyframes congratsPop{from{opacity:0;transform:scale(.88) translateY(12px)}to{opacity:1;transform:none}}
+  @keyframes congratsBadge{0%{transform:scale(.4) rotate(-18deg);opacity:0}70%{transform:scale(1.12) rotate(4deg);opacity:1}100%{transform:none;opacity:1}}
+  @keyframes congratsBar{from{transform:scaleX(0)}to{transform:scaleX(1)}}
+  @media (prefers-reduced-motion: reduce){
+    .lot-modal.lot-congrats .lot-modal-panel,.lot-congrats-badge{animation:none;}
+    .lot-congrats-bar i{animation:none;transform:scaleX(1);}
+  }
+
 
   .lot-chips{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px;}
   .lot-chip{font-size:12px;padding:5px 11px;border-radius:999px;background:#FFF9EC;
@@ -270,6 +350,7 @@
           <span class="lot-chip">抽奖当场入账 20%</span>
           <span class="lot-chip">演出结束自动结清 80%</span>
           <span class="lot-chip">金额可复算可查证</span>
+          <span class="lot-chip" id="loginState">登录状态：检测中</span>
         </div>
       </section>
 
@@ -277,11 +358,13 @@
       <section class="lot-card lot-wheel-box">
         <h2 style="align-self:flex-start;">奖金档位</h2>
         <p class="lot-sub" style="align-self:flex-start;">档位对应奖金比例，比例越高奖金池越大。指针停下即为本次结果。</p>
-        <div class="lot-wheel" id="wheel">
+        <div class="lot-wheel" id="wheel" role="button" tabindex="0"
+             aria-label="点击转盘开始抽奖" aria-describedby="wheelCap">
           <div class="lot-disc" id="wheelDisc"></div>
           <div class="lot-pointer"></div>
           <div class="lot-hub">抽奖</div>
         </div>
+        <div class="lot-wheel-tip">👆 点击转盘任意位置（含中间“抽奖”字样）即可开始</div>
         <div class="lot-legend" id="wheelLegend"></div>
         <div class="lot-wheel-caption" id="wheelCap">抽奖结果由系统随机生成并留痕，确保公平可追溯</div>
       </section>
@@ -310,6 +393,99 @@
     </section>
   </div>
 </main>
+
+<!-- 弹窗①：签约抽奖确认单（点击转盘后核对/补全签约信息） -->
+<div class="lot-modal" id="confirmModal" aria-hidden="true">
+  <div class="lot-modal-mask" data-lot-close="confirmModal"></div>
+  <div class="lot-modal-panel" role="dialog" aria-modal="true" aria-labelledby="confirmTitle">
+    <div class="lot-modal-head">
+      <h3 id="confirmTitle">签约抽奖确认单</h3>
+      <button class="lot-modal-x" id="confirmClose" type="button" aria-label="关闭并刷新页面">×</button>
+    </div>
+    <div class="lot-modal-body">
+      <p class="lot-modal-sub">请核对并补全以下签约信息，确认无误后转盘立即开始转动。三项信息须与签约登记保持一致，用于核对是否为签约本人。</p>
+
+      <div class="lot-field">
+        <label for="mOrderNo">预约单号<em>*</em></label>
+        <input id="mOrderNo" type="text" autocomplete="off" spellcheck="false"
+               placeholder="请填写签约合同或签约短信上的预约单号，如 ORD2612071727V4ME" />
+        <div class="lot-hint">必填。以 ORD 开头的一串字母数字，位于《预约确认单》右上角或签约短信正文；不清楚可致电 139 9383 9833 查询。</div>
+      </div>
+
+      <div class="lot-field">
+        <label for="mPhone">签约手机号<em>*</em></label>
+        <input id="mPhone" type="tel" inputmode="numeric" autocomplete="off" maxlength="11"
+               placeholder="请填写签约登记时预留的 11 位手机号" />
+        <div class="lot-hint">必填。须与签约登记的手机号完全一致，仅用于核对身份，不会对外展示。</div>
+      </div>
+
+      <div class="lot-field">
+        <label for="mKeyword">签约名称 / 标题<span class="lot-opt">选填 · 支持模糊查询</span></label>
+        <input id="mKeyword" type="text" autocomplete="off" spellcheck="false"
+               placeholder="输入客户名称、单位名称或庙会名称的关键字，如「陇城」「张沟庙会」" />
+        <div class="lot-hint">记不清单号时使用：先填好上方手机号，再在此输入名称的任意 1–2 个字，即可模糊匹配出你名下的签约单，点选候选会自动填入单号。</div>
+        <div class="lot-sug" id="mSuggest"></div>
+      </div>
+
+      <div class="lot-msg" id="mMsg"></div>
+    </div>
+    <div class="lot-modal-foot">
+      <button class="lot-btn ghost" id="confirmCancel" type="button">取消</button>
+      <button class="lot-btn pri" id="confirmOk" type="button">确认并开始抽奖</button>
+    </div>
+  </div>
+</div>
+
+<!-- 弹窗②：未签约提示（访客点击转盘时不再转动，先引导签约） -->
+<div class="lot-modal" id="gateModal" aria-hidden="true">
+  <div class="lot-modal-mask" data-lot-close="gateModal"></div>
+  <div class="lot-modal-panel" role="dialog" aria-modal="true" aria-labelledby="gateTitle">
+    <div class="lot-modal-head">
+      <h3 id="gateTitle">请签约后参加抽奖</h3>
+      <button class="lot-modal-x" id="gateClose" type="button" aria-label="关闭并刷新页面">×</button>
+    </div>
+    <div class="lot-modal-body">
+      <p class="lot-modal-sub" id="gateText">当前未检测到有效签约记录，转盘暂不可转动。请先完成庙会演出预约签约，签约成功后即可参与抽奖。</p>
+      <ol class="lot-gate-list">
+        <li>在线提交庙会演出预约，签订演出合同；</li>
+        <li>签约场次达到 <b>4 天 8 场</b> 及以上；</li>
+        <li>签约完成后回到本页，点击转盘即可抽奖。</li>
+      </ol>
+      <div class="lot-gate-note">抽奖当场发放奖金池的 20%，剩余 80% 于演出结束后自动结清。如需协助签约，请致电 139 9383 9833。</div>
+    </div>
+    <div class="lot-modal-foot">
+      <button class="lot-btn ghost" id="gateCancel" type="button">关闭</button>
+      <button class="lot-btn pri" id="gateGo" type="button">去签约</button>
+    </div>
+  </div>
+</div>
+
+<!-- 弹窗③：资格提示（屏幕正中显示 2 秒，同步播放全屏礼花，自动关闭后打开签约确认单） -->
+<div class="lot-modal lot-congrats" id="congratsModal" aria-hidden="true" role="status" aria-live="polite">
+  <div class="lot-modal-mask"></div>
+  <div class="lot-modal-panel">
+    <div class="lot-congrats-body">
+      <div class="lot-congrats-badge" aria-hidden="true">🎉</div>
+      <h3>恭喜您获得抽奖资格</h3>
+      <p>签约信息已通过校验，正在为您打开签约抽奖确认单…</p>
+      <div class="lot-congrats-bar" aria-hidden="true"><i></i></div>
+    </div>
+  </div>
+</div>
+
+<!-- 弹窗④：中奖祝贺（抽奖成功后同样的礼花爆发 + 随机祝贺词，2 秒后自动关闭并定位到开奖结果） -->
+<div class="lot-modal lot-congrats lot-win" id="winModal" aria-hidden="true" role="status" aria-live="polite">
+  <div class="lot-modal-mask"></div>
+  <div class="lot-modal-panel">
+    <div class="lot-congrats-body">
+      <div class="lot-congrats-badge" id="winBadge" aria-hidden="true">🏆</div>
+      <h3 id="winTitle">恭喜您中得三等奖！</h3>
+      <p id="winSub">祝您演出顺利，票房长虹！</p>
+      <div class="lot-win-amount" id="winAmount"></div>
+      <div class="lot-congrats-bar" aria-hidden="true"><i></i></div>
+    </div>
+  </div>
+</div>
 
 <footer>
     <div class="container">
@@ -420,6 +596,48 @@
   var rule = null;
   var current = null;
   var spinning = false;
+  var celebrating = false; // 资格提示 + 礼花播放中，期间忽略重复点击
+  var openState = null; // 抽奖开放状态（手动开关/自动开放日判定，/lottery/open-state）
+  /* 已通过资格核对且尚未抽奖的单据：{ orderNo, phone }。
+     点击转盘时用它判断“直接开转”还是“先弹签约确认单”。 */
+  var verified = null;
+  /* 已完成抽奖的单号，用于阻止同一订单重复转动 */
+  var drawnOrderNo = '';
+  var sugTimer = null;
+  var sugSeq = 0;
+
+  /* 设备指纹：与 js/lottery-bubble.js 同算法，供后端设备额度风控使用（一设备一天一次兜底）。
+     指纹仅作弱标识，可伪造；后端另有 ip+ua 复合键兜底，此处只负责在抽奖主链路透传。 */
+  function fnv(s) {
+    var h = 2166136261;
+    for (var i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); }
+    return (h >>> 0).toString(16).padStart(8, '0');
+  }
+  var deviceFp = (function () {
+    try {
+      var parts = [
+        navigator.userAgent || '', navigator.language || '',
+        (screen.width || 0) + 'x' + (screen.height || 0), screen.colorDepth || 0,
+        new Date().getTimezoneOffset(), navigator.hardwareConcurrency || 0, navigator.deviceMemory || 0
+      ];
+      try {
+        var c = document.createElement('canvas');
+        var ctx = c.getContext('2d');
+        ctx.textBaseline = 'top'; ctx.font = '14px Arial'; ctx.fillStyle = '#f60';
+        ctx.fillText('qaxqjt-lottery', 2, 2); ctx.fillStyle = 'rgba(102,204,0,0.7)';
+        ctx.fillText('bubble', 4, 17);
+        parts.push(c.toDataURL().slice(-72));
+      } catch (e) {}
+      try {
+        var gl = document.createElement('canvas').getContext('webgl');
+        if (gl) {
+          var dbg = gl.getExtension('WEBGL_debug_renderer_info');
+          parts.push(dbg ? String(gl.getParameter(dbg.UNMASKED_RENDERER_WEBGL)) : 'gl');
+        }
+      } catch (e) {}
+      return 'w' + fnv(parts.join('|')) + fnv(parts.join('|').split('').reverse().join(''));
+    } catch (e) { return ''; }
+  })();
 
   function $(id) { return document.getElementById(id); }
   function esc(s) {
@@ -444,10 +662,33 @@
     el.innerHTML = text;
   }
 
+  function authToken() {
+    try {
+      var t = localStorage.getItem('ticket_token') || '';
+      if (t) return t;
+      if (window.QAXQJT_API_CONFIG && typeof QAXQJT_API_CONFIG.getAccessToken === 'function') {
+        return QAXQJT_API_CONFIG.getAccessToken() || '';
+      }
+      return localStorage.getItem('qaxqjt_access_token') || '';
+    } catch (e) { return ''; }
+  }
+
+  function updateLoginState() {
+    var el = $('loginState');
+    if (!el) return;
+    var loggedIn = !!authToken();
+    el.textContent = loggedIn ? '登录状态：已登录' : '登录状态：访客（不触发奖金/财务）';
+    el.title = loggedIn ? '完成动画后按单号与周期资格触发财务' : '访客可完成转盘体验，但不会触发奖金或财务';
+  }
+
   async function post(path, body) {
+    var headers = { 'Content-Type': 'application/json' };
+    var token = authToken();
+    if (token) headers['Authorization'] = 'Bearer ' + token;
+    if (deviceFp) headers['X-Device-Fp'] = deviceFp;
     var res = await fetch(API + path, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: headers,
       body: JSON.stringify(body)
     });
     var j = {};
@@ -456,10 +697,659 @@
       var m = (j && j.error && j.error.message) || ('请求失败（HTTP ' + res.status + '）');
       var err = new Error(m);
       err.code = j && j.error && j.error.code;
+      err.details = j && j.error && j.error.detail;
       err.status = res.status;
       throw err;
     }
     return j.data;
+  }
+
+  /* ---------- 弹窗基础 ---------- */
+  function modalEl(id) { return document.getElementById(id); }
+
+  function openModal(id) {
+    var m = modalEl(id);
+    if (!m) return;
+    m.classList.add('on');
+    m.setAttribute('aria-hidden', 'false');
+    document.body.classList.add('lot-lock');
+  }
+
+  function closeModal(id) {
+    var m = modalEl(id);
+    if (!m) return;
+    m.classList.remove('on');
+    m.setAttribute('aria-hidden', 'true');
+    if (!document.querySelector('.lot-modal.on')) document.body.classList.remove('lot-lock');
+  }
+
+  /* 关闭符号（×）：先关闭弹窗，再刷新页面，保证页面状态与后台数据一致。
+     刷新前留一条时间戳，便于事后排查“到底刷新没刷新”。 */
+  function closeAndRefresh(id) {
+    closeModal(id);
+    try { sessionStorage.setItem('lot:closeRefreshedAt', String(Date.now())); } catch (e) {}
+    setTimeout(function () { location.reload(); }, 60);
+  }
+
+  function mMsg(text, type) {
+    var el = $('mMsg');
+    if (!el) return;
+    if (!text) { el.className = 'lot-msg'; el.textContent = ''; return; }
+    el.className = 'lot-msg show ' + (type || 'info');
+    el.innerHTML = text;
+  }
+
+  /* ================= 音效（WebAudio 实时合成，无外部音频文件、无网络请求） ================= */
+  /* 浏览器自动播放策略：AudioContext 必须在用户手势中创建/恢复，故所有入口先 unlock()。 */
+  var sfx = (function () {
+    var actx = null, master = null, noiseBuf = null, failed = false;
+    var log = [], live = 0;
+    var MAX_LIVE = 7;
+
+    function ensure() {
+      if (actx || failed) return actx;
+      var AC = window.AudioContext || window.webkitAudioContext;
+      if (!AC) { failed = true; return null; }
+      try {
+        actx = new AC();
+        master = actx.createGain();
+        master.gain.value = 0.3;
+        master.connect(actx.destination);
+      } catch (e) { failed = true; actx = null; }
+      return actx;
+    }
+
+    function unlock() {
+      var c = ensure();
+      if (!c) return false;
+      try {
+        if (c.state === 'suspended') c.resume();
+      } catch (e) {}
+      return c.state === 'running';
+    }
+
+    function record(type, v) {
+      log.push({ type: type, v: v, at: Date.now() });
+      if (log.length > 40) log.splice(0, log.length - 40);
+    }
+
+    function noiseBuffer(c) {
+      if (noiseBuf) return noiseBuf;
+      var len = Math.round(c.sampleRate * 1.2);
+      var b = c.createBuffer(1, len, c.sampleRate);
+      var d = b.getChannelData(0);
+      for (var i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
+      noiseBuf = b;
+      return b;
+    }
+
+    /* 礼花绽放：低频冲击波（"砰"）+ 带通下扫噪声（"沙"），衰减包络模拟真实礼花 */
+    function boom(vol) {
+      var c = ensure();
+      if (!c || c.state !== 'running' || live >= MAX_LIVE) return false;
+      var t = c.currentTime;
+      var v = Math.max(0.05, Math.min(1, vol == null ? 1 : vol));
+      live++;
+      try {
+        var o = c.createOscillator(), og = c.createGain();
+        o.type = 'sine';
+        o.frequency.setValueAtTime(168, t);
+        o.frequency.exponentialRampToValueAtTime(42, t + 0.32);
+        og.gain.setValueAtTime(0.0001, t);
+        og.gain.exponentialRampToValueAtTime(0.52 * v, t + 0.014);
+        og.gain.exponentialRampToValueAtTime(0.0001, t + 0.46);
+        o.connect(og); og.connect(master);
+        o.start(t); o.stop(t + 0.5);
+        o.onended = function () {
+          live = Math.max(0, live - 1);
+          try { og.disconnect(); } catch (e) {}
+        };
+
+        var n = c.createBufferSource();
+        n.buffer = noiseBuffer(c);
+        var bp = c.createBiquadFilter();
+        bp.type = 'bandpass';
+        bp.frequency.setValueAtTime(2700, t);
+        bp.frequency.exponentialRampToValueAtTime(680, t + 0.34);
+        bp.Q.value = 0.8;
+        var ng = c.createGain();
+        ng.gain.setValueAtTime(0.4 * v, t);
+        ng.gain.exponentialRampToValueAtTime(0.0001, t + 0.4);
+        n.connect(bp); bp.connect(ng); ng.connect(master);
+        n.start(t); n.stop(t + 0.45);
+        n.onended = function () { try { bp.disconnect(); ng.disconnect(); } catch (e) {} };
+
+        record('boom', v);
+        return true;
+      } catch (e) {
+        live = Math.max(0, live - 1);
+        return false;
+      }
+    }
+
+    function tone(c, freq, at, dur, gain, type) {
+      var o = c.createOscillator(), g = c.createGain();
+      o.type = type || 'triangle';
+      o.frequency.setValueAtTime(freq, at);
+      g.gain.setValueAtTime(0.0001, at);
+      g.gain.exponentialRampToValueAtTime(gain, at + 0.014);
+      g.gain.exponentialRampToValueAtTime(0.0001, at + dur);
+      o.connect(g); g.connect(master);
+      o.start(at); o.stop(at + dur + 0.02);
+      o.onended = function () { try { g.disconnect(); } catch (e) {} };
+    }
+
+    /* 资格提示音：E6-G6-C7 上行三音，清脆不刺耳 */
+    function chime() {
+      var c = ensure();
+      if (!c || c.state !== 'running') return false;
+      try {
+        var t = c.currentTime + 0.02;
+        var notes = [1318.51, 1567.98, 2093.0];
+        for (var i = 0; i < notes.length; i++) tone(c, notes[i], t + i * 0.085, 0.82, 0.15, 'triangle');
+        record('chime', 1);
+        return true;
+      } catch (e) { return false; }
+    }
+
+    /* 中奖祝贺音：C5-E5-G5-C6 上行琶音 + 尾部和弦 */
+    function fanfare() {
+      var c = ensure();
+      if (!c || c.state !== 'running') return false;
+      try {
+        var t = c.currentTime + 0.02;
+        var seq = [523.25, 659.25, 783.99, 1046.5];
+        for (var i = 0; i < seq.length; i++) tone(c, seq[i], t + i * 0.1, 0.46, 0.13, 'triangle');
+        var chord = [1046.5, 1318.51, 1567.98];
+        for (var k = 0; k < chord.length; k++) tone(c, chord[k], t + 0.44, 1.05, 0.085, 'sine');
+        record('fanfare', 1);
+        return true;
+      } catch (e) { return false; }
+    }
+
+    return {
+      unlock: unlock,
+      /* 预热：在页面空闲期创建 AudioContext，避免首次播放时打开音频设备阻塞动画帧 */
+      warmup: function () { ensure(); },
+      boom: boom,
+      chime: chime,
+      fanfare: fanfare,
+      /* 供自动化测试与线上排查使用 */
+      state: function () { var c = ensure(); return c ? c.state : 'none'; },
+      events: function () { return log.slice(); },
+      reset: function () { log.length = 0; }
+    };
+  })();
+
+  /* ================= 全屏礼花（Canvas 2D，自提示弹窗中心向外爆发） ================= */
+  var PREFERS_REDUCE = false;
+  try {
+    PREFERS_REDUCE = !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+  } catch (e) {}
+
+  var fx = (function () {
+    var cv = null, ctx = null, raf = 0, running = false;
+    var parts = [], pool = [], W = 1, H = 1, dpr = 1;
+    var startAt = 0, duration = 2000, lastTs = 0, cueIdx = 0, resizeBound = false;
+    var OX = 0, OY = 0, CUES = [];
+    var MAX = 820;
+
+    /* 暖金 / 朱红 / 宝蓝 / 翠绿 + 少量高亮，贴近传统庆典礼花配色 */
+    var COLORS = ['#FFC94A', '#E8C878', '#FFE9A8', '#E23B3B', '#FF6B4A', '#D94A4A', '#3A8FD9', '#4FA8F0', '#3FB57F'];
+    var BRIGHTS = ['#FFF6D8', '#FFFFFF', '#FFD166'];
+
+    function ensure() {
+      if (cv) return true;
+      try {
+        cv = document.createElement('canvas');
+        cv.className = 'lot-fx off';
+        cv.setAttribute('aria-hidden', 'true');
+        ctx = cv.getContext('2d');
+        if (!ctx) return false;
+        document.body.appendChild(cv);
+        if (!resizeBound) {
+          resizeBound = true;
+          window.addEventListener('resize', function () { if (running) resize(); });
+        }
+        return true;
+      } catch (e) { return false; }
+    }
+
+    function resize() {
+      if (!cv) return;
+      dpr = Math.min(window.devicePixelRatio || 1, 2); // 高分屏封顶 2x，避免像素量爆炸
+      W = Math.max(1, window.innerWidth);
+      H = Math.max(1, window.innerHeight);
+      cv.width = Math.round(W * dpr);
+      cv.height = Math.round(H * dpr);
+      cv.style.width = W + 'px';
+      cv.style.height = H + 'px';
+    }
+
+    /* 多波次爆发：主爆 → 花心 → 上方补爆 → 左右补爆 → 顶部收尾，保证 2 秒内画面持续有礼花 */
+    function buildCues() {
+      var s = Math.min(1, Math.max(0.6, Math.min(W, H) / 880));
+      if (PREFERS_REDUCE) s *= 0.5;
+      return [
+        { t: 0, n: Math.round(168 * s), sp: 18.0, dx: 0, dy: 0, vol: 1.0 },
+        { t: 80, n: Math.round(88 * s), sp: 9.5, dx: 0, dy: 0, vol: 0.28 },
+        { t: 290, n: Math.round(104 * s), sp: 14.5, dx: 0, dy: -92, vol: 0.7 },
+        { t: 540, n: Math.round(92 * s), sp: 13.0, dx: -138, dy: -38, vol: 0.56 },
+        { t: 800, n: Math.round(92 * s), sp: 13.0, dx: 138, dy: -38, vol: 0.56 },
+        { t: 1060, n: Math.round(84 * s), sp: 12.0, dx: 0, dy: -164, vol: 0.44 },
+        { t: 1340, n: Math.round(72 * s), sp: 11.0, dx: 0, dy: 0, vol: 0.38 }
+      ];
+    }
+
+    function fire(cue) {
+      // 小屏上偏移点可能落到视口外，夹回内侧，避免粒子在屏幕外"炸掉"看不见
+      var x = Math.max(20, Math.min(W - 20, OX + (cue.dx || 0)));
+      var y = Math.max(20, Math.min(H - 20, OY + (cue.dy || 0)));
+      spawn(x, y, cue.n, cue.sp);
+      sfx.boom(cue.vol); // 与粒子发射同帧触发，保证音画同步
+    }
+
+    function spawn(x, y, count, speed) {
+      for (var i = 0; i < count; i++) {
+        if (parts.length >= MAX) return;
+        var p = pool.pop() || {};
+        var ang = Math.random() * Math.PI * 2;
+        // 速度取幂分布：多数中低速、少数高速，形成真实礼花的内外层次
+        var sp = speed * (0.32 + Math.pow(Math.random(), 0.6) * 1.05);
+        p.x = x + (Math.random() - 0.5) * 10;
+        p.y = y + (Math.random() - 0.5) * 10;
+        p.vx = Math.cos(ang) * sp;
+        p.vy = Math.sin(ang) * sp;
+        p.g = 0.3 + Math.random() * 0.1; // 重力：让轨迹呈抛物线下坠
+        p.drag = 0.9865; // 空气阻力：速度随时间衰减，越飞越慢
+        p.life = 1150 + Math.random() * 950; // 单粒子寿命，错开消失避免整片同时熄灭
+        p.age = 0;
+        p.a0 = 0.85 + Math.random() * 0.15;
+        p.w = 2.6 + Math.random() * 3.2;
+        p.len = 0.85 + Math.random() * 1.05; // 拖尾长度（按当前速度延伸）
+        p.tw = Math.random() < 0.3 ? 0.012 + Math.random() * 0.02 : 0; // 部分粒子闪烁
+        p.sp = Math.random() < 0.4; // 头部高光点
+        p.c = Math.random() < 0.18
+          ? BRIGHTS[(Math.random() * BRIGHTS.length) | 0]
+          : COLORS[(Math.random() * COLORS.length) | 0];
+        p.hc = BRIGHTS[(Math.random() * BRIGHTS.length) | 0];
+        parts.push(p);
+      }
+    }
+
+    function tick(ts) {
+      if (!running) return;
+      /* 首帧以 rAF 时间戳为起点：celebrate() 里取的 performance.now() 可能晚于本帧时间戳，
+         直接用会得到负的 elapsed，导致第一帧就判定结束（礼花整段不出现）。 */
+      if (!startAt) startAt = ts;
+      if (!lastTs) lastTs = ts;
+      var dt = ts - lastTs;
+      lastTs = ts;
+      if (dt > 48) dt = 48; // 掉帧时限制步进，避免粒子瞬移（"穿模"感）
+      var k = dt / 16.667;
+      var elapsed = ts - startAt;
+      var remain = duration - elapsed;
+      var fade = remain < 420 ? Math.max(0, remain / 420) : 1;
+
+      while (cueIdx < CUES.length && elapsed >= CUES[cueIdx].t) {
+        fire(CUES[cueIdx++]);
+      }
+
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      ctx.clearRect(0, 0, W, H);
+      ctx.lineCap = 'round';
+
+      /* 起爆光晕：原点快速扩散的金色闪光，强化"从中心炸开"的观感 */
+      if (elapsed < 360) {
+        var fp = elapsed / 360;
+        ctx.globalAlpha = 0.36 * (1 - fp) * (1 - fp);
+        ctx.fillStyle = '#FFF3C4';
+        ctx.beginPath();
+        ctx.arc(OX, OY, 24 + fp * Math.min(W, H) * 0.24, 0, 6.2832);
+        ctx.fill();
+        ctx.globalAlpha = 1;
+      }
+
+      var alive = 0;
+      for (var i = 0; i < parts.length; i++) {
+        var p = parts[i];
+        p.age += dt;
+        if (p.age >= p.life) continue;
+
+        p.vy += p.g * k;
+        p.vx *= p.drag;
+        p.vy *= p.drag;
+        p.x += p.vx * k;
+        p.y += p.vy * k;
+        if (p.y > H + 80 || p.x < -100 || p.x > W + 100) continue;
+        alive++;
+
+        /* 透明度：刚炸开时迅速提亮，随后按幂函数衰减，比线性淡出更接近真实礼花 */
+        var lt = p.age / p.life;
+        var a = lt < 0.08 ? lt / 0.08 : Math.pow(1 - (lt - 0.08) / 0.92, 1.2);
+        if (p.tw) a *= 0.62 + 0.38 * Math.sin(p.age * p.tw);
+        a *= p.a0 * fade;
+        if (a <= 0.02) continue;
+
+        ctx.globalAlpha = a;
+        ctx.strokeStyle = p.c;
+        ctx.lineWidth = p.w * (0.55 + 0.45 * a);
+        ctx.beginPath();
+        ctx.moveTo(p.x - p.vx * p.len, p.y - p.vy * p.len);
+        ctx.lineTo(p.x, p.y);
+        ctx.stroke();
+
+        if (p.sp) {
+          ctx.globalAlpha = Math.min(1, a * 1.3);
+          ctx.fillStyle = p.hc;
+          ctx.beginPath();
+          ctx.arc(p.x, p.y, p.w * 0.42, 0, 6.2832);
+          ctx.fill();
+        }
+      }
+      ctx.globalAlpha = 1;
+
+      if (remain <= 0) { stop(); return; }
+      // 已发射过礼花且粒子全部离场才提前收尾，避免首帧误判
+      if (cueIdx > 0 && elapsed > 600 && alive === 0) { stop(); return; }
+      raf = requestAnimationFrame(tick);
+    }
+
+    function stop() {
+      running = false;
+      if (raf) { cancelAnimationFrame(raf); raf = 0; }
+      for (var i = 0; i < parts.length; i++) {
+        if (pool.length < 620) pool.push(parts[i]);
+      }
+      parts.length = 0;
+      if (cv && ctx) {
+        ctx.setTransform(1, 0, 0, 1, 0, 0);
+        ctx.clearRect(0, 0, cv.width, cv.height);
+        cv.classList.add('off');
+      }
+    }
+
+    /* 提前平滑收尾：把总时长收敛到"当前 + ms"，让粒子自然淡出而不是硬切（避免弹窗关闭瞬间礼花突然消失） */
+    function finish(ms) {
+      if (!running || !startAt) return;
+      var el = performance.now() - startAt;
+      duration = Math.min(duration, el + Math.max(120, ms || 240));
+    }
+
+    function celebrate(ms, opts) {
+      duration = Math.max(600, ms || 2000);
+      if (!ensure()) return false;
+      if (running) stop();
+      resize();
+      CUES = buildCues();
+      var o = opts && opts.origin;
+      OX = o && typeof o.x === 'number' && isFinite(o.x) ? o.x : W / 2;
+      OY = o && typeof o.y === 'number' && isFinite(o.y) ? o.y : H / 2;
+      parts.length = 0;
+      cueIdx = 0;
+      lastTs = 0;
+      startAt = 0; // 由首帧 tick 赋值为 rAF 时间戳，避免时间基准错位
+      running = true;
+      cv.classList.remove('off');
+      raf = requestAnimationFrame(tick);
+      return true;
+    }
+
+    return {
+      celebrate: celebrate,
+      finish: finish,
+      stop: stop,
+      isRunning: function () { return running; },
+      origin: function () { return { x: OX, y: OY }; },
+      count: function () { return parts.length; }
+    };
+  })();
+
+  /* 提示弹窗停留时长（礼花、进度条、自动关闭三者共用同一时长） */
+  var CONGRATS_MS = 2000;
+  var congratsTimer = 0;
+
+  /* 动效/音效内省接口：供自动化测试与线上问题排查使用，不参与任何业务判断 */
+  try {
+    window.__lotFx = { fx: fx, sfx: sfx };
+  } catch (e) {}
+
+  /* 取弹窗面板中心（用 offset* 而非 getBoundingClientRect，避开入场动画 transform 的影响） */
+  function panelCenter(modalId) {
+    try {
+      var host = document.getElementById(modalId);
+      if (!host) return null;
+      var panel = host.querySelector('.lot-modal-panel');
+      if (!panel) return null;
+      var hr = host.getBoundingClientRect();
+      var pw = panel.offsetWidth, ph = panel.offsetHeight;
+      if (!pw || !ph) return null;
+      return { x: hr.left + panel.offsetLeft + pw / 2, y: hr.top + panel.offsetTop + ph / 2 };
+    } catch (e) { return null; }
+  }
+
+  /* 重新触发进度条动画（display 切换后 animation 不一定重播） */
+  function replayBar(host) {
+    try {
+      var bar = host && host.querySelector('.lot-congrats-bar i');
+      if (!bar) return;
+      bar.style.animation = 'none';
+      void bar.offsetWidth;
+      bar.style.animation = '';
+    } catch (e) {}
+  }
+
+  /* 场景一：签约确认单触发 —— 全屏礼花 + 居中资格提示 2 秒 → 自动关闭 → 立即弹出确认单 */
+  function openCongratsThenConfirm() {
+    if (celebrating) return;
+    celebrating = true;
+    sfx.unlock();
+    openModal('congratsModal');
+    replayBar($('congratsModal'));
+    fx.celebrate(CONGRATS_MS, { origin: panelCenter('congratsModal') });
+    sfx.chime();
+    if (congratsTimer) clearTimeout(congratsTimer);
+    congratsTimer = setTimeout(function () {
+      congratsTimer = 0;
+      closeModal('congratsModal');
+      fx.finish(240);
+      celebrating = false;
+      openConfirm();
+    }, CONGRATS_MS);
+  }
+
+  /* 场景二：抽奖成功 —— 同样的礼花爆发 + 随机祝贺词 */
+  var WIN_BADGES = ['🏆', '🎉', '🎊', '🥇', '✨'];
+  var WIN_TITLES = [
+    '恭喜您中得{tier}！',
+    '好运爆棚，{tier}到手！',
+    '恭喜开奖成功，喜获{tier}！',
+    '喜从天降，{tier} 已入账！',
+    '恭喜您，抽中{tier}！'
+  ];
+  var WIN_SUBS = [
+    '祝您演出顺利，票房长虹！',
+    '愿秦韵悠扬，场场爆满！',
+    '好运连连，福气满满！',
+    '签约顺遂，财源广进！',
+    '锣鼓一响，黄金万两！',
+    '愿这份喜气，伴您四季平安！'
+  ];
+  var winSeq = { badge: -1, title: -1, sub: -1 };
+
+  /* 随机取值，且与上一次不同，避免连续两次抽奖文案雷同 */
+  function pickIdx(arr, key) {
+    if (!arr.length) return 0;
+    if (arr.length === 1) return 0;
+    var i = Math.floor(Math.random() * arr.length);
+    if (i === winSeq[key]) i = (i + 1) % arr.length;
+    winSeq[key] = i;
+    return i;
+  }
+
+  function winCopy(d) {
+    var draw = (d && d.draw) || {};
+    var tier = (d && d.tierLabel) || draw.tierLabel || '好奖';
+    var amount = '';
+    if (draw.instantAmount != null && Number(draw.instantAmount) > 0) {
+      amount = '¥' + money(draw.instantAmount) + ' 已即时入账';
+    } else if (draw.poolAmount != null && Number(draw.poolAmount) > 0) {
+      amount = '奖金池 ¥' + money(draw.poolAmount) + ' 已生成';
+    }
+    return {
+      badge: WIN_BADGES[pickIdx(WIN_BADGES, 'badge')],
+      title: WIN_TITLES[pickIdx(WIN_TITLES, 'title')].replace('{tier}', tier),
+      sub: WIN_SUBS[pickIdx(WIN_SUBS, 'sub')],
+      amount: amount
+    };
+  }
+
+  function openWinThenScroll(d) {
+    if (celebrating) return;
+    celebrating = true;
+    sfx.unlock();
+    var c = winCopy(d);
+    $('winBadge').textContent = c.badge;
+    $('winTitle').textContent = c.title;
+    $('winSub').textContent = c.sub;
+    var amt = $('winAmount');
+    if (amt) {
+      if (c.amount) { amt.textContent = c.amount; amt.style.display = ''; }
+      else { amt.textContent = ''; amt.style.display = 'none'; }
+    }
+    openModal('winModal');
+    replayBar($('winModal'));
+    fx.celebrate(CONGRATS_MS, { origin: panelCenter('winModal') });
+    sfx.fanfare();
+    if (congratsTimer) clearTimeout(congratsTimer);
+    congratsTimer = setTimeout(function () {
+      congratsTimer = 0;
+      closeModal('winModal');
+      fx.finish(240);
+      celebrating = false;
+      try {
+        $('result').scrollIntoView({ behavior: PREFERS_REDUCE ? 'auto' : 'smooth', block: 'center' });
+      } catch (e) {}
+    }, CONGRATS_MS);
+  }
+
+  /* ---------- 签约单模糊查询（名称/标题） ---------- */
+  function renderSuggest(items, tip) {
+    var box = $('mSuggest');
+    if (!box) return;
+    if (tip) {
+      box.innerHTML = '<div class="tip">' + esc(tip) + '</div>';
+      box.classList.add('on');
+      return;
+    }
+    if (!items || !items.length) { box.innerHTML = ''; box.classList.remove('on'); return; }
+    box.innerHTML = items.map(function (it, i) {
+      var sub = [];
+      if (it.customerName) sub.push(it.customerName);
+      if (it.dateText) sub.push(it.dateText);
+      return '<button type="button" class="item" data-idx="' + i + '">' +
+        '<b>' + esc(it.title || '签约订单') + '</b>' +
+        '<span>' + esc(it.orderNo) + (sub.length ? ' · ' + esc(sub.join(' · ')) : '') + '</span>' +
+        '</button>';
+    }).join('');
+    box.classList.add('on');
+    Array.prototype.slice.call(box.querySelectorAll('.item')).forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        var it = items[Number(btn.getAttribute('data-idx'))];
+        if (!it) return;
+        $('mOrderNo').value = it.orderNo || '';
+        $('mKeyword').value = it.title || '';
+        box.innerHTML = '';
+        box.classList.remove('on');
+        mMsg('已选择「' + esc(it.title || '签约订单') + '」，单号 ' + esc(it.orderNo) + ' 已自动填入。', 'ok');
+      });
+    });
+  }
+
+  function querySuggest() {
+    var kw = $('mKeyword').value.trim();
+    var phone = $('mPhone').value.trim();
+    if (!kw) { renderSuggest([], ''); return; }
+    if (!/^1\d{10}$/.test(phone.replace(/\D/g, ''))) {
+      renderSuggest([], '请先填写正确的 11 位签约手机号，再使用名称模糊查询。');
+      return;
+    }
+    var seq = ++sugSeq;
+    renderSuggest([], '正在匹配你名下的签约单…');
+    post('/lottery/suggest', { phone: phone, keyword: kw }).then(function (d) {
+      if (seq !== sugSeq) return;
+      var items = (d && d.items) || [];
+      if (!items.length) {
+        renderSuggest([], '未匹配到签约单：请确认名称关键字是否正确，或直接填写预约单号。');
+        return;
+      }
+      renderSuggest(items, '');
+    }).catch(function () {
+      if (seq !== sugSeq) return;
+      renderSuggest([], '名称查询暂时不可用，请直接填写预约单号，或稍后重试。');
+    });
+  }
+
+  /* ---------- 抽奖权限闸门 ---------- */
+  function gateOf() {
+    // 开放控制优先：手动关闭/未到开放状态时，转盘不可转动（服务端也会兜底拦截）
+    if (openState && openState.open === false) return 'closed';
+    var no = $('orderNo').value.trim();
+    var phone = $('phone').value.trim();
+    if (!authToken()) return 'guest';
+    if (drawnOrderNo && no && drawnOrderNo === no) return 'drawn';
+    if (verified && verified.orderNo === no && verified.phone === phone) return 'ready';
+    return 'need';
+  }
+
+  function openGate(text) {
+    var titleEl = $('gateTitle');
+    if (titleEl) {
+      titleEl.textContent = (openState && openState.open === false) ? '抽奖活动暂未开放' : '请签约后参加抽奖';
+    }
+    var goBtn = $('gateGo');
+    if (goBtn) {
+      goBtn.style.display = (openState && openState.open === false) ? 'none' : '';
+    }
+    var el = $('gateText');
+    if (el) {
+      if (openState && openState.open === false) {
+        var day = openState.isFixedOpenDay ? '（今日为固定开放日 ' + openState.dayName + '）' : '';
+        el.innerHTML = '抽奖活动当前未开放，暂不可参与。管理员可能已临时关闭，或当前不在自动开放时段。' + day +
+          '<br>请留意开放公告后再来参与。';
+      } else {
+        el.innerHTML = text || '当前未检测到有效签约记录，转盘暂不可转动。请先完成庙会演出预约签约，签约成功后即可参与抽奖。';
+      }
+    }
+    openModal('gateModal');
+  }
+
+  function openConfirm() {
+    $('mOrderNo').value = $('orderNo').value.trim();
+    $('mPhone').value = $('phone').value.trim();
+    $('mKeyword').value = '';
+    renderSuggest([], '');
+    mMsg('');
+    openModal('confirmModal');
+    setTimeout(function () {
+      var first = !$('mOrderNo').value ? $('mOrderNo') : (!$('mPhone').value ? $('mPhone') : $('mKeyword'));
+      try { first.focus({ preventScroll: true }); } catch (e) { try { first.focus(); } catch (_e) {} }
+    }, 40);
+  }
+
+  /* 点击转盘 / 点击"开始抽奖" 统一入口 */
+  function onWheelTrigger() {
+    if (spinning || celebrating) return;
+    sfx.unlock();
+    var g = gateOf();
+    if (g === 'closed') { openGate(); return; } // 未开放：不转盘，弹提示引导
+    if (g === 'guest') { openGate(); return; }
+    if (g === 'drawn') {
+      msg('该签约单已完成抽奖，同一订单不能重复参与。如需查询开奖结果，请重新点击「查询抽奖资格」。', 'info');
+      return;
+    }
+    if (g === 'need') { openCongratsThenConfirm(); return; }
+    doDraw();
   }
 
   /* ---------- 转盘 ---------- */
@@ -508,19 +1398,47 @@
     }
   }
 
-  function rotateTo(label) {
+  // 把盘面转到指定累计角度，并让标签文字保持正立（单次 transition）
+  function spinTo(absAngle, ms, easing) {
+    var disc = $('wheelDisc');
+    if (!disc) return Promise.resolve();
+    var curve = easing || 'cubic-bezier(.14,.86,.2,1)';
+    discAngle = absAngle;
+    disc.style.transition = 'transform ' + (ms / 1000) + 's ' + curve;
+    disc.style.transform = 'rotate(' + absAngle + 'deg)';
+    Array.prototype.slice.call(disc.querySelectorAll('.lot-lab i')).forEach(function (el) {
+      el.style.transition = 'transform ' + (ms / 1000) + 's ' + curve;
+      el.style.transform = 'rotate(' + (-absAngle) + 'deg)';
+    });
+    return new Promise(function (resolve) { setTimeout(resolve, ms + 40); });
+  }
+
+  // 档位对应的盘面偏移角（指针在正上方，需让目标档位中心转到 0°）
+  function tierOffset(label) {
     var tiers = (rule && rule.tiers) || [];
     var idx = 0;
     for (var i = 0; i < tiers.length; i++) if (tiers[i].label === label) { idx = i; break; }
     var seg = 360 / Math.max(1, tiers.length);
-    var target = 360 * 5 - (idx * seg + seg / 2);
-    var disc = $('wheelDisc');
-    discAngle = target;
-    disc.style.transform = 'rotate(' + target + 'deg)';
-    Array.prototype.slice.call(disc.querySelectorAll('.lot-lab i')).forEach(function (el) {
-      el.style.transform = 'rotate(' + (-target) + 'deg)';
-    });
-    return new Promise(function (resolve) { setTimeout(resolve, 4300); });
+    return idx * seg + seg / 2;
+  }
+
+  // 点击即转：加速 600ms → 匀速 900ms，视觉反馈不等待任何网络请求。
+  function startSpin() {
+    return spinTo(discAngle + 180, 600, 'cubic-bezier(.55,0,.85,.45)')
+      .then(function () { return spinTo(discAngle + 720, 900, 'linear'); });
+  }
+
+  // 减速 1900ms 并精确停到目标档位；完整动画合计 3400ms。
+  function settleTo(label) {
+    var want = (360 - (tierOffset(label) % 360)) % 360;
+    var base = discAngle + 720;
+    var target = base + ((want - (base % 360)) % 360 + 360) % 360;
+    return spinTo(target, 1900, 'cubic-bezier(.12,.72,.18,1)');
+  }
+
+  // 兼容旧调用点
+  function rotateTo(label) {
+    return settleTo(label);
   }
 
   /* ---------- 渲染 ---------- */
@@ -533,8 +1451,9 @@
     $('rTier').textContent = tierName;
     $('rRate').textContent = draw.rateText ? '奖金比例 ' + draw.rateText : '';
     $('rPool').innerHTML = money(draw.poolAmount) + '<small>元</small>';
-    $('rCalc').textContent = '奖金池 = 订单合计总价 ' + money(d.estimatedBase || draw.baseAmount || 0) +
-      ' × ' + (draw.rateText || '') + '；20% = ' + money(draw.instantAmount) + ' 元；80% = ' + money(draw.finalAmount) + ' 元';
+    var base = draw.baseAmount != null ? draw.baseAmount : (d.estimatedBase || d.baseAmount || 0);
+    $('rCalc').textContent = '奖金池 = 订单合计总价 ' + money(base) +
+      ' × ' + (draw.rateText || '') + '；即时发放 = ' + money(draw.instantAmount) + ' 元；尾款 = ' + money(draw.finalAmount) + ' 元';
 
     var inst = draw.instant || {};
     var fin = draw.final || {};
@@ -565,56 +1484,166 @@
     }
   }
 
+  function renderNoFinanceResult(d) {
+    current = d || {};
+    var reason = d && d.reason;
+    var text = (d && d.message) || '本次转盘已完成，不触发奖金或财务';
+    $('rTier').textContent = (d && d.tierLabel) || '体验开奖';
+    $('rRate').textContent = '未触发奖金';
+    $('rPool').innerHTML = '—<small>元</small>';
+    $('rCalc').textContent = text;
+    $('rInstant').textContent = '—';
+    $('rFinal').textContent = '—';
+    $('rInstantTag').textContent = '不触发';
+    $('rFinalTag').textContent = '不触发';
+    $('rInstantNote').textContent = '本次未产生奖金发放';
+    $('rFinalNote').textContent = '本次未产生尾款结算';
+    $('rFinalNote').parentNode.className = 'box wait';
+    $('result').classList.add('show');
+    $('btnDraw').style.display = 'none';
+    msg(esc(text), reason === 'LOGIN_REQUIRED' ? 'info' : 'info');
+  }
+
+  function reasonsHtml(d) {
+    var rows = (d && d.reasons) || [];
+    return rows.map(function (r) { return '· ' + esc(r.label) + '：' + esc(r.detail); }).join('<br>') || '未达到参与门槛';
+  }
+
+  /* 未抽奖：展示预估奖金池，并放开"开始抽奖"按钮 */
+  function renderPending(d) {
+    $('result').classList.remove('show');
+    msg('已确认抽奖资格：签约 ' + d.days + ' 天 ' + d.shows + ' 场，订单总价 ' + money(d.baseAmount) +
+      ' 元，预估奖金池 ' + money(d.estimatedPool) + ' 元。点击转盘（或「开始抽奖」）即可开始转动。', 'ok');
+    $('btnDraw').style.display = '';
+    $('rTier').textContent = '待抽奖';
+    $('rRate').textContent = '比例待抽奖确定';
+    $('rPool').innerHTML = money(d.estimatedPool) + '<small>元（预估）</small>';
+    $('rCalc').textContent = '预估奖金池 = 订单合计总价 ' + money(d.baseAmount) + ' × 默认比例；实际比例以抽奖档位为准';
+    $('rInstant').textContent = '—';
+    $('rFinal').textContent = '—';
+    $('rInstantTag').textContent = '待抽奖';
+    $('rFinalTag').textContent = '待抽奖';
+    $('rInstantNote').textContent = '抽奖后即时入账';
+    $('rFinalNote').textContent = '演出结束后自动结清';
+    $('rFinalNote').parentNode.className = 'box wait';
+    $('result').classList.add('show');
+  }
+
+  /* 把 /lottery/check 的结果落到界面，并同步维护资格状态 */
+  function applyCheckResult(d, phone) {
+    if (!d.eligible) {
+      verified = null;
+      $('result').classList.remove('show');
+      msg('该预约单暂不符合抽奖条件：<br>' + reasonsHtml(d) + '<br>如需协助，请致电 139 9383 9833。', 'info');
+      return false;
+    }
+    if (d.drawn) {
+      verified = null;
+      drawnOrderNo = d.orderNo || '';
+      var dd = d.detail || {};
+      renderResult({
+        alreadyDrawn: true,
+        tierLabel: d.tierLabel || dd.tierLabel || '已开奖',
+        draw: {
+          rate: dd.rate, rateText: dd.rateText, poolAmount: dd.poolAmount,
+          baseAmount: dd.baseAmount != null ? dd.baseAmount : d.baseAmount,
+          instantAmount: dd.instantAmount, finalAmount: dd.finalAmount,
+          estimatedBase: d.baseAmount, instant: dd.instant, final: dd.final, settleDueAt: dd.settleDueAt
+        }
+      });
+      return false;
+    }
+    drawnOrderNo = '';
+    verified = { orderNo: d.orderNo, phone: phone };
+    renderPending(d);
+    return true;
+  }
+
   async function doCheck() {
     var orderNo = $('orderNo').value.trim();
     var phone = $('phone').value.trim();
     if (!orderNo) { msg('请填写预约单号', 'err'); return; }
-    if (!/^\d{7,11}$/.test(phone.replace(/\D/g, ''))) { msg('请填写正确的签约手机号', 'err'); return; }
+    if (!/^1\d{10}$/.test(phone.replace(/\D/g, ''))) { msg('请填写正确的签约手机号（11 位）', 'err'); return; }
 
     var btn = $('btnCheck');
     btn.disabled = true; btn.textContent = '查询中…';
     try {
       var d = await post('/lottery/check', { orderNo: orderNo, phone: phone });
-      if (!d.eligible) {
-        $('result').classList.remove('show');
-        var reasons = (d.reasons || []).map(function (r) { return '· ' + esc(r.label) + '：' + esc(r.detail); }).join('<br>');
-        msg('该预约单暂不符合抽奖条件：<br>' + (reasons || '未达到参与门槛') +
-          '<br>如需协助，请致电 139 9383 9833。', 'info');
-        return;
-      }
-      if (d.drawn) {
-        var dd = d.detail || {};
-        renderResult({
-          alreadyDrawn: true,
-          tierLabel: '已开奖',
-          draw: {
-            rate: dd.rate, rateText: dd.rateText, poolAmount: dd.poolAmount,
-            instantAmount: dd.instantAmount, finalAmount: dd.finalAmount,
-            estimatedBase: d.baseAmount, instant: dd.instant, final: dd.final, settleDueAt: dd.settleDueAt
-          }
-        });
-        return;
-      }
-      // 未抽奖：展示预估池
-      $('result').classList.remove('show');
-      msg('已确认抽奖资格：签约 ' + d.days + ' 天 ' + d.shows + ' 场，订单总价 ' + money(d.baseAmount) +
-        ' 元，预估奖金池 ' + money(d.estimatedPool) + ' 元。点击下方按钮抽奖。', 'ok');
-      $('btnDraw').style.display = '';
-      $('rTier').textContent = '待抽奖';
-      $('rRate').textContent = '比例待抽奖确定';
-      $('rPool').innerHTML = money(d.estimatedPool) + '<small>元（预估）</small>';
-      $('rCalc').textContent = '预估奖金池 = 订单合计总价 ' + money(d.baseAmount) + ' × 默认比例；实际比例以抽奖档位为准';
-      $('rInstant').textContent = '—';
-      $('rFinal').textContent = '—';
-      $('rInstantTag').textContent = '待抽奖';
-      $('rFinalTag').textContent = '待抽奖';
-      $('rInstantNote').textContent = '抽奖后即时入账';
-      $('rFinalNote').textContent = '演出结束后自动结清';
-      $('result').classList.add('show');
+      applyCheckResult(d, phone);
     } catch (e) {
       msg(esc(e.message), 'err');
     } finally {
       btn.disabled = false; btn.textContent = '查询抽奖资格';
+    }
+  }
+
+  /* 签约确认单：核对通过后关闭弹窗并立即起转 */
+  async function confirmSubmit() {
+    var no = $('mOrderNo').value.trim();
+    var phone = $('mPhone').value.trim();
+    if (!no) {
+      mMsg('请填写预约单号：以 ORD 开头，见《预约确认单》右上角或签约短信正文。', 'err');
+      try { $('mOrderNo').focus(); } catch (e) {}
+      return;
+    }
+    if (!/^1\d{10}$/.test(phone.replace(/\D/g, ''))) {
+      mMsg('请填写正确的 11 位签约手机号：须与签约登记时预留的号码一致。', 'err');
+      try { $('mPhone').focus(); } catch (e) {}
+      return;
+    }
+
+    var btn = $('confirmOk');
+    btn.disabled = true; btn.textContent = '核对签约信息…';
+    try {
+      var d = await post('/lottery/check', { orderNo: no, phone: phone });
+      if (!d.eligible) {
+        mMsg('该签约单暂不符合抽奖条件：<br>' + reasonsHtml(d) +
+          '<br>请完成庙会签约（满 4 天 8 场）后再来抽奖。', 'info');
+        return;
+      }
+      if (d.drawn) {
+        mMsg('该签约单已于此前完成抽奖，同一订单不能重复参与。', 'info');
+        return;
+      }
+      $('orderNo').value = no;
+      $('phone').value = phone;
+      applyCheckResult(d, phone);
+      closeModal('confirmModal');
+      await doDraw();
+    } catch (e) {
+      mMsg(esc(e.message), 'err');
+    } finally {
+      btn.disabled = false; btn.textContent = '确认并开始抽奖';
+    }
+  }
+
+  function newRequestId() {
+    try {
+      if (window.crypto && typeof window.crypto.randomUUID === 'function') return window.crypto.randomUUID();
+    } catch (e) {}
+    return 'lot-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 12) +
+      '-' + Math.random().toString(36).slice(2, 12);
+  }
+
+  function waitMs(ms) {
+    return new Promise(function (resolve) { setTimeout(resolve, Math.max(0, Number(ms) || 0)); });
+  }
+
+  async function submitComplete(flow) {
+    var body = {
+      attemptId: flow.attemptId,
+      requestId: flow.requestId,
+      spinToken: flow.spinToken
+    };
+    try {
+      return await post('/lottery/draw/complete', body);
+    } catch (e) {
+      // 网络抖动导致服务端起记时间晚于点击时间时，按服务端剩余时长补等后重试一次。
+      if (e.code === 'DRAW_NOT_FINISHED' && e.details && e.details.retryAfterMs) {
+        await waitMs(Number(e.details.retryAfterMs) + 80);
+        return post('/lottery/draw/complete', body);
+      }
+      throw e;
     }
   }
 
@@ -626,20 +1655,67 @@
 
     spinning = true;
     var btn = $('btnDraw');
+    var checkBtn = $('btnCheck');
+    var orderInput = $('orderNo');
+    var phoneInput = $('phone');
+    var requestId = newRequestId();
+    var animationDone = false;
     btn.disabled = true; btn.textContent = '抽奖中…';
-    msg('正在开奖，请稍候…', 'info');
+    checkBtn.disabled = true; orderInput.disabled = true; phoneInput.disabled = true;
+    msg('转盘已启动：加速 → 匀速 → 减速，完整动画结束后才提交开奖。', 'info');
 
+    // 点击即起转，不等待网络；同时创建服务端流程锁与幂等请求号。
+    var spin = startSpin();
     try {
-      var d = await post('/lottery/draw', { orderNo: orderNo, phone: phone });
-      await rotateTo(d.tierLabel);
-      renderResult(d);
-      btn.textContent = '已完成抽奖';
-      btn.style.display = 'none';
+      var flow = await post('/lottery/draw/start', { orderNo: orderNo, phone: phone, requestId: requestId });
+      if (flow.replayed && flow.status === 'completed') {
+        await spin;
+        animationDone = true;
+        if (flow.result && flow.result.draw) renderResult(flow.result);
+        else renderNoFinanceResult(flow.result || flow);
+        return;
+      }
+      await spin;
+      await settleTo(flow.reservedTier && flow.reservedTier.label);
+      animationDone = true;
+      var d = await submitComplete(flow);
+      if (d && d.draw) {
+        renderResult(d);
+        // 中奖：与资格提示同一套礼花爆发逻辑 + 随机祝贺词
+        openWinThenScroll(d);
+      } else {
+        renderNoFinanceResult(d);
+      }
+      // 开奖成功后立刻锁定该单号，避免再次点击转盘重复起转
+      drawnOrderNo = orderNo;
+      verified = null;
     } catch (e) {
+      if (!animationDone) {
+        try { await spin; await settleTo(null); } catch (_e) {}
+      }
       msg(esc(e.message), 'err');
       btn.disabled = false; btn.textContent = '开始抽奖';
     } finally {
       spinning = false;
+      checkBtn.disabled = false; orderInput.disabled = false; phoneInput.disabled = false;
+      updateLoginState();
+    }
+  }
+
+  /* ---------- 开放状态（手动开关/自动开放日） ---------- */
+  async function loadOpenState() {
+    try {
+      var res = await fetch(API + '/lottery/open-state');
+      var j = await res.json();
+      if (j && j.ok && j.data) {
+        openState = j.data;
+        if (openState.open === false) {
+          msg('抽奖活动当前未开放：' + (openState.reasonText || '请留意开放公告'), 'info');
+        }
+      }
+    } catch (e) {
+      // 状态接口异常不阻塞抽奖（服务端开奖接口仍会兜底拦截）
+      openState = null;
     }
   }
 
@@ -647,19 +1723,87 @@
     try {
       var res = await fetch(API + '/lottery/rule');
       var j = await res.json();
-      if (j && j.ok) {
+      if (j && j.ok && j.data && j.data.tiers && j.data.tiers.length) {
         rule = j.data;
-        $('statMin').textContent = rule.minRateText || '2%';
-        $('statMax').textContent = rule.maxRateText || '5%';
-        buildWheel(rule.tiers || []);
+      } else {
+        throw new Error('rule payload invalid');
       }
-    } catch (e) {}
+    } catch (e) {
+      // 接口异常时用内置默认档位兜底，保证盘面始终有扇区可转（避免空白盘看起来"不转"）
+      rule = {
+        minRateText: '2%', maxRateText: '5%',
+        tiers: [
+          { label: '参与奖', rate: 0.02, rateText: '2%', probText: '40%' },
+          { label: '三等奖', rate: 0.025, rateText: '2.5%', probText: '25%' },
+          { label: '二等奖', rate: 0.03, rateText: '3%', probText: '18%' },
+          { label: '一等奖', rate: 0.035, rateText: '3.5%', probText: '11%' },
+          { label: '特别奖', rate: 0.04, rateText: '4%', probText: '5%' },
+          { label: '头等奖', rate: 0.05, rateText: '5%', probText: '1%' }
+        ]
+      };
+    }
+    $('statMin').textContent = rule.minRateText || '2%';
+    $('statMax').textContent = rule.maxRateText || '5%';
+    buildWheel(rule.tiers || []);
   }
 
+  /* ---------- 事件绑定 ---------- */
+  /* 音效解锁：浏览器要求音频必须由用户手势触发，首次任意交互即恢复 AudioContext */
+  ['pointerdown', 'keydown', 'touchstart'].forEach(function (ev) {
+    document.addEventListener(ev, function () { sfx.unlock(); }, { once: true, passive: true });
+  });
   $('btnCheck').addEventListener('click', doCheck);
-  $('btnDraw').addEventListener('click', doDraw);
+  // "开始抽奖"与点击转盘走同一套权限闸门，避免两条路径行为不一致
+  $('btnDraw').addEventListener('click', onWheelTrigger);
   ['orderNo', 'phone'].forEach(function (id) {
     $(id).addEventListener('keydown', function (e) { if (e.key === 'Enter') doCheck(); });
+    // 修改单号/手机号后原资格作废，必须重新核对
+    $(id).addEventListener('input', function () { verified = null; });
+  });
+
+  // 转盘：盘面、"抽奖"字样、指针任一点击都触发（整块 .lot-wheel 绑一次即可冒泡覆盖）
+  var wheelEl = $('wheel');
+  if (wheelEl) {
+    wheelEl.addEventListener('click', onWheelTrigger);
+    wheelEl.addEventListener('keydown', function (e) {
+      if (e.key === 'Enter' || e.key === ' ' || e.key === 'Spacebar') {
+        e.preventDefault();
+        onWheelTrigger();
+      }
+    });
+  }
+
+  /* 确认单弹窗 */
+  $('confirmOk').addEventListener('click', confirmSubmit);
+  $('confirmCancel').addEventListener('click', function () { closeModal('confirmModal'); });
+  $('confirmClose').addEventListener('click', function () { closeAndRefresh('confirmModal'); });
+  $('mOrderNo').addEventListener('keydown', function (e) {
+    if (e.key === 'Enter') { e.preventDefault(); $('mPhone').focus(); }
+  });
+  $('mPhone').addEventListener('keydown', function (e) {
+    if (e.key === 'Enter') { e.preventDefault(); $('mKeyword').focus(); }
+  });
+  $('mKeyword').addEventListener('input', function () {
+    clearTimeout(sugTimer);
+    sugTimer = setTimeout(querySuggest, 260);
+  });
+  $('mKeyword').addEventListener('keydown', function (e) {
+    if (e.key === 'Enter') { e.preventDefault(); clearTimeout(sugTimer); querySuggest(); }
+  });
+
+  /* 未签约提示弹窗 */
+  $('gateCancel').addEventListener('click', function () { closeModal('gateModal'); });
+  $('gateClose').addEventListener('click', function () { closeAndRefresh('gateModal'); });
+  $('gateGo').addEventListener('click', function () { location.href = 'booking.html'; });
+
+  // 点遮罩关闭（与"取消"一致，不刷新）；ESC 关闭最上层弹窗
+  Array.prototype.slice.call(document.querySelectorAll('[data-lot-close]')).forEach(function (el) {
+    el.addEventListener('click', function () { closeModal(el.getAttribute('data-lot-close')); });
+  });
+  document.addEventListener('keydown', function (e) {
+    if (e.key !== 'Escape') return;
+    if ($('confirmModal').classList.contains('on')) closeModal('confirmModal');
+    else if ($('gateModal').classList.contains('on')) closeModal('gateModal');
   });
 
   // 支持 ?orderNo= 直达
@@ -668,7 +1812,11 @@
     if (m) $('orderNo').value = decodeURIComponent(m[1]);
   } catch (e) {}
 
+  updateLoginState();
   loadRule();
+  loadOpenState();
+  // 预热音频上下文（仅创建不发声）：把音频设备的初始化开销挪到页面加载期，避免礼花首帧卡顿
+  sfx.warmup();
 })();
 </script>
 <script src="js/kefu.js?v=20261207d" defer></script>

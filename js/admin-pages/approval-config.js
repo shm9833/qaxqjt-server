@@ -367,6 +367,14 @@
         }
         def.nodes = nodes;
         def.schemaVersion = 2;
+        // 节点式流程一律走真实待办（引擎 _advanceV2），mode 只是给规则式分支用的；
+        // 这里统一标成 enforce，避免出现「定义写 shadow、实际却在真实审批」的错位
+        def.mode = 'enforce';
+        // 关键：绝不能把 flowType='legacy' 带回去。
+        // 一旦带回去，引擎 isNodesFlow() 判为 false → 流程退回影子模式空跑（只记判定、不生成待办）。
+        if (def.flowType === 'legacy') {
+            delete def.flowType;
+        }
         return { def: def, conditionError: conditionError };
     }
 

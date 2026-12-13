@@ -38,6 +38,88 @@ const DEFAULTS = {
   TAX_EXEMPT_CATEGORIES: '公益性演出'
 };
 
+/**
+ * 小微企业 / 小规模纳税人 口径预设（2026 年现行政策，供后台一键套用）
+ * ---------------------------------------------------------------------------
+ * 依据：
+ *   · 增值税：小规模纳税人征收率 3%，2023-01-01 至 2027-12-31 减按 1% 征收
+ *     （财政部 税务总局公告 2023 年第 19 号）；一般纳税人文化演出服务 6%。
+ *   · 附加税费：城建税 7%（市区）/5%（县城、镇）/1%（其他），教育费附加 3%，
+ *     地方教育附加 2% → 合计 12% / 10% / 6%；
+ *     增值税小规模纳税人「六税两费」减半（2023-2027）→ 实缴 6% / 5% / 3%。
+ *   · 企业所得税：小型微利企业年应纳税所得额 ≤300 万元，减按 25% 计入应纳税所得额，
+ *     按 20% 税率缴纳 → 实际税负 5%（2023-2027）。
+ *
+ * 说明：本项目税费计提只处理「销项增值税 + 税金及附加」，企业所得税按季/年汇算，
+ * 不在凭证级计提范围内；此处把 CIT 作为口径说明一并展示，避免运营误配。
+ */
+const PROFILES = {
+  micro_small: {
+    key: 'micro_small',
+    label: '小型微利企业（小规模纳税人 · 减按 1%）',
+    VAT_OUTPUT_RATE: 1,
+    SURCHARGE_RATE: 6,
+    TAX_EXEMPT_CATEGORIES: '公益性演出',
+    citRate: 5,
+    note: '增值税征收率 3% 减按 1%；六税两费减半（附加 12%→6%）；企业所得税实际税负 5%（≤300 万应纳税所得额）'
+  },
+  small_scale: {
+    key: 'small_scale',
+    label: '小规模纳税人（征收率 3%）',
+    VAT_OUTPUT_RATE: 3,
+    SURCHARGE_RATE: 6,
+    TAX_EXEMPT_CATEGORIES: '公益性演出',
+    citRate: 5,
+    note: '增值税征收率 3%；附加税费减半（12%→6%）；企业所得税实际税负 5%'
+  },
+  general_taxpayer: {
+    key: 'general_taxpayer',
+    label: '一般纳税人（文化演出服务 6%）',
+    VAT_OUTPUT_RATE: 6,
+    SURCHARGE_RATE: 12,
+    TAX_EXEMPT_CATEGORIES: '公益性演出',
+    citRate: 25,
+    note: '增值税 6%；附加税费合计 12%（城建 7% + 教育 3% + 地方教育 2%）；企业所得税法定 25%'
+  },
+  exempt: {
+    key: 'exempt',
+    label: '免税口径（公益性演出 · 不计提）',
+    VAT_OUTPUT_RATE: 0,
+    SURCHARGE_RATE: 0,
+    TAX_EXEMPT_CATEGORIES: '公益性演出',
+    citRate: 5,
+    note: '增值税不计提（税率 0），附加税费同步不计提（0%），仅保留免税分类；适用于全部为公益性演出的情形'
+  }
+};
+
+/** 当前生效口径：按已存税率反推最接近的预设 */
+const detectProfile = cfg => {
+  const c = cfg || {};
+  const found = Object.values(PROFILES).find(
+    p =>
+      Number(p.VAT_OUTPUT_RATE) === Number(c.VAT_OUTPUT_RATE) && Number(p.SURCHARGE_RATE) === Number(c.SURCHARGE_RATE)
+  );
+  return found ? found.key : 'custom';
+};
+
+/** 套用预设：返回待写入 settings 的条目（由控制器统一落库 + 审计） */
+const profileItems = (key, actor) => {
+  const p = PROFILES[key];
+  if (!p) {
+    const e = new Error(`未知税率口径：${key}`);
+    e.code = 'VALIDATION_ERROR';
+    throw e;
+  }
+  const ts = BigInt(nowMs());
+  return ['VAT_OUTPUT_RATE', 'SURCHARGE_RATE', 'TAX_EXEMPT_CATEGORIES'].map(k => ({
+    key: k,
+    value: String(p[k]),
+    group: 'finance_tax',
+    updatedBy: actor || null,
+    ts
+  }));
+};
+
 /** 读取税率配置（从 settings 表，缺省用默认值） */
 const getConfig = async () => {
   const cfg = { ...DEFAULTS };
@@ -232,4 +314,4 @@ const accrueForVoucher = async (voucher, opts = {}) => {
   }
 };
 
-module.exports = { DEFAULTS, getConfig, accrueForVoucher, idempotencyKeyOf };
+module.exports = { DEFAULTS, PROFILES, getConfig, detectProfile, profileItems, accrueForVoucher, idempotencyKeyOf };

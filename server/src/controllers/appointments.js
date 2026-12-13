@@ -18,6 +18,8 @@ const retention = require('../services/data-retention');
 const realtime = require('../services/realtime');
 const approvalEngine = require('../services/approval-engine');
 const notify = require('../services/notify');
+const bookingLinkage = require('../services/booking-linkage');
+const scheduleAvailability = require('../services/schedule-availability');
 
 // 合法状态流转（预约上游）
 const STATUS_FLOW = {
@@ -49,7 +51,12 @@ const _checkFlow = (from, to) => {
   }
   const allows = STATUS_FLOW[from] || [];
   if (!allows.includes(to)) {
-    throw new BusinessError('UNPROCESSABLE', `非法状态流转：${from} → ${to}，允许：${allows.join('/') || '无'}`);
+    // 附一句人话指引：这类报错只在「已取消/已驳回的预约还被点确认」时出现
+    const hint = from === 'cancelled' && to === 'confirmed' ? '；已取消的预约需先「↺ 重新待审」，再执行确认' : '';
+    throw new BusinessError(
+      'UNPROCESSABLE',
+      `当前预约状态为「${STATUS_TEXT[from] || from}」，不能直接变更为「${STATUS_TEXT[to] || to}」（可变更：${allows.map(s => STATUS_TEXT[s] || s).join('、') || '无'}）${hint}`
+    );
   }
 };
 
@@ -648,6 +655,13 @@ const _createOnce = async (ctx, b, isPublic, idemKey) => {
     appointmentNo: appointment.appointmentNo
   });
   // 即时反馈：三端共用同一文案，前端直接展示 notice，不再各自维护
+  // 预定成功归档与全模块数据联动（客户档案/任务台账/档期资源库/排期/客户管理/资源调度/财务）：
+  // 服务内部全量 try/catch 且写联动日志，任何失败不影响预约主流程
+  try {
+    await bookingLinkage.archiveOnCreated(appointment, { isPublic });
+  } catch (_linkageErr) {
+    console.error('[appointments] booking linkage failed:', _linkageErr && _linkageErr.message);
+  }
   return created(ctx, Object.assign({}, result, { notice: SUBMIT_NOTICE }));
 };
 const detail = async ctx => {
@@ -832,6 +846,17 @@ const remove = async ctx => {
   await prisma.$transaction(async tx => {
     await tx.appointmentPlay.deleteMany({ where: { appointmentId: id } });
     await tx.appointmentAudit.deleteMany({ where: { appointmentId: id } });
+    // 预约本体将被物理删除，先关闭其审批实例，否则审批中心会留下指向不存在业务对象的死待办
+    try {
+      await approvalEngine.closeInstancesForBiz({
+        tx,
+        bizType: 'appointment',
+        bizId: id,
+        reason: '预约已删除，审批自动关闭'
+      });
+    } catch (closeErr) {
+      console.error('[appointments] delete close approval failed:', closeErr && closeErr.message);
+    }
     if (linkedOrder) {
       await tx.orderItem.deleteMany({ where: { orderId: linkedOrder.id } });
       await tx.order.delete({ where: { id: linkedOrder.id } });
@@ -977,6 +1002,20 @@ const transition = async ctx => {
     if (to === 'cancelled') {
       await _cancelLinkedDraftOrder(tx, id, reason);
     }
+    // 预约被取消/驳回后不再需要审批：同事务收尾其审批实例与待办。
+    // 否则审批中心会留下「已取消预约」的待办，点通过即报「cancelled → confirmed」。
+    if (to === 'cancelled' || to === 'rejected') {
+      try {
+        await approvalEngine.closeInstancesForBiz({
+          tx,
+          bizType: 'appointment',
+          bizId: id,
+          reason: `预约已${to === 'cancelled' ? '取消' : '驳回'}，审批自动关闭`
+        });
+      } catch (closeErr) {
+        console.error('[appointments] close approval instances failed:', closeErr && closeErr.message);
+      }
+    }
     // 作废即归档：写入 archivedAt/purgeAfter，默认视图立即隐藏，保留期后由清理任务物理删除
     if (to === 'cancelled' || to === 'rejected') {
       await retention.archiveAppointment(tx, id);
@@ -1007,6 +1046,12 @@ const transition = async ctx => {
   });
   realtime.bumpMany(['booking', 'schedule'], { action: 'appointment_transition', id, status: to });
   await _notifyStatusChange(old, to, reason);
+  // 档期状态变更批量联动（档期资源库状态/客户管理聚合/排期推送/资源调度/财务留痕）
+  try {
+    await bookingLinkage.syncOnTransition(row, old.status, to);
+  } catch (_linkageErr) {
+    console.error('[appointments] transition linkage failed:', _linkageErr && _linkageErr.message);
+  }
   return success(ctx, row);
 };
 
@@ -1267,6 +1312,17 @@ const publicCancel = async ctx => {
         }
       });
       await retention.archiveAppointment(tx, row.id);
+      // 用户自助取消后审批不再有意义：同事务关闭审批实例，避免待办残留
+      try {
+        await approvalEngine.closeInstancesForBiz({
+          tx,
+          bizType: 'appointment',
+          bizId: row.id,
+          reason: '用户已取消预约，审批自动关闭'
+        });
+      } catch (closeErr) {
+        console.error('[appointments] publicCancel close approval failed:', closeErr && closeErr.message);
+      }
     }
 
     // 公开预约会自动生成 draft 订单；取消预约时同步关单，避免后台仍显示待处理草稿。
@@ -1312,6 +1368,16 @@ const publicCancel = async ctx => {
       'cancelled',
       '小程序用户自助取消'
     );
+    // 自助取消同样走批量联动（档期释放/客户聚合/排期推送/财务留痕）
+    try {
+      await bookingLinkage.syncOnTransition(
+        Object.assign({}, row, { status: 'cancelled', appointmentNo: no }),
+        row.status,
+        'cancelled'
+      );
+    } catch (_linkageErr) {
+      console.error('[appointments] publicCancel linkage failed:', _linkageErr && _linkageErr.message);
+    }
   }
   return success(ctx, { appointmentNo: no, status: 'cancelled', idempotent: row.status === 'cancelled' });
 };
@@ -1324,11 +1390,23 @@ const publicCancel = async ctx => {
 const _applyApprovalApprove = async (tx, { bizId, actor }) => {
   const fresh = await tx.appointment.findUnique({ where: { id: bizId } });
   if (!fresh) {
-    throw new BusinessError('NOT_FOUND', '预约不存在');
+    // 业务对象已被删除：不抛错（抛错会让整个审批事务回滚、待办永远挂在列表里）
+    return { bizSkipped: true, bizStatus: 'missing', reason: '预约已删除，无需审批确认' };
   }
   if (fresh.status === 'confirmed') {
     return fresh;
   } // 幂等：已确认直接返回
+  if (fresh.status !== 'pending') {
+    // 预约已被用户取消 / 已驳回 / 已转订单：不再做状态流转。
+    // 历史问题：此处直接 _checkFlow 会抛「非法状态流转：cancelled → confirmed」，
+    // 用户看到 500 式报错、实例与待办却永久挂在审批中心（事务整体回滚）。
+    // 交回引擎按 bizSkipped 把实例收尾为 cancelled，并在返回文案里说明原因。
+    return {
+      bizSkipped: true,
+      bizStatus: fresh.status,
+      reason: `预约当前状态为「${STATUS_TEXT[fresh.status] || fresh.status}」，已不需要审批确认`
+    };
+  }
   _checkFlow(fresh.status, 'confirmed');
   const updated = await tx.appointment.update({
     where: { id: bizId },
@@ -1481,6 +1559,39 @@ const remindCallback = async ctx => {
   return success(ctx, { ok: true, appointmentNo: appt.appointmentNo });
 };
 
+/* ---------------- 档期实时校验与智能推荐（公开，无需登录） ---------------- */
+
+/**
+ * GET /v1/appointments/public/slot-check
+ *   ?start=YYYY-MM-DD[&end=YYYY-MM-DD][&days=N]
+ * 客户选择档期的实时冲突检测：命中演出任务 → occupied=true + 固定提示文案。
+ * 轻量索引查询（毫秒级），满足 ≤200ms 实时交互要求。
+ */
+const slotCheck = async ctx => {
+  const { start, end, days } = ctx.query;
+  success(ctx, await scheduleAvailability.checkOnly({ start, end, days }));
+};
+
+/**
+ * GET /v1/appointments/public/slot-suggest
+ *   ?start=YYYY-MM-DD[&end=YYYY-MM-DD][&days=N]
+ * 空闲档期扫描推荐：接近度 + 时长匹配度评分，返回 top5 供「一键选用推荐档期」。
+ */
+const slotSuggest = async ctx => {
+  const { start, end, days } = ctx.query;
+  success(ctx, await scheduleAvailability.checkAndSuggest({ start, end, days }));
+};
+
+/**
+ * GET /v1/appointments/public/lunar-convert
+ *   ?text=2027正月初八 | ?y=2027&m=1&d=8[&leap=1]
+ * 农历 → 公历转换（跨年档期按公历参与冲突检测）。
+ */
+const lunarConvert = async ctx => {
+  const { text, y, m, d, leap } = ctx.query;
+  success(ctx, scheduleAvailability.convertLunar({ text, y, m, d, leap }));
+};
+
 module.exports = {
   list,
   stats,
@@ -1497,5 +1608,8 @@ module.exports = {
   publicCancel,
   listCallbacks,
   submitCallback,
-  remindCallback
+  remindCallback,
+  slotCheck,
+  slotSuggest,
+  lunarConvert
 };

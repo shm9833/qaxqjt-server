@@ -21,6 +21,7 @@ const { BusinessError } = require('../middleware/error-handler');
 const { audit } = require('../services/audit-service');
 const accounting = require('../services/finance-accounting');
 const taxSvc = require('../services/finance-tax');
+const docLinkSvc = require('../services/fin-doc-link');
 
 const accounts = async ctx => {
   const rows = await prisma.finAccountV1.findMany({
@@ -144,4 +145,187 @@ const accruals = async ctx => {
   return pagedSuccess(ctx, rows, total, page, pageSize);
 };
 
-module.exports = { accounts, journals, trialBalance, balances, taxConfig, updateTaxConfig, accrue, accruals };
+// ───────────── 税率口径预设（小微企业 / 小规模 / 一般纳税人）─────────────
+
+/** GET /v1/fin/tax/profiles —— 预设口径 + 当前生效口径判定 */
+const taxProfiles = async ctx => {
+  const cfg = await taxSvc.getConfig();
+  return success(ctx, {
+    current: cfg,
+    profile: taxSvc.detectProfile(cfg),
+    profiles: Object.values(taxSvc.PROFILES).map(p => ({
+      key: p.key,
+      label: p.label,
+      vatRate: p.VAT_OUTPUT_RATE,
+      surchargeRate: p.SURCHARGE_RATE,
+      citRate: p.citRate,
+      note: p.note
+    })),
+    configLocation: '财务 → 税费 tab → 「税率口径与计提」卡片'
+  });
+};
+
+/** POST /v1/fin/tax/profile —— 一键套用口径（写 settings + 审计） */
+const applyTaxProfile = async ctx => {
+  const b = ctx.request.body || {};
+  const key = String(b.profile || '');
+  // 先本地校验口径合法性，返回 400 及可选值（服务层抛的是普通 Error，会落到 500）
+  if (!taxSvc.PROFILES[key]) {
+    throw new BusinessError(
+      'VALIDATION_ERROR',
+      `未知税率口径：${key || '(空)'}；可选：` + Object.keys(taxSvc.PROFILES).join(' / ')
+    );
+  }
+  const items = taxSvc.profileItems(key, ctx.state.user?.sub || null);
+  for (const item of items) {
+    await prisma.setting.upsert({
+      where: { key: item.key },
+      create: { id: 'set_' + nanoid(12), ...item },
+      update: { value: item.value, updatedBy: item.updatedBy, ts: item.ts }
+    });
+  }
+  await audit({
+    ctx,
+    module: 'finance',
+    action: 'TAX_PROFILE_APPLY',
+    targetId: key,
+    detail: { profile: key, applied: Object.fromEntries(items.map(i => [i.key, i.value])) }
+  });
+  return success(ctx, {
+    profile: key,
+    applied: Object.fromEntries(items.map(i => [i.key, i.value])),
+    config: await taxSvc.getConfig()
+  });
+};
+
+/**
+ * GET /v1/fin/tax/accrue-candidates —— 计提确认入口的数据源
+ * 列出期间内「已确认/待确认的收入凭证」中尚未计提的，附预估税额，供人工确认后逐条计提。
+ */
+const accrueCandidates = async ctx => {
+  const period = String(ctx.query.period || '').slice(0, 7); // YYYY-MM
+  const where = { creditAmount: { gt: 0 }, status: { not: 'void' } };
+  if (/^\d{4}-\d{2}$/.test(period)) {
+    const from = new Date(period + '-01T00:00:00');
+    const to = new Date(period + '-01T00:00:00');
+    to.setMonth(to.getMonth() + 1);
+    where.voucherDate = { gte: from, lt: to };
+  }
+  const vouchers = await prisma.finLedgerV1.findMany({ where, orderBy: { voucherDate: 'desc' }, take: 200 });
+  const accruals = await prisma.finTaxAccrualV1.findMany({
+    where: { voucherNo: { in: vouchers.map(v => v.voucherNo) } },
+    select: { voucherNo: true, accrualNo: true, taxAmount: true, taxRate: true }
+  });
+  const doneMap = {};
+  for (const a of accruals) doneMap[a.voucherNo] = a;
+  const cfg = await taxSvc.getConfig();
+  const rate = Number(cfg.VAT_OUTPUT_RATE) / 100;
+  const surRate = Number(cfg.SURCHARGE_RATE) / 100;
+  const rows = vouchers.map(v => {
+    const gross = Number(v.creditAmount || 0);
+    const net = rate > 0 ? gross / (1 + rate) : gross;
+    const vat = Math.round(net * rate * 100) / 100;
+    const sur = Math.round(vat * surRate * 100) / 100;
+    const a = doneMap[v.voucherNo];
+    return {
+      voucherNo: v.voucherNo,
+      voucherDate: v.voucherDate,
+      summary: v.summary,
+      voucherCategory: v.voucherCategory,
+      grossAmount: gross,
+      estimatedVat: vat,
+      estimatedSurcharge: sur,
+      estimatedTotal: Math.round((vat + sur) * 100) / 100,
+      accrued: Boolean(a),
+      accrualNo: a ? a.accrualNo : null,
+      accruedTax: a ? Number(a.taxAmount || 0) : null,
+      canAccrue: !a && rate > 0
+    };
+  });
+  const pending = rows.filter(r => r.canAccrue);
+  return success(ctx, {
+    period: period || null,
+    vatRate: cfg.VAT_OUTPUT_RATE,
+    surchargeRate: cfg.SURCHARGE_RATE,
+    total: rows.length,
+    pendingCount: pending.length,
+    pendingTax: Math.round(pending.reduce((s, r) => s + r.estimatedTotal, 0) * 100) / 100,
+    rows,
+    confirmEntry: '本列表「确认计提」按钮 → POST /v1/fin/tax/accrue（幂等，重复点击不会多计）'
+  });
+};
+
+// ───────────── 业务单据 ↔ 财务凭证关联 ─────────────
+
+/** GET /v1/fin/doc-links?docType=&docNo= 或 ?voucherNo= */
+const docLinks = async ctx => {
+  const { docType, docNo, voucherNo } = ctx.query;
+  if (voucherNo) {
+    return success(ctx, {
+      voucherNo: String(voucherNo),
+      items: await docLinkSvc.listByVoucher(voucherNo),
+      types: docLinkSvc.DOC_TYPES
+    });
+  }
+  if (docNo) {
+    return success(ctx, await docLinkSvc.listByDoc(docType || 'order', docNo));
+  }
+  return success(ctx, { types: docLinkSvc.DOC_TYPES, coverage: await docLinkSvc.coverage() });
+};
+
+const docLinkCreate = async ctx => {
+  const b = ctx.request.body || {};
+  const r = await docLinkSvc.link({
+    voucherNo: b.voucherNo,
+    ledgerId: b.ledgerId,
+    docType: b.docType,
+    docNo: b.docNo,
+    relation: b.relation,
+    remark: b.remark,
+    actor: ctx.state.user?.sub || 'system'
+  });
+  await audit({
+    ctx,
+    module: 'finance',
+    action: 'DOC_LINK_CREATE',
+    targetId: r.link && r.link.id,
+    detail: { voucherNo: b.voucherNo, docType: b.docType, docNo: b.docNo }
+  });
+  return success(ctx, r);
+};
+
+const docLinkRemove = async ctx => {
+  const r = await docLinkSvc.unlink(ctx.params.id);
+  await audit({ ctx, module: 'finance', action: 'DOC_LINK_REMOVE', targetId: ctx.params.id });
+  return success(ctx, r);
+};
+
+const docLinkBackfill = async ctx => {
+  const r = await docLinkSvc.backfill({
+    limit: Number((ctx.request.body || {}).limit) || 200,
+    actor: ctx.state.user?.sub || 'system'
+  });
+  await audit({ ctx, module: 'finance', action: 'DOC_LINK_BACKFILL', detail: r });
+  return success(ctx, r);
+};
+
+const docLinkCoverage = async ctx => success(ctx, await docLinkSvc.coverage());
+
+module.exports = {
+  accounts,
+  journals,
+  trialBalance,
+  balances,
+  taxConfig,
+  updateTaxConfig,
+  accrue,
+  accruals,
+  taxProfiles,
+  applyTaxProfile,
+  accrueCandidates,
+  docLinks,
+  docLinkCreate,
+  docLinkRemove,
+  docLinkBackfill,
+  docLinkCoverage
+};

@@ -102,7 +102,18 @@ const ERROR_MAP = {
   INBOUND_SIGNATURE_INVALID: { code: 'INBOUND_SIGNATURE_INVALID', status: 401 },
   INBOUND_TIMESTAMP_INVALID: { code: 'INBOUND_TIMESTAMP_INVALID', status: 401 },
   INBOUND_REPLAY: { code: 'INBOUND_REPLAY', status: 409 },
-  INBOUND_HMAC_DISABLED: { code: 'INBOUND_HMAC_DISABLED', status: 503 }
+  INBOUND_HMAC_DISABLED: { code: 'INBOUND_HMAC_DISABLED', status: 503 },
+
+  /* ===== 抽奖转盘两阶段流程 ===== */
+  DRAW_IN_PROGRESS: { code: 'DRAW_IN_PROGRESS', status: 409 },
+  DRAW_FLOW_REQUIRED: { code: 'DRAW_FLOW_REQUIRED', status: 400 },
+  DRAW_NOT_FINISHED: { code: 'DRAW_NOT_FINISHED', status: 409 },
+  DRAW_EXPIRED: { code: 'DRAW_EXPIRED', status: 409 },
+  IDEMPOTENCY_CONFLICT: { code: 'IDEMPOTENCY_CONFLICT', status: 409 },
+  LOTTERY_CLOSED: { code: 'LOTTERY_CLOSED', status: 403 },
+
+  /* ===== 档期占用 ===== */
+  SLOT_OCCUPIED: { code: 'SLOT_OCCUPIED', status: 409 }
 };
 
 class BusinessError extends Error {

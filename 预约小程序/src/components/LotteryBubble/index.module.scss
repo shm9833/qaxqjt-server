@@ -1,18 +1,21 @@
 /* 签约抽奖气泡（小程序端）
-   单位用 rpx 自适应；底部避让安全区；动画仅 transform/opacity */
+   单位用 rpx 自适应；底部避让安全区；动画仅 transform/opacity
+   ⚠ 层级必须高于自定义 TabBar（z-index:999）——2026-12-10 真机发现气泡
+   落在 tabBar 区域内且层级低于它，真机上被完全盖住不可见（H5 无 tabBar 故 e2e 未暴露） */
 
 .host {
   position: fixed;
   right: 0;
   bottom: 0;
-  z-index: 900;
+  z-index: 1001;
   pointer-events: none;
 }
 
 .bubble {
   position: fixed;
   right: 24rpx;
-  bottom: calc(24rpx + env(safe-area-inset-bottom));
+  /* 抬到自定义 TabBar（100rpx + 安全区）上方，留 30rpx 间距 */
+  bottom: calc(130rpx + env(safe-area-inset-bottom));
   display: flex;
   align-items: center;
   gap: 8rpx;

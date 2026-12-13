@@ -52,7 +52,7 @@ app.use(
     origin: ctx => corsOrigin(ctx),
     credentials: env.CORS_CREDENTIALS,
     allowMethods: ['GET', 'HEAD', 'PUT', 'POST', 'PATCH', 'DELETE', 'OPTIONS'],
-    allowHeaders: ['Content-Type', 'Authorization', 'X-Requested-With', 'X-Trace-Id', 'Accept-Language'],
+    allowHeaders: ['Content-Type', 'Authorization', 'X-Requested-With', 'X-Trace-Id', 'Accept-Language', 'X-Device-Fp'],
     exposeHeaders: ['X-Trace-Id', 'X-Total-Count', 'X-Request-Id'],
     maxAge: 86400
   })

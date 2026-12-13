@@ -20,6 +20,8 @@ const APPROVER_MODES = ['any', 'all'];
 const TIMEOUT_ACTIONS = ['remind', 'approve', 'reject', 'escalate'];
 const WITHDRAW_BEFORE = ['first_approved', 'always'];
 const FLOW_STATUS = ['active', 'disabled'];
+/** 消息投递渠道：inapp/wx 按接收人投递；feishu/email 为事件级广播（群 / 邮箱） */
+const CHANNELS = ['inapp', 'wx', 'feishu', 'email'];
 
 const ROLES = [
   'super_admin',
@@ -637,7 +639,7 @@ function validateFlow(definition, opts) {
 
 function normalizeChannels(input) {
   const list = Array.isArray(input) ? input : String(input || '').split(',');
-  const out = list.map(s => String(s).trim()).filter(s => s === 'inapp' || s === 'wx');
+  const out = list.map(s => String(s).trim()).filter(s => CHANNELS.includes(s));
   return [...new Set(out)].join(',') || 'inapp';
 }
 
@@ -678,8 +680,8 @@ function validateTemplate(tpl, opts) {
     .map(s => String(s).trim())
     .filter(Boolean)
     .forEach(c => {
-      if (c !== 'inapp' && c !== 'wx') {
-        add('channels', 'invalid_channel', `不支持的渠道：${c}（仅 inapp / wx）`);
+      if (!CHANNELS.includes(c)) {
+        add('channels', 'invalid_channel', `不支持的渠道：${c}（支持 ${CHANNELS.join(' / ')}）`);
       }
     });
   const channels = normalizeChannels(tpl.channels);
@@ -854,6 +856,7 @@ module.exports = {
   TIMEOUT_ACTIONS,
   WITHDRAW_BEFORE,
   FLOW_STATUS,
+  CHANNELS,
   ROLES,
   TEMPLATE_SCENES,
   APPROVAL_TEMPLATE_VARS,
