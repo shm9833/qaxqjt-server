@@ -632,7 +632,8 @@
     try {
       if (window.QAXQJT_API_CONFIG && typeof QAXQJT_API_CONFIG.resolveUrl === 'function') return QAXQJT_API_CONFIG.resolveUrl('/v1');
     } catch (e) {}
-    return 'https://api.qaxqjt.cn/v1';
+    // 未加载 api-config.js 时走同源反代（Nginx/EdgeOne /api → 后端），避免跨域预检失败
+    return '/api/v1';
   }
   btn.addEventListener('click', function () {
     var msg = document.getElementById('mbzBuyMsg');
