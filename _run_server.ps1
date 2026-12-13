@@ -1,7 +1,14 @@
+param(
+    # 默认托管 _deploy\（站点静态内容）；需要托管整个仓库时传 -Script .\_serve_local.py
+    [string]$Script = ''
+)
 $ErrorActionPreference = 'Stop'
 $PyPath = (Get-Command python).Source
 if (-not $PyPath) { throw 'python not found' }
-$ScriptPath = 'd:\全套最终整合交付（秦安县秦剧团文化演出有限公司云端预约系统·14文档+架构终审全汇总·可直接EdgeOne Pages部署）\qaxqjt\_serve_local.py'
+# 按脚本位置推导，避免目录改名后硬编码路径失效。
+if (-not $Script) { $Script = Join-Path $PSScriptRoot '_deploy\_serve_local.py' }
+if (-not (Test-Path $Script)) { throw "serve script not found: $Script" }
+$ScriptPath = (Resolve-Path $Script).Path
 $OutLog = 'C:\Users\hp\AppData\Local\Temp\trae-agent-toolhost\jobs\srv_out.log'
 $ErrLog = 'C:\Users\hp\AppData\Local\Temp\trae-agent-toolhost\jobs\srv_err.log'
 $P = Start-Process -FilePath $PyPath -ArgumentList $ScriptPath -PassThru -NoNewWindow `

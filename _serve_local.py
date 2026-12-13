@@ -2,8 +2,10 @@
 import os, sys
 from http.server import HTTPServer, SimpleHTTPRequestHandler
 
-ROOT = r"d:\全套最终整合交付（秦安县秦剧团文化演出有限公司云端预约系统·14文档+架构终审全汇总·可直接EdgeOne Pages部署）\qaxqjt"
-PORT = 18089
+# 按脚本位置推导项目根，避免目录改名后硬编码路径失效
+# （旧版硬编码的 "…秦安县秦剧团文化演出有限公司云端预约系统…" 已不存在）
+ROOT = os.path.dirname(os.path.abspath(__file__))
+PORT = int(os.environ.get("QAXQJT_LOCAL_PORT", "18089"))
 
 os.chdir(ROOT)
 
