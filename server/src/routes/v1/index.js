@@ -2833,6 +2833,10 @@ v1.get(
 const kefuCtrl = require('../../controllers/kefu');
 v1.post('/kefu/ask', kefuCtrl.ask);
 v1.post('/kefu/unanswered', kefuCtrl.unanswered);
+// 访客自助清空本次会话聊天记录（按回传 id 精确删除，不按 IP 批删）
+v1.post('/kefu/session/clear', kefuCtrl.clearSession);
+// 管理员清空全部聊天记录（后台数据清理）
+v1.post('/kefu/clear-all', requireRole(['super_admin', 'ops']), kefuCtrl.clearAll);
 v1.get('/kefu/unanswered', requireRole(['super_admin', 'ops', 'director']), kefuCtrl.list);
 v1.get('/kefu/pending', requireRole(['super_admin', 'ops', 'director']), kefuCtrl.pending);
 v1.patch('/kefu/unanswered/:id', requireRole(['super_admin', 'ops']), kefuCtrl.mark);

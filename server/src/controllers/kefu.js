@@ -17,6 +17,7 @@ const prisma = require('../utils/prisma');
 const { success, pageMeta, fail } = require('../utils/response');
 const { idByCtx, nowMs } = require('../config');
 const kefuTodo = require('../services/kefu-todo');
+const { audit } = require('../services/audit-service');
 
 /** 分页参数归一（pageMeta 需要 total 才能算页数，这里先取参数本身） */
 function pmOf(ctx) {
@@ -71,6 +72,7 @@ async function record(ctx, forceUnmatched) {
   }
 
   const matched = forceUnmatched ? false : b.matched === true;
+  let savedId = null;
   try {
     const created = await prisma.kefuQuestion.create({
       data: {
@@ -86,6 +88,7 @@ async function record(ctx, forceUnmatched) {
         ts: BigInt(nowMs())
       }
     });
+    savedId = created && created.id ? created.id : null;
     // 待办闭环：未命中即登记待办（自动分类 + SLA + 轮转分配），失败不影响访客
     if (!matched) {
       try {
@@ -98,7 +101,8 @@ async function record(ctx, forceUnmatched) {
     // 留痕失败不影响访客体验；只在服务端日志留痕
     console.warn('[kefu] record failed:', e && e.message);
   }
-  return success(ctx, { accepted: true, matched });
+  // 回传本次留痕 id，供访客“清空聊天记录”时精确删除本会话数据
+  return success(ctx, { accepted: true, matched, id: savedId });
 }
 
 // 命中回执（前台 FAQ 命中时调用）
@@ -302,9 +306,62 @@ const sweepTodos = async ctx => {
   return success(ctx, r);
 };
 
+/**
+ * POST /v1/kefu/session/clear —— 访客自助清空本次会话聊天记录（后端数据）
+ * 安全性：只按前端回传的“本次会话产生的留痕 id”精确删除，且限制数量与 id 格式，
+ *         绝不按 IP 批量删，杜绝公网 NAT 下误删其他访客数据。
+ */
+const clearSession = async ctx => {
+  const body = ctx.request.body || {};
+  const ids = Array.isArray(body.ids) ? body.ids.slice(0, 100) : [];
+  if (!ids.length) return success(ctx, { deleted: 0 });
+  const cleanIds = ids.map(v => clean(v, 40)).filter(v => /^[A-Za-z0-9_-]{8,40}$/.test(v));
+  if (!cleanIds.length) return success(ctx, { deleted: 0 });
+  let deleted = 0;
+  try {
+    const r = await prisma.kefuQuestion.deleteMany({ where: { id: { in: cleanIds } } });
+    deleted = r && r.count ? r.count : 0;
+  } catch (e) {
+    console.warn('[kefu] clearSession failed:', e && e.message);
+  }
+  try {
+    await audit({
+      ctx,
+      module: 'kefu',
+      action: 'KEFU_SESSION_CLEAR',
+      detail: { requested: cleanIds.length, deleted }
+    });
+  } catch (_) {}
+  return success(ctx, { deleted });
+};
+
+/**
+ * POST /v1/kefu/clear-all —— 管理员清空全部聊天记录（后台数据清理）
+ */
+const clearAll = async ctx => {
+  let deleted = 0;
+  try {
+    const r = await prisma.kefuQuestion.deleteMany({});
+    deleted = r && r.count ? r.count : 0;
+  } catch (e) {
+    console.warn('[kefu] clearAll failed:', e && e.message);
+  }
+  try {
+    await audit({
+      ctx,
+      module: 'kefu',
+      action: 'KEFU_CLEAR_ALL',
+      detail: { deleted }
+    });
+  } catch (_) {}
+  return success(ctx, { deleted });
+};
+
 module.exports = {
   ask,
   unanswered,
+  clearSession,
+  clearAll,
   list,
   mark,
   pending,
